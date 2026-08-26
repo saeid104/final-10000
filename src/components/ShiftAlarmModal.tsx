@@ -8,6 +8,7 @@ import {
   Smartphone,
   X,
   Play,
+  Square,
   Sun,
   Moon,
   Sunset,
@@ -51,13 +52,14 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
     config?.transitReminderMinutesBefore ?? 15
   );
   const [sound, setSound] = useState<ShiftAlarmConfig['sound']>(
-    config?.sound ?? 'gentle_piano'
+    config?.sound ?? 'gentle_piano_continuous'
   );
   const [vibrate, setVibrate] = useState<boolean>(config?.vibrate ?? true);
+  const [isPlaying, setIsPlaying] = useState<boolean>(false);
 
   // Calculate tomorrow's shift status for current profile
   const today = getTodayJalali();
-  const tomorrowDay = today.day + 1; // Simplified for tomorrow preview
+  const tomorrowDay = today.day + 1;
   const tomorrowShift = activeProfile
     ? resolveShiftForDate(
         activeProfile,
@@ -70,8 +72,16 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
       )
     : null;
 
+  const handleCloseModal = () => {
+    soundSynth.stop();
+    setIsPlaying(false);
+    onClose();
+  };
+
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    soundSynth.stop();
+    setIsPlaying(false);
     onSaveConfig({
       isEnabled,
       morningWakeupMinutesBefore: morningMinutes,
@@ -85,12 +95,21 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
   };
 
   const handleTestSound = () => {
-    soundSynth.playSound(sound);
+    if (isPlaying) {
+      soundSynth.stop();
+      setIsPlaying(false);
+    } else {
+      setIsPlaying(true);
+      soundSynth.playSound(sound, vibrate);
+      setTimeout(() => {
+        setIsPlaying(false);
+      }, 7500);
+    }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 w-full max-w-md border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 w-full max-w-md border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto text-right">
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
           <div className="flex items-center gap-2.5">
             <div className="w-10 h-10 rounded-2xl bg-blue-100 dark:bg-blue-950 text-blue-900 dark:text-sky-300 flex items-center justify-center">
@@ -101,12 +120,12 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
                 آلارم و زنگ بیدارباش هوشمند
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                تنظیم خودکار ساعت بیدارباش بر اساس شیفت هر روز
+                تنظیم خودکار ساعت بیدارباش متناسب با شیفت روزانه
               </p>
             </div>
           </div>
           <button
-            onClick={onClose}
+            onClick={handleCloseModal}
             className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl"
           >
             <X className="w-5 h-5" />
@@ -130,7 +149,7 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
           </div>
         )}
 
-        <form onSubmit={handleSave} className="space-y-4">
+        <form onSubmit={handleSave} className="space-y-4 text-xs">
           {/* Master Enable Switch */}
           <div className="flex items-center justify-between bg-slate-50 dark:bg-slate-800/60 p-3 rounded-2xl border border-slate-200 dark:border-slate-800">
             <div className="flex items-center gap-2">
@@ -251,44 +270,76 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
                   <div className="flex items-center gap-2">
                     <Volume2 className="w-4 h-4 text-emerald-500" />
                     <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                      صدای زنگ آلارم:
+                      نوع و آهنگ زنگ آلارم:
                     </span>
                   </div>
 
                   <button
                     type="button"
                     onClick={handleTestSound}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 text-[11px] font-bold hover:bg-emerald-200 transition cursor-pointer"
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold text-xs transition cursor-pointer ${
+                      isPlaying
+                        ? 'bg-rose-500 text-white shadow-xs'
+                        : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs'
+                    }`}
                   >
-                    <Play className="w-3 h-3" />
-                    <span>تست صدا</span>
+                    {isPlaying ? (
+                      <>
+                        <Square className="w-3 h-3" />
+                        <span>توقف پخش</span>
+                      </>
+                    ) : (
+                      <>
+                        <Play className="w-3 h-3" />
+                        <span>پخش نمونه و ویبره</span>
+                      </>
+                    )}
                   </button>
                 </div>
 
                 <select
                   value={sound}
-                  onChange={(e) => setSound(e.target.value as ShiftAlarmConfig['sound'])}
-                  className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  onChange={(e) => {
+                    const newSound = e.target.value as ShiftAlarmConfig['sound'];
+                    setSound(newSound);
+                    soundSynth.stop();
+                    setIsPlaying(false);
+                  }}
+                  className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-white"
                 >
-                  <option value="gentle_piano">پیانو آرامش‌بخش و هارپ (ملایم)</option>
-                  <option value="digital_bell">زنگ دیجیتال ملودیک</option>
-                  <option value="marimba">ماریمبا ریتمیک گرم</option>
+                  <option value="gentle_piano_continuous">🎹 ملودی پیانو و هارپ کلاسیک (طولانی و دلنشین)</option>
+                  <option value="alarm_standard_loud">🚨 زنگ پرانرژی و هشدار قوی (برای خواب سنگین)</option>
+                  <option value="morning_zen">🧘 کاسه تبتی و هارمونی آرامش‌بخش صبحگاهی (ذن)</option>
+                  <option value="digital_clock_pulse">⏰ زنگ ساعت دیجیتال الکترونیک (پالس ریتمیک)</option>
+                  <option value="marimba_loop">🎶 ملودی ماریمبا و زیلوفون شاداب</option>
+                  <option value="flute_melody">🕊️ فلوت دلنشین و آواز پرندگان سحرخیز</option>
+                  <option value="factory_horn_soft">🏭 شیپور شیفت کاری و صنعتی ملایم</option>
                 </select>
               </div>
 
               {/* Vibration Toggle */}
-              <div className="flex items-center justify-between p-2">
+              <div className="flex items-center justify-between p-2.5 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800">
                 <div className="flex items-center gap-2">
-                  <Smartphone className="w-4 h-4 text-slate-500" />
-                  <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                    لرزش (ویبره گوشی) همراه با زنگ
-                  </span>
+                  <Smartphone className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+                  <div>
+                    <span className="text-xs font-bold text-slate-800 dark:text-slate-200 block">
+                      لرزش (ویبره گوشی) همزمان با زنگ
+                    </span>
+                    <span className="text-[10px] text-slate-400">
+                      لرزش ریتمیک هشداردهنده برای بیدارباش مطمئن
+                    </span>
+                  </div>
                 </div>
                 <input
                   type="checkbox"
                   checked={vibrate}
-                  onChange={(e) => setVibrate(e.target.checked)}
-                  className="w-4 h-4 accent-blue-600 rounded cursor-pointer"
+                  onChange={(e) => {
+                    setVibrate(e.target.checked);
+                    if (e.target.checked) {
+                      soundSynth.triggerVibration();
+                    }
+                  }}
+                  className="w-5 h-5 accent-blue-600 rounded cursor-pointer"
                 />
               </div>
             </div>
@@ -297,7 +348,7 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
           <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleCloseModal}
               className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold cursor-pointer"
             >
               انصراف

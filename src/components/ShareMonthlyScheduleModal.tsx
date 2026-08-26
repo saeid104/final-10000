@@ -67,7 +67,11 @@ export const ShareMonthlyScheduleModal: React.FC<ShareMonthlyScheduleModalProps>
   const daysData = Array.from({ length: daysInMonth }, (_, i) => {
     const day = i + 1;
     const shiftInfo = currentProfile
-      ? resolveShiftForDate(currentProfile, { year: selectedYear, month: selectedMonth, day }, dayOverrides)
+      ? resolveShiftForDate(
+          currentProfile,
+          { year: selectedYear, month: selectedMonth, day },
+          dayOverrides
+        )
       : null;
     const holiday = getHolidayForDay(selectedMonth, day);
 
@@ -107,27 +111,38 @@ export const ShareMonthlyScheduleModal: React.FC<ShareMonthlyScheduleModalProps>
 
   const showToast = (msg: string) => {
     setSuccessToast(msg);
-    setTimeout(() => setSuccessToast(null), 3000);
+    setTimeout(() => setSuccessToast(null), 3500);
+  };
+
+  const generateCanvas = async () => {
+    if (!posterRef.current) return null;
+    const canvas = await html2canvas(posterRef.current, {
+      scale: 2,
+      useCORS: true,
+      allowTaint: true,
+      logging: false,
+      backgroundColor: '#0f172a',
+    });
+    return canvas;
   };
 
   const handleDownloadImage = async () => {
     if (!posterRef.current) return;
     setIsGenerating(true);
     try {
-      const canvas = await html2canvas(posterRef.current, {
-        scale: 2, // High resolution
-        useCORS: true,
-        backgroundColor: '#0f172a',
-      });
+      const canvas = await generateCanvas();
+      if (!canvas) throw new Error('Canvas generation returned null');
       const dataUrl = canvas.toDataURL('image/png');
       const link = document.createElement('a');
-      link.download = `برنامه-شیفت-${currentProfile?.personName || 'من'}-${MONTH_NAMES_FA[selectedMonth - 1]}-${selectedYear}.png`;
+      link.download = `شیفت‌یار-${currentProfile?.personName || 'برنامه'}-${MONTH_NAMES_FA[selectedMonth - 1]}-${toPersianDigits(selectedYear)}.png`;
       link.href = dataUrl;
+      document.body.appendChild(link);
       link.click();
-      showToast('تصویر باکیفیت با موفقیت ذخیره شد.');
+      document.body.removeChild(link);
+      showToast('تصویر تقویم با موفقیت دانلود شد.');
     } catch (e) {
       console.error('Image export failed:', e);
-      showToast('خطا در تولید تصویر. لطفاً مجدداً تلاش کنید.');
+      showToast('خطا در ذخیره تصویر. لطفا دسترسی مرورگر را بررسی نمایید.');
     } finally {
       setIsGenerating(false);
     }
@@ -137,28 +152,43 @@ export const ShareMonthlyScheduleModal: React.FC<ShareMonthlyScheduleModalProps>
     if (!posterRef.current) return;
     setIsGenerating(true);
     try {
-      const canvas = await html2canvas(posterRef.current, {
-        scale: 2,
-        useCORS: true,
-        backgroundColor: '#0f172a',
-      });
+      const canvas = await generateCanvas();
+      if (!canvas) throw new Error('Canvas generation returned null');
+      
       canvas.toBlob(async (blob) => {
-        if (!blob) return;
-        const file = new File(
-          [blob],
-          `shift-schedule-${selectedYear}-${selectedMonth}.png`,
-          { type: 'image/png' }
-        );
-        if (navigator.canShare && navigator.canShare({ files: [file] })) {
-          await navigator.share({
-            title: `برنامه شیفت کاری ${MONTH_NAMES_FA[selectedMonth - 1]} ${selectedYear}`,
-            text: `برنامه نوبت‌کاری ${currentProfile.personName} - سامانه یارشیفت`,
-            files: [file],
-          });
-          showToast('تصویر به اشتراک گذاشته شد.');
-        } else {
-          // Fallback to download
+        if (!blob) {
           handleDownloadImage();
+          return;
+        }
+
+        const fileName = `shiftyar-${selectedYear}-${selectedMonth}.png`;
+        const file = new File([blob], fileName, { type: 'image/png' });
+
+        if (
+          navigator.canShare &&
+          navigator.canShare({ files: [file] })
+        ) {
+          try {
+            await navigator.share({
+              title: `برنامه شیفت کاری ${MONTH_NAMES_FA[selectedMonth - 1]} ${toPersianDigits(selectedYear)}`,
+              text: `برنامه نوبت‌کاری ${currentProfile.personName || ''} - شیفت‌یار`,
+              files: [file],
+            });
+            showToast('تصویر با موفقیت به اشتراک گذاشته شد.');
+          } catch (shareErr) {
+            // User cancelled or share dismissed
+            console.log('Share dismissed or cancelled:', shareErr);
+          }
+        } else {
+          // Download as fallback
+          const dataUrl = canvas.toDataURL('image/png');
+          const link = document.createElement('a');
+          link.download = `شیفت‌یار-${currentProfile?.personName || 'برنامه'}-${MONTH_NAMES_FA[selectedMonth - 1]}-${toPersianDigits(selectedYear)}.png`;
+          link.href = dataUrl;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          showToast('تصویر دانلود شد (امکان اشتراک مستقیم در این مرورگر پشتیبانی نشد).');
         }
       });
     } catch (e) {
@@ -171,25 +201,25 @@ export const ShareMonthlyScheduleModal: React.FC<ShareMonthlyScheduleModalProps>
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="bg-slate-900 text-white rounded-3xl p-4 sm:p-6 w-full max-w-xl border border-slate-800 shadow-2xl space-y-4 max-h-[95vh] overflow-y-auto">
+      <div className="bg-slate-900 text-white rounded-3xl p-4 sm:p-6 w-full max-w-xl border border-slate-800 shadow-2xl space-y-4 max-h-[95vh] overflow-y-auto text-right">
         {/* Modal Header */}
         <div className="flex items-center justify-between border-b border-slate-800 pb-3">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center shadow-md">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-600 flex items-center justify-center shadow-md">
               <ImageIcon className="w-5 h-5 text-white" />
             </div>
             <div>
               <h3 className="text-base font-black">
-                خروجی تصویر برای ایتا و واتساپ
+                خروجی تصویر برای اشتراک‌گذاری
               </h3>
               <p className="text-xs text-slate-400">
-                تولید پوستر گرافیکی باکیفیت برای ارسال به خانواده و همکاران
+                تولید پوستر گرافیکی باکیفیت برای ارسال به خانواده، ایتا و واتساپ
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-white rounded-xl"
+            className="p-1.5 text-slate-400 hover:text-white rounded-xl cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -213,7 +243,7 @@ export const ShareMonthlyScheduleModal: React.FC<ShareMonthlyScheduleModalProps>
             <select
               value={profileId}
               onChange={(e) => setProfileId(e.target.value)}
-              className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
             >
               {profiles.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -230,9 +260,9 @@ export const ShareMonthlyScheduleModal: React.FC<ShareMonthlyScheduleModalProps>
             </label>
             <div className="flex items-center justify-between bg-slate-800 border border-slate-700 rounded-xl px-2 py-1.5">
               <button
-                onClick={handlePrevMonth}
+                onClick={handleNextMonth}
                 className="p-1 hover:bg-slate-700 rounded-lg transition"
-                title="ماه قبل"
+                title="ماه بعد"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -240,9 +270,9 @@ export const ShareMonthlyScheduleModal: React.FC<ShareMonthlyScheduleModalProps>
                 {MONTH_NAMES_FA[selectedMonth - 1]} {toPersianDigits(selectedYear)}
               </span>
               <button
-                onClick={handleNextMonth}
+                onClick={handlePrevMonth}
                 className="p-1 hover:bg-slate-700 rounded-lg transition"
-                title="ماه بعد"
+                title="ماه قبل"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -272,8 +302,8 @@ export const ShareMonthlyScheduleModal: React.FC<ShareMonthlyScheduleModalProps>
               </div>
 
               <div className="text-left bg-blue-950/80 border border-blue-800/60 px-3 py-1.5 rounded-xl">
-                <span className="text-[10px] text-sky-400 block font-bold">یارشیفت</span>
-                <span className="text-[9px] text-slate-400">ShiftYar App</span>
+                <span className="text-[11px] text-sky-400 block font-black">شیفت‌یار</span>
+                <span className="text-[9px] text-slate-400">تقویم نوبت‌کاری</span>
               </div>
             </div>
 
@@ -363,9 +393,9 @@ export const ShareMonthlyScheduleModal: React.FC<ShareMonthlyScheduleModalProps>
             </div>
 
             {/* Poster Footer */}
-            <div className="pt-2 border-t border-slate-800 flex items-center justify-between text-[9px] text-slate-500">
-              <span>طراحی و سازمان‌دهی شده با اپلیکیشن یارشیفت</span>
-              <span>تاریخ تولید: {toPersianDigits(today.year)}/{toPersianDigits(today.month)}/{toPersianDigits(today.day)}</span>
+            <div className="pt-2 border-t border-slate-800 flex items-center justify-between text-[9px] text-slate-400">
+              <span>طراحی‌شده با اپلیکیشن شیفت‌یار</span>
+              <span>تاریخ: {toPersianDigits(today.year)}/{toPersianDigits(today.month)}/{toPersianDigits(today.day)}</span>
             </div>
           </div>
         </div>
@@ -394,7 +424,7 @@ export const ShareMonthlyScheduleModal: React.FC<ShareMonthlyScheduleModalProps>
             className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-black shadow-lg transition disabled:opacity-50 cursor-pointer"
           >
             <Share2 className="w-4 h-4" />
-            <span>اشتراک‌گذاری در ایتا / واتساپ</span>
+            <span>اشتراک‌گذاری</span>
           </button>
         </div>
       </div>

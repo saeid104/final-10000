@@ -13,6 +13,8 @@ import {
   Plane,
   HeartHandshake,
   CheckCircle2,
+  Users,
+  UserCheck,
 } from 'lucide-react';
 import { ShiftProfile, DayOverride } from '../types';
 import {
@@ -76,7 +78,61 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
   };
 
   return (
-    <div className="space-y-4 pb-20">
+    <div className="space-y-4 pb-20 animate-in fade-in duration-300">
+      {/* Registered Personnel Selector Bar */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 sm:p-5 shadow-sm space-y-3">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-xl bg-blue-100 dark:bg-blue-950 text-blue-900 dark:text-sky-400 flex items-center justify-center font-bold">
+              <Users className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
+                لیست پرسنل و همکاران ثبت‌شده ({toPersianDigits(profiles.length)} نفر)
+              </h3>
+              <p className="text-[11px] text-slate-400">
+                انتخاب پرسنل جهت ثبت یا مشاهده سوابق مرخصی، جابجایی و مانده مرخصی سالیانه
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Personnel Pills List */}
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
+          {profiles.map((p) => {
+            const isSelected = p.id === activeProfile.id;
+            const pOverridesCount = dayOverrides.filter((o) => o.profileId === p.id).length;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => onSelectProfile(p.id)}
+                className={`px-3.5 py-2 rounded-2xl font-bold flex items-center gap-2 transition-all shrink-0 cursor-pointer ${
+                  isSelected
+                    ? 'bg-blue-900 text-white shadow-md ring-2 ring-blue-500/50'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                <div
+                  className="w-2.5 h-2.5 rounded-full"
+                  style={{ backgroundColor: p.colorTheme || '#3b82f6' }}
+                />
+                <span>{p.personName || p.name}</span>
+                <span
+                  className={`text-[10px] px-1.5 py-0.2 rounded-full ${
+                    isSelected
+                      ? 'bg-white/20 text-white'
+                      : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  {toPersianDigits(pOverridesCount)}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Leave Balance Tracker (Iranian Labor Law) */}
       <LeaveBalanceTracker
         activeProfile={activeProfile}
@@ -99,7 +155,7 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
 
           <button
             onClick={handleOpenAdd}
-            className="flex items-center gap-1.5 px-4 py-2 bg-blue-900 hover:bg-blue-800 text-white text-xs font-bold rounded-2xl shadow-sm transition-all active:scale-95"
+            className="flex items-center gap-1.5 px-4 py-2.5 bg-blue-900 hover:bg-blue-800 text-white text-xs font-black rounded-2xl shadow-sm transition-all active:scale-95 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>+ ثبت جابجایی یا مرخصی جدید</span>
@@ -110,7 +166,7 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
         <div className="flex items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800 overflow-x-auto text-xs">
           <button
             onClick={() => setFilterType('all')}
-            className={`px-3 py-1.5 rounded-xl font-bold transition-all ${
+            className={`px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer ${
               filterType === 'all'
                 ? 'bg-blue-900 text-white shadow-xs'
                 : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200'
@@ -121,7 +177,7 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
 
           <button
             onClick={() => setFilterType('leave')}
-            className={`px-3 py-1.5 rounded-xl font-bold transition-all flex items-center gap-1 ${
+            className={`px-3 py-1.5 rounded-xl font-bold transition-all flex items-center gap-1 cursor-pointer ${
               filterType === 'leave'
                 ? 'bg-pink-600 text-white shadow-xs'
                 : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200'
@@ -135,7 +191,7 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
 
           <button
             onClick={() => setFilterType('swap')}
-            className={`px-3 py-1.5 rounded-xl font-bold transition-all flex items-center gap-1 ${
+            className={`px-3 py-1.5 rounded-xl font-bold transition-all flex items-center gap-1 cursor-pointer ${
               filterType === 'swap'
                 ? 'bg-amber-600 text-white shadow-xs'
                 : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200'
@@ -149,7 +205,7 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
 
           <button
             onClick={() => setFilterType('note')}
-            className={`px-3 py-1.5 rounded-xl font-bold transition-all flex items-center gap-1 ${
+            className={`px-3 py-1.5 rounded-xl font-bold transition-all flex items-center gap-1 cursor-pointer ${
               filterType === 'note'
                 ? 'bg-slate-700 text-white shadow-xs'
                 : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200'
@@ -218,7 +274,7 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
                 <button
                   type="button"
                   onClick={() => handleEdit(item)}
-                  className="p-2 text-xs font-bold text-blue-900 dark:text-sky-300 bg-blue-50 dark:bg-blue-950 hover:bg-blue-100 rounded-xl transition-colors"
+                  className="p-2 text-xs font-bold text-blue-900 dark:text-sky-300 bg-blue-50 dark:bg-blue-950 hover:bg-blue-100 rounded-xl transition-colors cursor-pointer"
                 >
                   ویرایش
                 </button>
@@ -226,7 +282,7 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
                 <button
                   type="button"
                   onClick={() => onDeleteOverride(item.id)}
-                  className="p-2 text-slate-400 hover:text-rose-500 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                  className="p-2 text-slate-400 hover:text-rose-500 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
                   title="حذف"
                 >
                   <Trash2 className="w-4 h-4" />
@@ -241,14 +297,14 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
             <HeartHandshake className="w-6 h-6" />
           </div>
           <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-            موردی در این دسته ثبت نشده است
+            موردی برای {activeProfile.personName} ثبت نشده است
           </h3>
           <p className="text-xs text-slate-400 max-w-sm mx-auto">
             شما می‌توانید برای روزهای شیفت یا استراحت خود مرخصی، جابجایی با همکار و یادداشت‌های مهم کاری را ثبت کنید.
           </p>
           <button
             onClick={handleOpenAdd}
-            className="px-4 py-2 bg-blue-900 text-white font-bold text-xs rounded-xl hover:bg-blue-800 transition-colors"
+            className="px-4 py-2 bg-blue-900 text-white font-bold text-xs rounded-xl hover:bg-blue-800 transition-colors cursor-pointer"
           >
             + ثبت اولین جابجایی یا مرخصی
           </button>

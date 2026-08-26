@@ -62,7 +62,9 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
   const [licensePlate, setLicensePlate] = useState<string>(serviceInfo?.licensePlate || '');
   const [notes, setNotes] = useState<string>(serviceInfo?.notes || '');
 
-  // Add Expense Form State
+  // Add Expense Form State with full month and year access
+  const [expYear, setExpYear] = useState<number>(today.year);
+  const [expMonth, setExpMonth] = useState<number>(today.month);
   const [expDay, setExpDay] = useState<number>(today.day);
   const [expAmount, setExpAmount] = useState<string>('');
   const [expType, setExpType] = useState<TransitExpense['serviceType']>('snapp');
@@ -71,6 +73,13 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
   const [expDestination, setExpDestination] = useState<string>('محل کار / شرکت');
   const [expNote, setExpNote] = useState<string>('');
   const [expReceipt, setExpReceipt] = useState<string>('');
+
+  const handleOpenAddExpense = () => {
+    setExpYear(selectedYear);
+    setExpMonth(selectedMonth);
+    setExpDay(Math.min(today.day, getDaysInJalaliMonth(selectedYear, selectedMonth)));
+    setIsAddExpenseOpen(true);
+  };
 
   const handleSaveService = (e: React.FormEvent) => {
     e.preventDefault();
@@ -99,8 +108,8 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
 
     const newExp: TransitExpense = {
       id: `exp-${Date.now()}`,
-      jalaliYear: selectedYear,
-      jalaliMonth: selectedMonth,
+      jalaliYear: expYear,
+      jalaliMonth: expMonth,
       jalaliDay: expDay,
       amount: cleanAmount,
       serviceType: expType,
@@ -113,6 +122,9 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
     };
 
     onAddExpense(newExp);
+    // Switch to that month view so user immediately sees their added expense
+    setSelectedYear(expYear);
+    setSelectedMonth(expMonth);
     setExpAmount('');
     setExpNote('');
     setExpReceipt('');
@@ -141,6 +153,24 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
       setSelectedYear(selectedYear + 1);
     } else {
       setSelectedMonth(selectedMonth + 1);
+    }
+  };
+
+  const handleExpPrevMonth = () => {
+    if (expMonth === 1) {
+      setExpMonth(12);
+      setExpYear(expYear - 1);
+    } else {
+      setExpMonth(expMonth - 1);
+    }
+  };
+
+  const handleExpNextMonth = () => {
+    if (expMonth === 12) {
+      setExpMonth(1);
+      setExpYear(expYear + 1);
+    } else {
+      setExpMonth(expMonth + 1);
     }
   };
 
@@ -187,7 +217,7 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
 
           <div className="flex items-center gap-2">
             <button
-              onClick={() => setIsAddExpenseOpen(true)}
+              onClick={handleOpenAddExpense}
               className="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 rounded-2xl text-xs font-black shadow-md transition flex items-center gap-1.5 cursor-pointer active:scale-95"
             >
               <Plus className="w-4 h-4" />
@@ -234,7 +264,7 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
                   value={driverName}
                   onChange={(e) => setDriverName(e.target.value)}
                   placeholder="مثلاً: آقای احمدی"
-                  className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl"
+                  className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-bold"
                 />
               </div>
 
@@ -422,7 +452,8 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
           <div className="flex items-center gap-2">
             <button
               onClick={handleNextMonth}
-              className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 transition-colors"
+              className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+              title="ماه بعد"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -431,7 +462,8 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
             </h3>
             <button
               onClick={handlePrevMonth}
-              className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 transition-colors"
+              className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+              title="ماه قبل"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -518,10 +550,10 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
         )}
       </div>
 
-      {/* Add Expense Modal */}
+      {/* Add Expense Modal with Month & Year Selectors */}
       {isAddExpenseOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-md w-full p-5 shadow-2xl space-y-4 animate-in fade-in zoom-in-95">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-md w-full p-5 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 text-right">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
                 <Plus className="w-4 h-4 text-amber-500" />
@@ -529,13 +561,41 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
               </h3>
               <button
                 onClick={() => setIsAddExpenseOpen(false)}
-                className="text-slate-400 hover:text-slate-600 rounded-lg p-1"
+                className="text-slate-400 hover:text-slate-600 rounded-lg p-1 cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
             <form onSubmit={handleAddExpenseSubmit} className="space-y-3 text-xs">
+              {/* Month and Year Quick Selector for Previous/Next Months */}
+              <div className="p-2.5 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 space-y-1.5">
+                <span className="text-[11px] font-bold text-amber-900 dark:text-amber-300 block">
+                  ماه و سال ثبت هزینه:
+                </span>
+                <div className="flex items-center justify-between bg-white dark:bg-slate-900 px-2 py-1.5 rounded-xl border border-amber-200 dark:border-amber-800">
+                  <button
+                    type="button"
+                    onClick={handleExpNextMonth}
+                    className="p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition"
+                    title="ماه بعد"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                  <span className="font-black text-xs text-slate-800 dark:text-white">
+                    {MONTH_NAMES_FA[expMonth - 1]} {toPersianDigits(expYear)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleExpPrevMonth}
+                    className="p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition"
+                    title="ماه قبل"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block text-slate-700 dark:text-slate-300 font-bold mb-1">
@@ -546,9 +606,9 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
                     onChange={(e) => setExpDay(Number(e.target.value))}
                     className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl font-bold"
                   >
-                    {Array.from({ length: getDaysInJalaliMonth(selectedYear, selectedMonth) }).map((_, i) => (
+                    {Array.from({ length: getDaysInJalaliMonth(expYear, expMonth) }).map((_, i) => (
                       <option key={i + 1} value={i + 1}>
-                        {toPersianDigits(i + 1)} {MONTH_NAMES_FA[selectedMonth - 1]}
+                        {toPersianDigits(i + 1)} {MONTH_NAMES_FA[expMonth - 1]}
                       </option>
                     ))}
                   </select>
@@ -591,7 +651,7 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
                       key={amt}
                       type="button"
                       onClick={() => setExpAmount(String(amt))}
-                      className="px-2 py-0.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300 rounded-lg text-[10px] font-bold"
+                      className="px-2 py-0.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300 rounded-lg text-[10px] font-bold cursor-pointer"
                     >
                       {toPersianDigits(amt.toLocaleString('fa-IR'))}
                     </button>
@@ -606,7 +666,7 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
                 <select
                   value={expReason}
                   onChange={(e) => setExpReason(e.target.value as any)}
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl font-medium"
                 >
                   <option value="no_service">عدم مراجعه سرویس شرکت / خرابی سرویس</option>
                   <option value="service_missed">جاماندن از سرویس</option>
@@ -660,7 +720,7 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsAddExpenseOpen(false)}
-                  className="px-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-xl text-xs font-bold"
+                  className="px-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-xl text-xs font-bold cursor-pointer"
                 >
                   انصراف
                 </button>

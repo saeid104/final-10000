@@ -44,7 +44,7 @@ import { TransitTrackerTab } from './components/TransitTrackerTab';
 import { RosterTab } from './components/RosterTab';
 import { SettingsTab } from './components/SettingsTab';
 import { ShiftFormModal } from './components/ShiftFormModal';
-import { GithubGuideModal } from './components/GithubGuideModal';
+import { UserGuideModal } from './components/UserGuideModal';
 import { ShiftAlarmModal } from './components/ShiftAlarmModal';
 import { ShareMonthlyScheduleModal } from './components/ShareMonthlyScheduleModal';
 import { ShiftCompareModal } from './components/ShiftCompareModal';
@@ -826,9 +826,9 @@ export default function App() {
           />
         )}
 
-        {/* Modal: GitHub & Local APK build guide */}
+        {/* Modal: User Guide */}
         {isGithubGuideOpen && (
-          <GithubGuideModal
+          <UserGuideModal
             isOpen={isGithubGuideOpen}
             onClose={() => setIsGithubGuideOpen(false)}
           />

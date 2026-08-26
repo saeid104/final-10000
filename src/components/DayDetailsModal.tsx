@@ -14,6 +14,8 @@ import {
   Clock,
   Sparkles,
   AlertCircle,
+  Users,
+  User,
 } from 'lucide-react';
 import { ShiftProfile, DayOverride, ShiftPatternStep } from '../types';
 import {
@@ -62,6 +64,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
   );
 
   // Form states
+  const [selectedTargetProfileId, setSelectedTargetProfileId] = useState<string>(activeProfile.id);
   const [leaveType, setLeaveType] = useState<DayOverride['leaveType']>(
     currentOverride?.leaveType || 'annual'
   );
@@ -78,12 +81,6 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
     currentOverride?.endTime || '19:00'
   );
   const [noteText, setNoteText] = useState(currentOverride?.noteText || '');
-  const [customTitle, setCustomTitle] = useState(
-    currentOverride?.shiftTitle || 'شیفت اختصاصی'
-  );
-  const [customColor, setCustomColor] = useState(
-    currentOverride?.customColor || '#10b981'
-  );
 
   if (!isOpen) return null;
 
@@ -93,8 +90,11 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
   const holiday = getHolidayForDay(month, day);
   const event = getEventForDay(month, day);
 
+  const targetProfile =
+    allProfiles.find((p) => p.id === selectedTargetProfileId) || activeProfile;
+
   const resolved = resolveShiftForDate(
-    activeProfile,
+    targetProfile,
     targetDate,
     currentOverride ? [currentOverride] : []
   );
@@ -102,8 +102,8 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
   const handleSaveLeave = (e: React.FormEvent) => {
     e.preventDefault();
     const newOverride: DayOverride = {
-      id: currentOverride?.id || `override-${activeProfile.id}-${year}-${month}-${day}`,
-      profileId: activeProfile.id,
+      id: currentOverride?.id || `override-${targetProfile.id}-${year}-${month}-${day}`,
+      profileId: targetProfile.id,
       jalaliYear: year,
       jalaliMonth: month,
       jalaliDay: day,
@@ -119,8 +119,8 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
   const handleSaveSwap = (e: React.FormEvent) => {
     e.preventDefault();
     const newOverride: DayOverride = {
-      id: currentOverride?.id || `override-${activeProfile.id}-${year}-${month}-${day}`,
-      profileId: activeProfile.id,
+      id: currentOverride?.id || `override-${targetProfile.id}-${year}-${month}-${day}`,
+      profileId: targetProfile.id,
       jalaliYear: year,
       jalaliMonth: month,
       jalaliDay: day,
@@ -139,8 +139,8 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
   const handleSaveNoteOnly = (e: React.FormEvent) => {
     e.preventDefault();
     const newOverride: DayOverride = {
-      id: currentOverride?.id || `override-${activeProfile.id}-${year}-${month}-${day}`,
-      profileId: activeProfile.id,
+      id: currentOverride?.id || `override-${targetProfile.id}-${year}-${month}-${day}`,
+      profileId: targetProfile.id,
       jalaliYear: year,
       jalaliMonth: month,
       jalaliDay: day,
@@ -159,6 +159,9 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
     onClose();
   };
 
+  // Other colleagues for quick swap picking
+  const otherColleagues = allProfiles.filter((p) => p.id !== targetProfile.id);
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs overflow-y-auto">
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-lg w-full shadow-2xl overflow-hidden my-4 text-right animate-in fade-in zoom-in-95">
@@ -173,19 +176,42 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                 {weekdayName} {toPersianDigits(day)} {MONTH_NAMES_FA[month - 1]} {toPersianDigits(year)}
               </h3>
               <p className="text-[11px] text-slate-400">
-                وضعیت شیفت {activeProfile.personName} ({activeProfile.name})
+                وضعیت شیفت {targetProfile.personName} ({targetProfile.name})
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         <div className="p-6 space-y-4 max-h-[80vh] overflow-y-auto text-xs">
+          {/* Personnel Switcher inside Modal */}
+          {allProfiles.length > 1 && (
+            <div>
+              <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">
+                پرسنل هدف برای ثبت اطلاعات:
+              </label>
+              <select
+                value={selectedTargetProfileId}
+                onChange={(e) => {
+                  setSelectedTargetProfileId(e.target.value);
+                  onSelectProfile(e.target.value);
+                }}
+                className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl font-bold text-slate-800 dark:text-white"
+              >
+                {allProfiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.personName} - {p.name} ({p.companyName || 'شرکت'})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           {/* Iranian Holiday / Commemoration Notice */}
           {holiday ? (
             <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 flex items-center gap-2.5 text-rose-800 dark:text-rose-300">
@@ -219,7 +245,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
             </div>
 
             <div className="flex items-center justify-between text-[11px] text-white/90 pt-1 border-t border-white/20">
-              <span>کارگاه / شرکت: {activeProfile.companyName || 'مشخص نشده'}</span>
+              <span>کارگاه / شرکت: {targetProfile.companyName || 'مشخص نشده'}</span>
               <span>
                 {resolved.isOff ? 'روز استراحت' : 'روز کاری'}
               </span>
@@ -238,54 +264,6 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
             )}
           </div>
 
-          {/* Other Profiles / Friends status on this same day */}
-          {allProfiles.length > 1 && (
-            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-[11px] text-slate-700 dark:text-slate-300">
-                  وضعیت دوستان در این روز ({weekdayName} {toPersianDigits(day)}):
-                </span>
-                <span className="text-[10px] text-slate-400">کلیک برای سوئیچ</span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {allProfiles
-                  .filter((p) => p.id !== activeProfile.id)
-                  .map((friend) => {
-                    const fResolved = resolveShiftForDate(
-                      friend,
-                      targetDate,
-                      []
-                    );
-                    return (
-                      <button
-                        type="button"
-                        key={friend.id}
-                        onClick={() => onSelectProfile(friend.id)}
-                        className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-right flex items-center justify-between hover:border-blue-900 transition-colors"
-                      >
-                        <div>
-                          <div className="font-bold text-slate-900 dark:text-white text-xs">
-                            {friend.personName}
-                          </div>
-                          <div className="text-[10px] text-slate-400">
-                            {friend.companyName}
-                          </div>
-                        </div>
-
-                        <span
-                          className="px-2 py-0.5 rounded-lg text-white font-bold text-[10px]"
-                          style={{ backgroundColor: fResolved.displayColor }}
-                        >
-                          {fResolved.displayTitle}
-                        </span>
-                      </button>
-                    );
-                  })}
-              </div>
-            </div>
-          )}
-
           {/* Action Tabs for this day */}
           <div className="space-y-3 pt-2">
             <div className="flex items-center justify-between">
@@ -296,7 +274,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                 <button
                   type="button"
                   onClick={handleClearOverride}
-                  className="text-rose-500 hover:text-rose-600 text-[11px] font-bold flex items-center gap-1"
+                  className="text-rose-500 hover:text-rose-600 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>حذف تغییرات و بازگشت به الگو</span>
@@ -308,7 +286,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveAction('leave')}
-                className={`py-2 rounded-xl font-bold transition-all text-xs flex items-center justify-center gap-1 ${
+                className={`py-2 rounded-xl font-bold transition-all text-xs flex items-center justify-center gap-1 cursor-pointer ${
                   activeAction === 'leave'
                     ? 'bg-white dark:bg-slate-900 text-pink-600 dark:text-pink-400 shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
@@ -320,7 +298,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveAction('swap')}
-                className={`py-2 rounded-xl font-bold transition-all text-xs flex items-center justify-center gap-1 ${
+                className={`py-2 rounded-xl font-bold transition-all text-xs flex items-center justify-center gap-1 cursor-pointer ${
                   activeAction === 'swap'
                     ? 'bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-400 shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
@@ -332,7 +310,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveAction('note')}
-                className={`py-2 rounded-xl font-bold transition-all text-xs flex items-center justify-center gap-1 ${
+                className={`py-2 rounded-xl font-bold transition-all text-xs flex items-center justify-center gap-1 cursor-pointer ${
                   activeAction === 'note'
                     ? 'bg-white dark:bg-slate-900 text-blue-900 dark:text-sky-400 shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
@@ -350,12 +328,12 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
               >
                 <div>
                   <span className="text-[11px] font-bold text-pink-900 dark:text-pink-300 block mb-1">
-                    نوع مرخصی:
+                    نوع مرخصی برای {targetProfile.personName}:
                   </span>
                   <select
                     value={leaveType}
                     onChange={(e) => setLeaveType(e.target.value as any)}
-                    className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-pink-200 dark:border-pink-800 rounded-xl"
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-pink-200 dark:border-pink-800 rounded-xl font-bold"
                   >
                     <option value="annual">مرخصی استحقاقی (روزانه)</option>
                     <option value="sick">مرخصی استعلاجی (پزشکی)</option>
@@ -380,7 +358,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                 <div className="flex justify-end pt-1">
                   <button
                     type="submit"
-                    className="px-4 py-2 bg-pink-600 hover:bg-pink-500 text-white font-bold rounded-xl shadow-xs"
+                    className="px-4 py-2 bg-pink-600 hover:bg-pink-500 text-white font-bold rounded-xl shadow-xs cursor-pointer"
                   >
                     ثبت مرخصی در تقویم
                   </button>
@@ -402,7 +380,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setSwapDirection('take_shift')}
-                      className={`p-2 rounded-xl border text-center font-bold text-xs ${
+                      className={`p-2 rounded-xl border text-center font-bold text-xs cursor-pointer ${
                         swapDirection === 'take_shift'
                           ? 'bg-amber-500 text-white border-amber-600 shadow-xs'
                           : 'bg-white dark:bg-slate-900 border-amber-200 text-slate-700 dark:text-slate-300'
@@ -413,7 +391,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setSwapDirection('give_shift')}
-                      className={`p-2 rounded-xl border text-center font-bold text-xs ${
+                      className={`p-2 rounded-xl border text-center font-bold text-xs cursor-pointer ${
                         swapDirection === 'give_shift'
                           ? 'bg-amber-500 text-white border-amber-600 shadow-xs'
                           : 'bg-white dark:bg-slate-900 border-amber-200 text-slate-700 dark:text-slate-300'
@@ -423,6 +401,31 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                     </button>
                   </div>
                 </div>
+
+                {/* Pick from registered colleagues */}
+                {otherColleagues.length > 0 && (
+                  <div>
+                    <span className="text-[11px] font-bold text-amber-900 dark:text-amber-300 block mb-1">
+                      انتخاب سریع از لیست همکاران ثبت‌شده:
+                    </span>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {otherColleagues.map((colleague) => (
+                        <button
+                          key={colleague.id}
+                          type="button"
+                          onClick={() => setSwapPerson(colleague.personName)}
+                          className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
+                            swapPerson === colleague.personName
+                              ? 'bg-amber-500 text-white border-amber-600'
+                              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-amber-50 dark:hover:bg-amber-950/40'
+                          }`}
+                        >
+                          {colleague.personName}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 <div>
                   <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300 block mb-1">
@@ -434,7 +437,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                     onChange={(e) => setSwapPerson(e.target.value)}
                     placeholder="مثلاً: آقای رضایی"
                     required
-                    className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 rounded-xl"
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 rounded-xl font-bold"
                   />
                 </div>
 
@@ -445,7 +448,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                       type="time"
                       value={swapStartTime}
                       onChange={(e) => setSwapStartTime(e.target.value)}
-                      className="w-full px-2 py-1.5 bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 rounded-lg text-xs"
+                      className="w-full px-2 py-1.5 bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 rounded-lg text-xs font-mono"
                     />
                   </div>
                   <div>
@@ -454,7 +457,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                       type="time"
                       value={swapEndTime}
                       onChange={(e) => setSwapEndTime(e.target.value)}
-                      className="w-full px-2 py-1.5 bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 rounded-lg text-xs"
+                      className="w-full px-2 py-1.5 bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 rounded-lg text-xs font-mono"
                     />
                   </div>
                 </div>
@@ -462,7 +465,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                 <div className="flex justify-end pt-1">
                   <button
                     type="submit"
-                    className="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-xl shadow-xs"
+                    className="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-xl shadow-xs cursor-pointer"
                   >
                     ثبت جابجایی شیفت
                   </button>
@@ -492,7 +495,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                 <div className="flex justify-end pt-1">
                   <button
                     type="submit"
-                    className="px-4 py-2 bg-blue-900 hover:bg-blue-800 text-white font-bold rounded-xl shadow-xs"
+                    className="px-4 py-2 bg-blue-900 hover:bg-blue-800 text-white font-bold rounded-xl shadow-xs cursor-pointer"
                   >
                     ذخیره یادداشت روز
                   </button>
@@ -507,7 +510,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl"
+            className="px-4 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer"
           >
             بستن
           </button>

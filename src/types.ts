@@ -186,7 +186,11 @@ export type AlarmSoundType =
   | 'morning_zen'
   | 'digital_clock_pulse'
   | 'factory_horn_soft'
-  | 'marimba_loop';
+  | 'marimba_loop'
+  | 'flute_melody'
+  | 'gentle_piano'
+  | 'digital_bell'
+  | 'marimba';
 
 export interface ShiftAlarmConfig {
   isEnabled: boolean;

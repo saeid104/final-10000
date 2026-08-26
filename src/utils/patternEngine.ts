@@ -1,0 +1,545 @@
+import { ShiftPatternStep, ShiftProfile, DayOverride } from '../types';
+import {
+  JalaliDateObj,
+  jalaliToGregorian,
+  getDaysInJalaliMonth,
+  toPersianDigits,
+} from './jalali';
+
+/**
+ * Color Psychology for Shift Work:
+ * - Green (#10b981): Day shift - promotes daylight alertness, vitality, and well-being.
+ * - Indigo (#4f46e5): Night shift - represents deep night, calm contrast, and mental peace.
+ * - Amber (#f59e0b): Evening shift - warm sunset, transitional focus.
+ * - Purple (#8b5cf6): 24-hour shift - high endurance, specialized alertness.
+ * - Cyan (#06b6d4): Off/Rest day - fresh oxygen, leisure, rejuvenation.
+ * - Rose (#ec4899): Leave/Vacation - warmth, self-care, personal time.
+ * - Gold (#eab308): Shift Swap - flexible exchange, collaboration.
+ */
+export const PSYCHOLOGY_COLOR_PALETTES = [
+  {
+    id: 'emerald',
+    name: 'سبز زمردی (روزکار / شادابی)',
+    hex: '#10b981',
+    bgClass: 'bg-emerald-500',
+    description: 'تحریک انرژی و افزایش تمرکز در ساعات روشنایی روز',
+  },
+  {
+    id: 'indigo',
+    name: 'نیلی / سرمه‌ای (شب‌کار / آرامش)',
+    hex: '#4f46e5',
+    bgClass: 'bg-indigo-600',
+    description: 'کاهش خستگی چشم و القای آرامش در شیفت شب',
+  },
+  {
+    id: 'amber',
+    name: 'نارنجی کهربایی (عصرکار / غروب)',
+    hex: '#f59e0b',
+    bgClass: 'bg-amber-500',
+    description: 'تطبیق ریتم زیستی بدن در ساعات عصرگاهی',
+  },
+  {
+    id: 'purple',
+    name: 'بنفش کریستالی (۲۴ ساعته / خاص)',
+    hex: '#8b5cf6',
+    bgClass: 'bg-purple-600',
+    description: 'نماد شیفت‌های طولانی و نیازمند تاب‌آوری',
+  },
+  {
+    id: 'cyan',
+    name: 'فیروزه‌ای زلال (استراحت / آف)',
+    hex: '#06b6d4',
+    bgClass: 'bg-cyan-500',
+    description: 'حس اکسیژن تازه، ریکاوری و آسودگی خاطر',
+  },
+  {
+    id: 'rose',
+    name: 'صورتی رز (مرخصی / تفریح)',
+    hex: '#ec4899',
+    bgClass: 'bg-pink-500',
+    description: 'رسیدگی به امور شخصی، خانواده و تعطیلات',
+  },
+  {
+    id: 'gold',
+    name: 'زرد طلایی (جابجایی شیفت)',
+    hex: '#eab308',
+    bgClass: 'bg-yellow-500',
+    description: 'همکاری و تعویض نوبت کاری با همکاران',
+  },
+  {
+    id: 'slate',
+    name: 'طوسی خنک (خنثی / یادداشت)',
+    hex: '#64748b',
+    bgClass: 'bg-slate-500',
+    description: 'رنگ ساختاریافته برای یادداشت‌ها و تسک‌ها',
+  },
+];
+
+/**
+ * Standard preset pattern templates
+ */
+export const PRESET_PATTERN_TEMPLATES: {
+  id: string;
+  name: string;
+  description: string;
+  steps: ShiftPatternStep[];
+}[] = [
+  {
+    id: '2D_2N_4OFF',
+    name: '۲ روزکار / ۲ شب‌کار / ۴ استراحت (۸ روزه)',
+    description: 'محبوب‌ترین الگوی ۱۲ ساعته صنایع نفت، گاز، پتروشیمی و فولاد',
+    steps: [
+      {
+        id: 's1',
+        title: 'روزکار (۱۲س)',
+        type: 'day',
+        durationDays: 2,
+        startTime: '07:00',
+        endTime: '19:00',
+        color: '#10b981',
+      },
+      {
+        id: 's2',
+        title: 'شب‌کار (۱۲س)',
+        type: 'night',
+        durationDays: 2,
+        startTime: '19:00',
+        endTime: '07:00',
+        color: '#4f46e5',
+      },
+      {
+        id: 's3',
+        title: 'استراحت (آف)',
+        type: 'off',
+        durationDays: 4,
+        startTime: '',
+        endTime: '',
+        color: '#06b6d4',
+      },
+    ],
+  },
+  {
+    id: '24_48',
+    name: '۲۴ ساعت کار / ۴۸ ساعت استراحت (۳ روزه)',
+    description: 'الگوی استاندارد آتش‌نشانی، اورژانس، بیمارستان‌ها و حراست',
+    steps: [
+      {
+        id: 's1',
+        title: 'شیفت ۲۴ ساعته',
+        type: '24h',
+        durationDays: 1,
+        startTime: '08:00',
+        endTime: '08:00',
+        color: '#8b5cf6',
+      },
+      {
+        id: 's2',
+        title: 'استراحت ۴۸ ساعته',
+        type: 'off',
+        durationDays: 2,
+        startTime: '',
+        endTime: '',
+        color: '#06b6d4',
+      },
+    ],
+  },
+  {
+    id: '2D_2N_2OFF',
+    name: '۲ روزکار / ۲ شب‌کار / ۲ استراحت (۶ روزه)',
+    description: 'الگوی چرخشی متراکم و فشرده',
+    steps: [
+      {
+        id: 's1',
+        title: 'روزکار',
+        type: 'day',
+        durationDays: 2,
+        startTime: '07:00',
+        endTime: '19:00',
+        color: '#10b981',
+      },
+      {
+        id: 's2',
+        title: 'شب‌کار',
+        type: 'night',
+        durationDays: 2,
+        startTime: '19:00',
+        endTime: '07:00',
+        color: '#4f46e5',
+      },
+      {
+        id: 's3',
+        title: 'استراحت',
+        type: 'off',
+        durationDays: 2,
+        startTime: '',
+        endTime: '',
+        color: '#06b6d4',
+      },
+    ],
+  },
+  {
+    id: '3D_3N_3OFF',
+    name: '۳ روزکار / ۳ شب‌کار / ۳ استراحت (۹ روزه)',
+    description: 'الگوی چرخه‌های ۳ روزه متوالی ۱۲ ساعته',
+    steps: [
+      {
+        id: 's1',
+        title: 'روزکار (۱۲س)',
+        type: 'day',
+        durationDays: 3,
+        startTime: '07:00',
+        endTime: '19:00',
+        color: '#10b981',
+      },
+      {
+        id: 's2',
+        title: 'شب‌کار (۱۲س)',
+        type: 'night',
+        durationDays: 3,
+        startTime: '19:00',
+        endTime: '07:00',
+        color: '#4f46e5',
+      },
+      {
+        id: 's3',
+        title: 'استراحت',
+        type: 'off',
+        durationDays: 3,
+        startTime: '',
+        endTime: '',
+        color: '#06b6d4',
+      },
+    ],
+  },
+  {
+    id: 'M_E_N_2OFF',
+    name: 'صبح / عصر / شب / ۲ استراحت (۵ روزه ۸ ساعته)',
+    description: 'الگوی گردشی سه‌شیفته ۸ ساعته کارخانجات و مراکز صنعتی',
+    steps: [
+      {
+        id: 's1',
+        title: 'شیفت صبح (۸س)',
+        type: 'day',
+        durationDays: 1,
+        startTime: '07:00',
+        endTime: '15:00',
+        color: '#10b981',
+      },
+      {
+        id: 's2',
+        title: 'شیفت عصر (۸س)',
+        type: 'evening',
+        durationDays: 1,
+        startTime: '15:00',
+        endTime: '23:00',
+        color: '#f59e0b',
+      },
+      {
+        id: 's3',
+        title: 'شیفت شب (۸س)',
+        type: 'night',
+        durationDays: 1,
+        startTime: '23:00',
+        endTime: '07:00',
+        color: '#4f46e5',
+      },
+      {
+        id: 's4',
+        title: 'استراحت',
+        type: 'off',
+        durationDays: 2,
+        startTime: '',
+        endTime: '',
+        color: '#06b6d4',
+      },
+    ],
+  },
+];
+
+/**
+ * Default sample profiles (User & Friends in different companies)
+ */
+export const DEFAULT_PROFILES: ShiftProfile[] = [
+  {
+    id: 'profile-self',
+    name: 'شیفت من',
+    personName: 'خودم',
+    companyName: 'پتروشیمی زاگرس',
+    isSelf: true,
+    color: '#10b981',
+    startYear: 1404,
+    startMonth: 1,
+    startDay: 1,
+    patternSteps: PRESET_PATTERN_TEMPLATES[0].steps,
+    updatedAt: new Date().toISOString(),
+  },
+  {
+    id: 'profile-friend-1',
+    name: 'شیفت علی (دوست/فولاد)',
+    personName: 'علی محمدی',
+    companyName: 'فولاد مبارکه',
+    isSelf: false,
+    color: '#8b5cf6',
+    startYear: 1404,
+    startMonth: 1,
+    startDay: 2,
+    patternSteps: PRESET_PATTERN_TEMPLATES[1].steps, // 24/48
+    updatedAt: new Date().toISOString(),
+  },
+  {
+    id: 'profile-friend-2',
+    name: 'شیفت رضا (دوست/بیمارستان)',
+    personName: 'رضا اسدی',
+    companyName: 'بیمارستان امام',
+    isSelf: false,
+    color: '#f59e0b',
+    startYear: 1404,
+    startMonth: 1,
+    startDay: 1,
+    patternSteps: PRESET_PATTERN_TEMPLATES[4].steps, // Morning/Eve/Night/2Off
+    updatedAt: new Date().toISOString(),
+  },
+];
+
+export interface ResolvedDayShift {
+  step: ShiftPatternStep;
+  dayIndexInStep: number;
+  totalCycleDay: number;
+  isWorkDay: boolean;
+  isOff: boolean;
+  override?: DayOverride;
+  displayTitle: string;
+  displayTime: string;
+  displayColor: string;
+  isLeave: boolean;
+  isSwap: boolean;
+  hasNote: boolean;
+}
+
+/**
+ * Flattens pattern steps into an array of single-day steps
+ */
+export function flattenPatternSteps(steps: ShiftPatternStep[]): ShiftPatternStep[] {
+  const flattened: ShiftPatternStep[] = [];
+  for (const step of steps) {
+    const days = Math.max(1, step.durationDays || 1);
+    for (let i = 0; i < days; i++) {
+      flattened.push(step);
+    }
+  }
+  return flattened;
+}
+
+/**
+ * Resolves the exact shift for a profile on a target Jalali date
+ */
+export function resolveShiftForDate(
+  profile: ShiftProfile,
+  targetDate: JalaliDateObj,
+  overrides: DayOverride[] = []
+): ResolvedDayShift {
+  const gStart = jalaliToGregorian(
+    profile.startYear,
+    profile.startMonth,
+    profile.startDay
+  );
+  const gTarget = jalaliToGregorian(
+    targetDate.year,
+    targetDate.month,
+    targetDate.day
+  );
+
+  const diffTime = gTarget.getTime() - gStart.getTime();
+  const daysDiff = Math.round(diffTime / (1000 * 60 * 60 * 24));
+
+  const flatSteps = flattenPatternSteps(profile.patternSteps);
+  const cycleLength = flatSteps.length || 1;
+
+  // Normalized modulo supporting past and future dates
+  const rawIdx = daysDiff % cycleLength;
+  const normalizedIdx = (rawIdx + cycleLength) % cycleLength;
+  const baseStep = flatSteps[normalizedIdx] || profile.patternSteps[0];
+
+  // Find any specific DayOverride
+  const override = overrides.find(
+    (o) =>
+      o.profileId === profile.id &&
+      o.jalaliYear === targetDate.year &&
+      o.jalaliMonth === targetDate.month &&
+      o.jalaliDay === targetDate.day
+  );
+
+  let displayTitle = baseStep.title;
+  let displayTime =
+    baseStep.startTime && baseStep.endTime
+      ? `${baseStep.startTime} تا ${baseStep.endTime}`
+      : baseStep.type === 'off'
+      ? 'استراحت / آف'
+      : '';
+  let displayColor = baseStep.color;
+  let isWorkDay = baseStep.type !== 'off';
+  let isOff = baseStep.type === 'off';
+  let isLeave = false;
+  let isSwap = false;
+  let hasNote = false;
+
+  if (override) {
+    if (override.type === 'leave') {
+      isLeave = true;
+      isWorkDay = false;
+      isOff = true;
+      displayTitle = `مرخصی ${
+        override.leaveType === 'sick'
+          ? 'استعلاجی'
+          : override.leaveType === 'unpaid'
+          ? 'بدون حقوق'
+          : override.leaveType === 'hourly'
+          ? 'ساعتی'
+          : 'استحقاقی'
+      }`;
+      displayColor = '#ec4899'; // Rose
+      displayTime = 'مرخصی ثبت‌شده';
+    } else if (override.type === 'swap') {
+      isSwap = true;
+      isWorkDay = override.swapDirection === 'take_shift';
+      isOff = override.swapDirection === 'give_shift';
+      displayTitle =
+        override.swapDirection === 'take_shift'
+          ? `شیفت جابجایی (بجای ${override.swapPerson || 'همکار'})`
+          : `جابجایی و آف (توسط ${override.swapPerson || 'همکار'})`;
+      displayColor = '#eab308'; // Gold
+      displayTime =
+        override.startTime && override.endTime
+          ? `${override.startTime} تا ${override.endTime}`
+          : 'جابجایی شیفت';
+    } else if (override.type === 'custom_shift') {
+      if (override.shiftTitle) displayTitle = override.shiftTitle;
+      if (override.startTime && override.endTime)
+        displayTime = `${override.startTime} تا ${override.endTime}`;
+      if (override.customColor) displayColor = override.customColor;
+      isWorkDay = true;
+      isOff = false;
+    }
+
+    if (override.noteText) {
+      hasNote = true;
+    }
+  }
+
+  return {
+    step: baseStep,
+    dayIndexInStep: normalizedIdx,
+    totalCycleDay: cycleLength,
+    isWorkDay,
+    isOff,
+    override,
+    displayTitle,
+    displayTime,
+    displayColor,
+    isLeave,
+    isSwap,
+    hasNote,
+  };
+}
+
+/**
+ * Calculates full monthly stats for a profile
+ */
+export function calculateProfileMonthStats(
+  profile: ShiftProfile,
+  year: number,
+  month: number,
+  overrides: DayOverride[] = []
+): {
+  totalWorkDays: number;
+  totalOffDays: number;
+  totalLeaves: number;
+  totalSwaps: number;
+  totalHours: number;
+  dayShiftsCount: number;
+  nightShiftsCount: number;
+  eveningShiftsCount: number;
+  twentyFourHoursCount: number;
+} {
+  const daysInMonth = getDaysInJalaliMonth(year, month);
+  let totalWorkDays = 0;
+  let totalOffDays = 0;
+  let totalLeaves = 0;
+  let totalSwaps = 0;
+  let totalHours = 0;
+  let dayShiftsCount = 0;
+  let nightShiftsCount = 0;
+  let eveningShiftsCount = 0;
+  let twentyFourHoursCount = 0;
+
+  for (let day = 1; day <= daysInMonth; day++) {
+    const resolved = resolveShiftForDate(profile, { year, month, day }, overrides);
+
+    if (resolved.isLeave) {
+      totalLeaves++;
+      totalOffDays++;
+    } else if (resolved.isSwap) {
+      totalSwaps++;
+      if (resolved.isWorkDay) totalWorkDays++;
+      else totalOffDays++;
+    } else if (resolved.isWorkDay) {
+      totalWorkDays++;
+      if (resolved.step.type === 'day') {
+        dayShiftsCount++;
+        totalHours += 12;
+      } else if (resolved.step.type === 'night') {
+        nightShiftsCount++;
+        totalHours += 12;
+      } else if (resolved.step.type === 'evening') {
+        eveningShiftsCount++;
+        totalHours += 8;
+      } else if (resolved.step.type === '24h') {
+        twentyFourHoursCount++;
+        totalHours += 24;
+      } else {
+        totalHours += 8;
+      }
+    } else {
+      totalOffDays++;
+    }
+  }
+
+  return {
+    totalWorkDays,
+    totalOffDays,
+    totalLeaves,
+    totalSwaps,
+    totalHours,
+    dayShiftsCount,
+    nightShiftsCount,
+    eveningShiftsCount,
+    twentyFourHoursCount,
+  };
+}
+
+/**
+ * Finds all days in a month where BOTH Profile A and Profile B are OFF
+ * (Great for planning trips/gatherings with friends)
+ */
+export function findCoincidingOffDays(
+  profileA: ShiftProfile,
+  profileB: ShiftProfile,
+  year: number,
+  month: number,
+  overrides: DayOverride[] = []
+): number[] {
+  const daysInMonth = getDaysInJalaliMonth(year, month);
+  const matchingDays: number[] = [];
+
+  for (let day = 1; day <= daysInMonth; day++) {
+    const target = { year, month, day };
+    const resA = resolveShiftForDate(profileA, target, overrides);
+    const resB = resolveShiftForDate(profileB, target, overrides);
+
+    if (resA.isOff && resB.isOff) {
+      matchingDays.push(day);
+    }
+  }
+
+  return matchingDays;
+}

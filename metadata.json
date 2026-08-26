@@ -1,0 +1,6 @@
+{
+  "name": "شیفتیار (Shiftyar)",
+  "description": "اپلیکیشن پیشرفته نوبت‌کاری با الگوساز سفارشی چرخه شیفت، روانشناسی رنگ‌ها، تقویم مناسبت‌ها و تعطیلات رسمی ایران، پروفایل‌های چندگانه برای دوستان و شرکت‌ها، مدیریت جابجایی/مرخصی و ساخت خودکار APK اندروید",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

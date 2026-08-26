@@ -1,0 +1,615 @@
+import React, { useState, useEffect } from 'react';
+import {
+  LayoutDashboard,
+  CalendarDays,
+  Calendar,
+  Settings as SettingsIcon,
+  Plus,
+  Moon,
+  Sun,
+  Github,
+  Clock,
+  CheckCircle2,
+  Users,
+  Layers,
+  HeartHandshake,
+  CalendarCheck,
+  Plane,
+} from 'lucide-react';
+import {
+  Shift,
+  AppSettings,
+  GroupRosterConfig,
+  ShiftProfile,
+  DayOverride,
+} from './types';
+import { getTodayJalali, jalaliToGregorian, toPersianDigits } from './utils/jalali';
+import { DEFAULT_ROSTER_CONFIG } from './utils/rosterCalculator';
+import { DEFAULT_PROFILES } from './utils/patternEngine';
+import { DashboardTab } from './components/DashboardTab';
+import { ShiftsListTab } from './components/ShiftsListTab';
+import { CalendarTab } from './components/CalendarTab';
+import { GraphicCalendarTab } from './components/GraphicCalendarTab';
+import { SwapsAndLeavesTab } from './components/SwapsAndLeavesTab';
+import { RosterTab } from './components/RosterTab';
+import { SettingsTab } from './components/SettingsTab';
+import { ShiftFormModal } from './components/ShiftFormModal';
+import { GithubGuideModal } from './components/GithubGuideModal';
+
+const STORAGE_SHIFTS_KEY = 'shiftyar_shifts_v1';
+const STORAGE_SETTINGS_KEY = 'shiftyar_settings_v1';
+const STORAGE_ROSTER_KEY = 'shiftyar_roster_config_v1';
+const STORAGE_PROFILES_KEY = 'shiftyar_profiles_v1';
+const STORAGE_OVERRIDES_KEY = 'shiftyar_overrides_v1';
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState<
+    'graphic_calendar' | 'swaps_leaves' | 'roster' | 'shifts' | 'dashboard' | 'settings'
+  >('graphic_calendar');
+
+  const [shifts, setShifts] = useState<Shift[]>([]);
+  const [profiles, setProfiles] = useState<ShiftProfile[]>(DEFAULT_PROFILES);
+  const [activeProfileId, setActiveProfileId] = useState<string>('profile-self');
+  const [dayOverrides, setDayOverrides] = useState<DayOverride[]>([]);
+
+  const [settings, setSettings] = useState<AppSettings>({
+    isDarkMode: false,
+    firstDayOfWeek: 0,
+    appVersion: '2.0.0',
+    myGroupId: 'group-a',
+    activeProfileId: 'profile-self',
+  });
+  const [rosterConfig, setRosterConfig] = useState<GroupRosterConfig>(DEFAULT_ROSTER_CONFIG);
+
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [editingShift, setEditingShift] = useState<Shift | null>(null);
+  const [defaultModalDate, setDefaultModalDate] = useState<{ year: number; month: number; day: number } | null>(null);
+  const [isGithubGuideOpen, setIsGithubGuideOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => {
+      setToastMessage(null);
+    }, 3000);
+  };
+
+  // Load from local storage on mount
+  useEffect(() => {
+    try {
+      const savedShifts = localStorage.getItem(STORAGE_SHIFTS_KEY);
+      if (savedShifts) {
+        setShifts(JSON.parse(savedShifts));
+      } else {
+        loadInitialSampleData();
+      }
+
+      const savedProfiles = localStorage.getItem(STORAGE_PROFILES_KEY);
+      if (savedProfiles) {
+        const parsedProfiles = JSON.parse(savedProfiles);
+        if (Array.isArray(parsedProfiles) && parsedProfiles.length > 0) {
+          setProfiles(parsedProfiles);
+        }
+      }
+
+      const savedOverrides = localStorage.getItem(STORAGE_OVERRIDES_KEY);
+      if (savedOverrides) {
+        setDayOverrides(JSON.parse(savedOverrides));
+      }
+
+      const savedRoster = localStorage.getItem(STORAGE_ROSTER_KEY);
+      if (savedRoster) {
+        setRosterConfig(JSON.parse(savedRoster));
+      }
+
+      const savedSettings = localStorage.getItem(STORAGE_SETTINGS_KEY);
+      if (savedSettings) {
+        const parsed = JSON.parse(savedSettings);
+        setSettings(parsed);
+        if (parsed.activeProfileId) {
+          setActiveProfileId(parsed.activeProfileId);
+        }
+        if (parsed.isDarkMode) {
+          document.documentElement.classList.add('dark');
+        } else {
+          document.documentElement.classList.remove('dark');
+        }
+      }
+    } catch (e) {
+      console.error('Failed to load local storage:', e);
+    }
+  }, []);
+
+  // Sync shifts to local storage
+  const updateShiftsState = (newShifts: Shift[]) => {
+    setShifts(newShifts);
+    try {
+      localStorage.setItem(STORAGE_SHIFTS_KEY, JSON.stringify(newShifts));
+    } catch (e) {
+      console.error('Failed to save shifts:', e);
+    }
+  };
+
+  // Sync profiles
+  const handleSaveProfile = (profile: ShiftProfile) => {
+    const exists = profiles.some((p) => p.id === profile.id);
+    let updated: ShiftProfile[];
+    if (exists) {
+      updated = profiles.map((p) => (p.id === profile.id ? profile : p));
+    } else {
+      updated = [...profiles, profile];
+    }
+    setProfiles(updated);
+    setActiveProfileId(profile.id);
+    try {
+      localStorage.setItem(STORAGE_PROFILES_KEY, JSON.stringify(updated));
+    } catch (e) {
+      console.error('Failed to save profiles:', e);
+    }
+    showToast(`الگوی «${profile.name}» با موفقیت ذخیره شد.`);
+  };
+
+  const handleDeleteProfile = (profileId: string) => {
+    const updated = profiles.filter((p) => p.id !== profileId);
+    setProfiles(updated);
+    if (activeProfileId === profileId && updated.length > 0) {
+      setActiveProfileId(updated[0].id);
+    }
+    try {
+      localStorage.setItem(STORAGE_PROFILES_KEY, JSON.stringify(updated));
+    } catch (e) {
+      console.error('Failed to delete profile:', e);
+    }
+    showToast('الگوی نوبت‌کاری حذف شد.');
+  };
+
+  // Sync overrides
+  const handleSaveOverride = (override: DayOverride) => {
+    const existingIndex = dayOverrides.findIndex(
+      (o) =>
+        o.profileId === override.profileId &&
+        o.jalaliYear === override.jalaliYear &&
+        o.jalaliMonth === override.jalaliMonth &&
+        o.jalaliDay === override.jalaliDay
+    );
+
+    let updated: DayOverride[];
+    if (existingIndex >= 0) {
+      updated = [...dayOverrides];
+      updated[existingIndex] = override;
+    } else {
+      updated = [...dayOverrides, override];
+    }
+
+    setDayOverrides(updated);
+    try {
+      localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(updated));
+    } catch (e) {
+      console.error('Failed to save override:', e);
+    }
+    showToast('تغییر روز / جابجایی با موفقیت ثبت شد.');
+  };
+
+  const handleDeleteOverride = (id: string) => {
+    const updated = dayOverrides.filter((o) => o.id !== id);
+    setDayOverrides(updated);
+    try {
+      localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(updated));
+    } catch (e) {
+      console.error('Failed to delete override:', e);
+    }
+    showToast('تغییر روز حذف شد.');
+  };
+
+  // Sync roster config
+  const handleUpdateRosterConfig = (newCfg: GroupRosterConfig) => {
+    setRosterConfig(newCfg);
+    try {
+      localStorage.setItem(STORAGE_ROSTER_KEY, JSON.stringify(newCfg));
+    } catch (e) {
+      console.error('Failed to save roster config:', e);
+    }
+    showToast('تنظیمات برنامه ۴ گروهی ذخیره شد.');
+  };
+
+  const handleImportShiftsToPersonal = (importedShifts: Shift[]) => {
+    const existingKeys = new Set(
+      shifts.map((s) => `${s.jalaliYear}-${s.jalaliMonth}-${s.jalaliDay}`)
+    );
+    const nonDuplicates = importedShifts.filter(
+      (s) => !existingKeys.has(`${s.jalaliYear}-${s.jalaliMonth}-${s.jalaliDay}`)
+    );
+
+    const merged = [...shifts, ...nonDuplicates];
+    updateShiftsState(merged);
+    showToast(`${toPersianDigits(nonDuplicates.length)} شیفت گروهی به تقویم اضافه شد.`);
+  };
+
+  // Load sample initial data if empty
+  const loadInitialSampleData = () => {
+    const today = getTodayJalali();
+    const sampleShifts: Shift[] = [
+      {
+        id: 'sample-1',
+        title: 'شیفت صبح (بخش اورژانس)',
+        type: 'morning',
+        date: new Date().toISOString(),
+        jalaliYear: today.year,
+        jalaliMonth: today.month,
+        jalaliDay: today.day,
+        startTime: '07:00',
+        endTime: '15:00',
+        color: '#0284c7',
+        workplace: 'بیمارستان / اورژانس',
+        notes: 'تحویل بخش از همکار شیفت شب',
+        status: 'planned',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+      {
+        id: 'sample-2',
+        title: 'شیفت شب (بخش مراقبت ویژه)',
+        type: 'night',
+        date: new Date(Date.now() + 86400000).toISOString(),
+        jalaliYear: today.year,
+        jalaliMonth: today.month,
+        jalaliDay: today.day + 1 <= 30 ? today.day + 1 : 1,
+        startTime: '23:00',
+        endTime: '07:00',
+        color: '#1e1b4b',
+        workplace: 'بخش مراقبت ویژه ICU',
+        notes: 'داروهای نوبت شب آماده شود',
+        status: 'planned',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+    ];
+    updateShiftsState(sampleShifts);
+  };
+
+  // Shift CRUD Handlers
+  const handleSaveShift = (shift: Shift) => {
+    let updated: Shift[];
+    const exists = shifts.some((s) => s.id === shift.id);
+    if (exists) {
+      updated = shifts.map((s) => (s.id === shift.id ? shift : s));
+      showToast('شیفت با موفقیت ویرایش شد.');
+    } else {
+      updated = [shift, ...shifts];
+      showToast('شیفت جدید ثبت شد.');
+    }
+    updateShiftsState(updated);
+    setIsFormOpen(false);
+    setEditingShift(null);
+  };
+
+  const handleDeleteShift = (id: string) => {
+    const updated = shifts.filter((s) => s.id !== id);
+    updateShiftsState(updated);
+    showToast('شیفت کاری حذف شد.');
+  };
+
+  const handleUpdateSettings = (newSettings: Partial<AppSettings>) => {
+    const updated = { ...settings, ...newSettings };
+    setSettings(updated);
+    try {
+      localStorage.setItem(STORAGE_SETTINGS_KEY, JSON.stringify(updated));
+    } catch (e) {
+      console.error('Failed to save settings:', e);
+    }
+
+    if (newSettings.isDarkMode !== undefined) {
+      if (newSettings.isDarkMode) {
+        document.documentElement.classList.add('dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+      }
+    }
+  };
+
+  const handleClearAll = () => {
+    localStorage.removeItem(STORAGE_SHIFTS_KEY);
+    localStorage.removeItem(STORAGE_OVERRIDES_KEY);
+    localStorage.removeItem(STORAGE_PROFILES_KEY);
+    localStorage.removeItem(STORAGE_ROSTER_KEY);
+    setShifts([]);
+    setDayOverrides([]);
+    setProfiles(DEFAULT_PROFILES);
+    setActiveProfileId('profile-self');
+    showToast('تمامی اطلاعات با موفقیت پاکسازی شدند.');
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors duration-200 font-sans pb-16">
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-slate-900/90 dark:bg-slate-100/90 text-white dark:text-slate-900 px-4 py-2.5 rounded-2xl shadow-xl backdrop-blur-md text-xs font-bold flex items-center gap-2 border border-slate-700/50 dark:border-slate-200/50 animate-in fade-in slide-in-from-top-4 duration-200">
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 dark:text-emerald-600 shrink-0" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
+
+      {/* Main App Container */}
+      <div className="max-w-2xl mx-auto min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 shadow-2xl border-x border-slate-200 dark:border-slate-800/80">
+        {/* Top Header Bar (Material 3) */}
+        <header className="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-4 py-3 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-900 to-indigo-900 text-sky-200 flex items-center justify-center font-black text-xl shadow-md border border-blue-800">
+              ش
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="text-base font-black tracking-tight text-slate-900 dark:text-white">
+                  یارشیفت
+                </h1>
+                <span className="bg-blue-100 dark:bg-blue-950 text-blue-900 dark:text-sky-300 text-[10px] font-extrabold px-2 py-0.5 rounded-full border border-blue-200 dark:border-blue-800">
+                  جامع
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-400 dark:text-slate-400">
+                سامانه هوشمند تقویم و نوبت‌کاری
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {/* Quick Dark Mode Toggle */}
+            <button
+              id="header-toggle-theme"
+              onClick={() =>
+                handleUpdateSettings({ isDarkMode: !settings.isDarkMode })
+              }
+              className="p-2.5 rounded-2xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all cursor-pointer"
+              title="تغییر حالت شب/روز"
+            >
+              {settings.isDarkMode ? (
+                <Sun className="w-4 h-4 text-amber-400" />
+              ) : (
+                <Moon className="w-4 h-4 text-slate-600" />
+              )}
+            </button>
+
+            {/* Guide to install and backup */}
+            <button
+              id="header-btn-github-guide"
+              onClick={() => setIsGithubGuideOpen(true)}
+              className="p-2.5 rounded-2xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all cursor-pointer"
+              title="راهنمای دریافت فایل نصبی و بکاپ"
+            >
+              <Github className="w-4 h-4" />
+            </button>
+          </div>
+        </header>
+
+        {/* Content Area */}
+        <main className="flex-1 p-4 md:p-5">
+          {activeTab === 'graphic_calendar' && (
+            <GraphicCalendarTab
+              profiles={profiles}
+              activeProfileId={activeProfileId}
+              dayOverrides={dayOverrides}
+              onSelectProfile={(pId) => {
+                setActiveProfileId(pId);
+                handleUpdateSettings({ activeProfileId: pId });
+              }}
+              onSaveProfile={handleSaveProfile}
+              onDeleteProfile={handleDeleteProfile}
+              onSaveOverride={handleSaveOverride}
+              onDeleteOverride={handleDeleteOverride}
+            />
+          )}
+
+          {activeTab === 'swaps_leaves' && (
+            <SwapsAndLeavesTab
+              profiles={profiles}
+              activeProfileId={activeProfileId}
+              dayOverrides={dayOverrides}
+              onSaveOverride={handleSaveOverride}
+              onDeleteOverride={handleDeleteOverride}
+              onSelectProfile={(pId) => {
+                setActiveProfileId(pId);
+                handleUpdateSettings({ activeProfileId: pId });
+              }}
+            />
+          )}
+
+          {activeTab === 'roster' && (
+            <RosterTab
+              config={rosterConfig}
+              onUpdateConfig={handleUpdateRosterConfig}
+              onImportShiftsToPersonal={handleImportShiftsToPersonal}
+              myGroupId={settings.myGroupId}
+              onSetMyGroupId={(grpId) =>
+                handleUpdateSettings({ myGroupId: grpId })
+              }
+            />
+          )}
+
+          {activeTab === 'shifts' && (
+            <ShiftsListTab
+              shifts={shifts}
+              onAddNew={() => {
+                setEditingShift(null);
+                setDefaultModalDate(null);
+                setIsFormOpen(true);
+              }}
+              onEdit={(shift) => {
+                setEditingShift(shift);
+                setIsFormOpen(true);
+              }}
+              onDelete={handleDeleteShift}
+            />
+          )}
+
+          {activeTab === 'dashboard' && (
+            <DashboardTab
+              shifts={shifts}
+              onAddNew={() => {
+                setEditingShift(null);
+                setDefaultModalDate(null);
+                setIsFormOpen(true);
+              }}
+              onEdit={(shift) => {
+                setEditingShift(shift);
+                setIsFormOpen(true);
+              }}
+              onDelete={handleDeleteShift}
+              onNavigateToCalendar={() => setActiveTab('graphic_calendar')}
+              onNavigateToShifts={() => setActiveTab('shifts')}
+              onNavigateToSwaps={() => setActiveTab('swaps_leaves')}
+              onNavigateToRoster={() => setActiveTab('roster')}
+            />
+          )}
+
+          {activeTab === 'settings' && (
+            <SettingsTab
+              settings={settings}
+              onUpdateSettings={handleUpdateSettings}
+              onLoadSampleData={() => {
+                loadInitialSampleData();
+                showToast('شیفت‌های نمونه اضافه شدند.');
+              }}
+              onClearAllData={handleClearAll}
+              onOpenGithubGuide={() => setIsGithubGuideOpen(true)}
+            />
+          )}
+        </main>
+
+        {/* Bottom Navigation Bar (Material 3) */}
+        <nav className="fixed bottom-0 left-0 right-0 max-w-2xl mx-auto bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 z-40 px-1 py-1.5 flex items-center justify-around shadow-lg">
+          {/* Tab 1: Graphic Calendar & Custom Patterns */}
+          <button
+            id="nav-tab-graphic-calendar"
+            onClick={() => setActiveTab('graphic_calendar')}
+            className={`flex flex-col items-center gap-0.5 py-1 px-2.5 rounded-2xl transition-all cursor-pointer ${
+              activeTab === 'graphic_calendar'
+                ? 'text-blue-900 dark:text-sky-400 font-bold'
+                : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200'
+            }`}
+          >
+            <div
+              className={`p-1.5 rounded-xl transition-all ${
+                activeTab === 'graphic_calendar'
+                  ? 'bg-blue-100 dark:bg-blue-950/80 text-blue-900 dark:text-sky-300'
+                  : ''
+              }`}
+            >
+              <Calendar className="w-4 h-4" />
+            </div>
+            <span className="text-[10px]">تقویم الگوها</span>
+          </button>
+
+          {/* Tab 2: Swaps & Leaves */}
+          <button
+            id="nav-tab-swaps-leaves"
+            onClick={() => setActiveTab('swaps_leaves')}
+            className={`flex flex-col items-center gap-0.5 py-1 px-2.5 rounded-2xl transition-all cursor-pointer ${
+              activeTab === 'swaps_leaves'
+                ? 'text-blue-900 dark:text-sky-400 font-bold'
+                : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200'
+            }`}
+          >
+            <div
+              className={`p-1.5 rounded-xl transition-all ${
+                activeTab === 'swaps_leaves'
+                  ? 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-900 dark:text-emerald-300'
+                  : ''
+              }`}
+            >
+              <Plane className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            </div>
+            <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400">مرخصی و جابجایی</span>
+          </button>
+
+          {/* Tab 3: 4-Group 12h Roster Matrix */}
+          <button
+            id="nav-tab-roster"
+            onClick={() => setActiveTab('roster')}
+            className={`flex flex-col items-center gap-0.5 py-1 px-2.5 rounded-2xl transition-all cursor-pointer ${
+              activeTab === 'roster'
+                ? 'text-blue-900 dark:text-sky-400 font-bold'
+                : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200'
+            }`}
+          >
+            <div
+              className={`p-1.5 rounded-xl transition-all ${
+                activeTab === 'roster'
+                  ? 'bg-blue-100 dark:bg-blue-950/80 text-blue-900 dark:text-sky-300'
+                  : ''
+              }`}
+            >
+              <Users className="w-4 h-4" />
+            </div>
+            <span className="text-[10px]">۴ گروهی</span>
+          </button>
+
+          {/* Tab 4: Dashboard */}
+          <button
+            id="nav-tab-dashboard"
+            onClick={() => setActiveTab('dashboard')}
+            className={`flex flex-col items-center gap-0.5 py-1 px-2.5 rounded-2xl transition-all cursor-pointer ${
+              activeTab === 'dashboard'
+                ? 'text-blue-900 dark:text-sky-400 font-bold'
+                : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200'
+            }`}
+          >
+            <div
+              className={`p-1.5 rounded-xl transition-all ${
+                activeTab === 'dashboard'
+                  ? 'bg-blue-100 dark:bg-blue-950/80 text-blue-900 dark:text-sky-300'
+                  : ''
+              }`}
+            >
+              <LayoutDashboard className="w-4 h-4" />
+            </div>
+            <span className="text-[10px]">داشبورد</span>
+          </button>
+
+          {/* Tab 5: Settings */}
+          <button
+            id="nav-tab-settings"
+            onClick={() => setActiveTab('settings')}
+            className={`flex flex-col items-center gap-0.5 py-1 px-2.5 rounded-2xl transition-all cursor-pointer ${
+              activeTab === 'settings'
+                ? 'text-blue-900 dark:text-sky-400 font-bold'
+                : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200'
+            }`}
+          >
+            <div
+              className={`p-1.5 rounded-xl transition-all ${
+                activeTab === 'settings'
+                  ? 'bg-blue-100 dark:bg-blue-950/80 text-blue-900 dark:text-sky-300'
+                  : ''
+              }`}
+            >
+              <SettingsIcon className="w-4 h-4" />
+            </div>
+            <span className="text-[10px]">تنظیمات</span>
+          </button>
+        </nav>
+
+        {/* Modal: Single Shift Creation/Editing */}
+        {isFormOpen && (
+          <ShiftFormModal
+            isOpen={isFormOpen}
+            onClose={() => {
+              setIsFormOpen(false);
+              setEditingShift(null);
+            }}
+            onSave={handleSaveShift}
+            initialData={editingShift}
+            defaultDate={defaultModalDate}
+          />
+        )}
+
+        {/* Modal: GitHub & Local APK build guide */}
+        {isGithubGuideOpen && (
+          <GithubGuideModal
+            isOpen={isGithubGuideOpen}
+            onClose={() => setIsGithubGuideOpen(false)}
+          />
+        )}
+      </div>
+    </div>
+  );
+}

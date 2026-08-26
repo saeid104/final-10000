@@ -1,330 +1,606 @@
 import React, { useState } from 'react';
 import {
   X,
+  Save,
   Plus,
   Trash2,
   Calendar,
   Layers,
-  Palette,
   Sparkles,
   User,
   Building2,
   Clock,
-  ArrowRight,
-  RotateCcw,
+  ChevronRight,
+  ChevronLeft,
+  Sun,
+  Moon,
+  Coffee,
   Check,
-  HelpCircle,
+  Bookmark,
+  RotateCcw,
 } from 'lucide-react';
-import { ShiftProfile, ShiftPatternStep } from '../types';
+import { ShiftPatternStep, ShiftProfile } from '../types';
 import {
-  PRESET_PATTERN_TEMPLATES,
+  toPersianDigits,
+  getTodayJalali,
+  MONTH_NAMES_FA,
+  WEEKDAY_SHORT_FA,
+  getDaysInJalaliMonth,
+  getWeekdayIndex,
+} from '../utils/jalali';
+import {
+  getAllPresetTemplates,
+  saveCustomPresetTemplate,
+  deleteCustomPresetTemplate,
   PSYCHOLOGY_COLOR_PALETTES,
 } from '../utils/patternEngine';
-import { MONTH_NAMES_FA, toPersianDigits, getTodayJalali } from '../utils/jalali';
 
 interface PatternEditorModalProps {
   isOpen: boolean;
   onClose: () => void;
-  profile?: ShiftProfile | null;
-  onSaveProfile: (profile: ShiftProfile) => void;
-  onDeleteProfile?: (profileId: string) => void;
+  initialProfile?: ShiftProfile | null;
+  onSave: (profile: ShiftProfile) => void;
 }
 
 export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
   isOpen,
   onClose,
-  profile,
-  onSaveProfile,
-  onDeleteProfile,
+  initialProfile,
+  onSave,
 }) => {
   const today = getTodayJalali();
 
-  const [name, setName] = useState(profile?.name || 'شیفت جدید');
-  const [personName, setPersonName] = useState(profile?.personName || 'خودم');
-  const [companyName, setCompanyName] = useState(profile?.companyName || '');
-  const [isSelf, setIsSelf] = useState(profile?.isSelf ?? true);
-  const [color, setColor] = useState(profile?.color || '#10b981');
-  const [startYear, setStartYear] = useState(profile?.startYear || today.year);
-  const [startMonth, setStartMonth] = useState(profile?.startMonth || 1);
-  const [startDay, setStartDay] = useState(profile?.startDay || 1);
-
-  const [steps, setSteps] = useState<ShiftPatternStep[]>(
-    profile?.patternSteps || PRESET_PATTERN_TEMPLATES[0].steps
+  const [personName, setPersonName] = useState(
+    initialProfile?.personName || ''
   );
+  const [profileName, setProfileName] = useState(
+    initialProfile?.name || 'الگوی شیفت من'
+  );
+  const [companyName, setCompanyName] = useState(
+    initialProfile?.companyName || ''
+  );
+  const [profileColor, setProfileColor] = useState(
+    initialProfile?.color || '#10b981'
+  );
+
+  // Jalali Start Date
+  const [startYear, setStartYear] = useState(
+    initialProfile?.startYear || today.year
+  );
+  const [startMonth, setStartMonth] = useState(
+    initialProfile?.startMonth || today.month
+  );
+  const [startDay, setStartDay] = useState(
+    initialProfile?.startDay || today.day
+  );
+
+  // Calendar picker navigation
+  const [calNavYear, setCalNavYear] = useState(startYear);
+  const [calNavMonth, setCalNavMonth] = useState(startMonth);
+  const [showDatePicker, setShowDatePicker] = useState(false);
+
+  // Default shift times
+  const [defaultDayStart, setDefaultDayStart] = useState('07:00');
+  const [defaultDayEnd, setDefaultDayEnd] = useState('19:00');
+  const [defaultNightStart, setDefaultNightStart] = useState('19:00');
+  const [defaultNightEnd, setDefaultNightEnd] = useState('07:00');
+  const [defaultEveStart, setDefaultEveStart] = useState('15:00');
+  const [defaultEveEnd, setDefaultEveEnd] = useState('23:00');
+
+  // Steps
+  const [steps, setSteps] = useState<ShiftPatternStep[]>(
+    initialProfile?.patternSteps && initialProfile.patternSteps.length > 0
+      ? initialProfile.patternSteps
+      : [
+          {
+            id: 's1',
+            title: 'روزکار (۱۲س)',
+            type: 'day',
+            durationDays: 2,
+            startTime: '07:00',
+            endTime: '19:00',
+            color: '#10b981',
+          },
+          {
+            id: 's2',
+            title: 'شب‌کار (۱۲س)',
+            type: 'night',
+            durationDays: 2,
+            startTime: '19:00',
+            endTime: '07:00',
+            color: '#4f46e5',
+          },
+          {
+            id: 's3',
+            title: 'استراحت (آف)',
+            type: 'off',
+            durationDays: 4,
+            startTime: '',
+            endTime: '',
+            color: '#06b6d4',
+          },
+        ]
+  );
+
+  const [saveAsQuickPreset, setSaveAsQuickPreset] = useState(false);
+  const [presetList, setPresetList] = useState(getAllPresetTemplates());
 
   if (!isOpen) return null;
 
-  const handleApplyPreset = (presetId: string) => {
-    const found = PRESET_PATTERN_TEMPLATES.find((p) => p.id === presetId);
-    if (found) {
-      setSteps(
-        found.steps.map((s) => ({
-          ...s,
-          id: `step-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
-        }))
-      );
-    }
+  // Apply template
+  const handleApplyTemplate = (template: {
+    name: string;
+    steps: ShiftPatternStep[];
+  }) => {
+    setProfileName(`الگوی ${template.name}`);
+    setSteps(
+      template.steps.map((s, idx) => ({
+        ...s,
+        id: `s-${Date.now()}-${idx}`,
+      }))
+    );
   };
 
+  // Quick One-Click Step Appenders (e.g. user clicks +1 DayShift twice -> 2 day shifts)
+  const handleQuickAddSingleShift = (type: 'day' | 'night' | 'evening' | '24h' | 'off') => {
+    let title = 'روزکار';
+    let sTime = defaultDayStart;
+    let eTime = defaultDayEnd;
+    let color = '#10b981';
+
+    if (type === 'night') {
+      title = 'شب‌کار';
+      sTime = defaultNightStart;
+      eTime = defaultNightEnd;
+      color = '#4f46e5';
+    } else if (type === 'evening') {
+      title = 'عصرکار';
+      sTime = defaultEveStart;
+      eTime = defaultEveEnd;
+      color = '#f59e0b';
+    } else if (type === '24h') {
+      title = 'شیفت ۲۴ ساعته';
+      sTime = '08:00';
+      eTime = '08:00';
+      color = '#8b5cf6';
+    } else if (type === 'off') {
+      title = 'استراحت (آف)';
+      sTime = '';
+      eTime = '';
+      color = '#06b6d4';
+    }
+
+    // Check if the last step is of the same type -> increment duration, or add new single-day step
+    setSteps((prev) => {
+      if (prev.length > 0 && prev[prev.length - 1].type === type) {
+        const last = prev[prev.length - 1];
+        const updated = [...prev];
+        updated[updated.length - 1] = {
+          ...last,
+          durationDays: last.durationDays + 1,
+        };
+        return updated;
+      }
+      return [
+        ...prev,
+        {
+          id: `step-${Date.now()}-${Math.random()}`,
+          title,
+          type,
+          durationDays: 1,
+          startTime: sTime,
+          endTime: eTime,
+          color,
+        },
+      ];
+    });
+  };
+
+  const handleClearSteps = () => {
+    setSteps([]);
+  };
+
+  // Step manipulation
   const handleAddStep = () => {
     const newStep: ShiftPatternStep = {
-      id: `step-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
-      title: 'شیفت جدید',
+      id: `step-${Date.now()}`,
+      title: 'روزکار جدید',
       type: 'day',
       durationDays: 1,
-      startTime: '07:00',
-      endTime: '19:00',
+      startTime: defaultDayStart,
+      endTime: defaultDayEnd,
       color: '#10b981',
     };
     setSteps([...steps, newStep]);
   };
 
-  const handleUpdateStep = (stepId: string, updates: Partial<ShiftPatternStep>) => {
-    setSteps(
-      steps.map((s) => (s.id === stepId ? { ...s, ...updates } : s))
-    );
+  const handleRemoveStep = (id: string) => {
+    if (steps.length <= 1) return;
+    setSteps(steps.filter((s) => s.id !== id));
   };
 
-  const handleRemoveStep = (stepId: string) => {
-    if (steps.length <= 1) return;
-    setSteps(steps.filter((s) => s.id !== stepId));
+  const handleUpdateStep = (id: string, updates: Partial<ShiftPatternStep>) => {
+    setSteps(steps.map((s) => (s.id === id ? { ...s, ...updates } : s)));
   };
 
   const totalCycleLength = steps.reduce(
-    (acc, s) => acc + Math.max(1, s.durationDays || 1),
+    (acc, s) => acc + (s.durationDays || 1),
     0
   );
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const saved: ShiftProfile = {
-      id: profile?.id || `profile-${Date.now()}`,
-      name: name.trim() || 'شیفت کاری',
-      personName: personName.trim() || 'کاربر',
+    if (!personName.trim()) {
+      alert('لطفاً نام شخص یا عنوان شیفت را وارد کنید.');
+      return;
+    }
+    if (steps.length === 0) {
+      alert('الگو باید حداقل دارای یک گام باشد.');
+      return;
+    }
+
+    if (saveAsQuickPreset) {
+      saveCustomPresetTemplate(profileName, `الگوی ${personName}`, steps);
+    }
+
+    const savedProfile: ShiftProfile = {
+      id: initialProfile?.id || `profile-${Date.now()}`,
+      name: profileName || `شیفت ${personName}`,
+      personName: personName.trim(),
       companyName: companyName.trim(),
-      isSelf,
-      color,
+      isSelf: initialProfile?.isSelf ?? false,
+      color: profileColor,
       startYear,
       startMonth,
       startDay,
       patternSteps: steps,
       updatedAt: new Date().toISOString(),
     };
-    onSaveProfile(saved);
+
+    onSave(savedProfile);
     onClose();
   };
 
+  // Mini Calendar calculations for start date picker
+  const daysInCalMonth = getDaysInJalaliMonth(calNavYear, calNavMonth);
+  const firstDayWkIndex = getWeekdayIndex({
+    year: calNavYear,
+    month: calNavMonth,
+    day: 1,
+  });
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs overflow-y-auto">
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-2xl w-full shadow-2xl overflow-hidden my-4 text-right animate-in fade-in zoom-in-95">
-        {/* Modal Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-blue-900 text-white flex items-center justify-center">
-              <Layers className="w-4 h-4 text-sky-300" />
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/65 backdrop-blur-sm animate-in fade-in duration-200">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-6 w-full max-w-3xl border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-10 h-10 rounded-2xl bg-blue-100 dark:bg-blue-950 text-blue-900 dark:text-sky-400 flex items-center justify-center">
+              <Layers className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                {profile ? 'ویرایش الگوی نوبت‌کاری' : 'تعریف الگوی جدید (خودم یا دوست)'}
+              <h3 className="text-base font-black text-slate-900 dark:text-white">
+                {initialProfile ? 'ویرایش و شخصی‌سازی الگوی شیفت' : 'تعریف الگوی جدید برای خود / دوست'}
               </h3>
-              <p className="text-[11px] text-slate-400">
-                تنظیم توالی شیفت‌ها، تاریخ آغاز و روانشناسی رنگ‌ها
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                تنظیم دقیق تاریخ مبدأ، تعداد روزهای کار و استراحت، و ساعات شروع و پایان
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            className="p-2 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Modal Form */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-6 max-h-[78vh] overflow-y-auto text-xs">
-          {/* Profile Identity (Self vs Friend) */}
-          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 space-y-3">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                <User className="w-4 h-4 text-blue-900 dark:text-sky-400" />
-                <span>مشخصات دارنده شیفت و شرکت</span>
+        {/* 1. Quick Presets Bar (Including User Saved Presets) */}
+        <div className="p-3.5 rounded-2xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/40 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-blue-900 dark:text-sky-300 flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4 text-amber-500" />
+              <span>الگوهای آماده و الگوهای ذخیره‌شده شما:</span>
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            {presetList.map((preset) => (
+              <div key={preset.id} className="relative shrink-0 group">
+                <button
+                  type="button"
+                  onClick={() => handleApplyTemplate(preset)}
+                  className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-blue-200 dark:border-blue-800/80 text-slate-800 dark:text-slate-200 hover:border-blue-500 text-xs font-bold transition-all shadow-xs"
+                >
+                  <span>{preset.name}</span>
+                  {preset.isCustom && (
+                    <span className="mr-1 text-[10px] text-amber-600 dark:text-amber-400">(شخصی)</span>
+                  )}
+                </button>
+                {preset.isCustom && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      deleteCustomPresetTemplate(preset.id);
+                      setPresetList(getAllPresetTemplates());
+                    }}
+                    className="absolute -top-1 -right-1 bg-rose-500 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition shadow-xs"
+                    title="حذف این الگوی ذخیره‌شده"
+                  >
+                    <X className="w-2.5 h-2.5" />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {/* 2. Person & Profile Info */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800">
+            <div>
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1 mb-1">
+                <User className="w-3.5 h-3.5 text-blue-900 dark:text-sky-400" />
+                <span>نام شخص یا دارنده الگو: *</span>
               </label>
+              <input
+                type="text"
+                required
+                value={personName}
+                onChange={(e) => setPersonName(e.target.value)}
+                placeholder="مثلاً: سعید اسکندری / علی"
+                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1 mb-1">
+                <Building2 className="w-3.5 h-3.5 text-blue-900 dark:text-sky-400" />
+                <span>نام شرکت / واحد / سازمان:</span>
+              </label>
+              <input
+                type="text"
+                value={companyName}
+                onChange={(e) => setCompanyName(e.target.value)}
+                placeholder="مثلاً: پتروشیمی زاگرس / اورژانس"
+                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1 mb-1">
+                <Bookmark className="w-3.5 h-3.5 text-blue-900 dark:text-sky-400" />
+                <span>عنوان الگو:</span>
+              </label>
+              <input
+                type="text"
+                value={profileName}
+                onChange={(e) => setProfileName(e.target.value)}
+                placeholder="مثلاً: ۲ روز ۲ شب ۴ استراحت"
+                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs"
+              />
+            </div>
+          </div>
+
+          {/* 3. Interactive Graphical Start Date Picker */}
+          <div className="p-4 rounded-2xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/40 space-y-3">
+            <div className="flex items-center justify-between flex-wrap gap-2">
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsSelf(true);
-                    setPersonName('خودم');
-                  }}
-                  className={`px-3 py-1 rounded-xl font-bold transition-all ${
-                    isSelf
-                      ? 'bg-blue-900 text-white shadow-xs'
-                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700'
-                  }`}
-                >
-                  برای خودم
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsSelf(false);
-                    if (personName === 'خودم') setPersonName('علی محمدی');
-                  }}
-                  className={`px-3 py-1 rounded-xl font-bold transition-all ${
-                    !isSelf
-                      ? 'bg-blue-900 text-white shadow-xs'
-                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700'
-                  }`}
-                >
-                  برای دوستم / همکار
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              <div>
-                <span className="text-[11px] text-slate-500 block mb-1">عنوان الگو:</span>
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="مثلاً: شیفت پتروشیمی زاگرس"
-                  required
-                  className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-medium focus:outline-blue-900"
-                />
-              </div>
-
-              <div>
-                <span className="text-[11px] text-slate-500 block mb-1">نام شخص:</span>
-                <input
-                  type="text"
-                  value={personName}
-                  onChange={(e) => setPersonName(e.target.value)}
-                  placeholder="نام دوست یا خودتان"
-                  required
-                  className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-medium focus:outline-blue-900"
-                />
-              </div>
-
-              <div>
-                <span className="text-[11px] text-slate-500 block mb-1">نام شرکت / کارگاه:</span>
-                <input
-                  type="text"
-                  value={companyName}
-                  onChange={(e) => setCompanyName(e.target.value)}
-                  placeholder="مثلاً: فولاد مبارکه، بیمارستان"
-                  className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-medium focus:outline-blue-900"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Preset Templates Selector */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4 text-amber-500" />
-                <span>انتخاب سریع از الگوهای استاندارد صنعتی</span>
-              </label>
-              <span className="text-[10px] text-slate-400">یا زیر آن گام‌ها را ویرایش کنید</span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              {PRESET_PATTERN_TEMPLATES.map((p) => (
-                <button
-                  type="button"
-                  key={p.id}
-                  onClick={() => handleApplyPreset(p.id)}
-                  className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-blue-900 dark:hover:border-sky-500 hover:bg-blue-50/50 dark:hover:bg-blue-950/30 text-right transition-all"
-                >
-                  <span className="font-bold text-slate-800 dark:text-slate-200 block truncate">
-                    {p.name}
+                <Calendar className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                <div>
+                  <span className="text-xs font-black text-amber-950 dark:text-amber-200 block">
+                    تاریخ آغاز چرخه و تکرار الگو در تقویم:
                   </span>
-                  <span className="text-[10px] text-slate-400 block truncate mt-0.5">
-                    {p.description}
+                  <span className="text-[11px] text-amber-800 dark:text-amber-400">
+                    انتخاب‌شده:{' '}
+                    <strong className="font-bold">
+                      {toPersianDigits(startDay)} {MONTH_NAMES_FA[startMonth - 1]} {toPersianDigits(startYear)}
+                    </strong>
                   </span>
-                </button>
-              ))}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowDatePicker(!showDatePicker)}
+                className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs rounded-xl transition shadow-xs cursor-pointer"
+              >
+                {showDatePicker ? 'بستن تقویم انتخاب' : '📅 انتخاب گرافیکی از روی تقویم'}
+              </button>
+            </div>
+
+            {/* Interactive Mini Calendar Picker */}
+            {showDatePicker && (
+              <div className="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-amber-300 dark:border-amber-800 shadow-md space-y-3 animate-in fade-in duration-150">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (calNavMonth === 1) {
+                          setCalNavYear(calNavYear - 1);
+                          setCalNavMonth(12);
+                        } else {
+                          setCalNavMonth(calNavMonth - 1);
+                        }
+                      }}
+                      className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-xs"
+                    >
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                    <span className="text-xs font-black text-slate-800 dark:text-slate-200 px-2">
+                      {MONTH_NAMES_FA[calNavMonth - 1]} {toPersianDigits(calNavYear)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (calNavMonth === 12) {
+                          setCalNavYear(calNavYear + 1);
+                          setCalNavMonth(1);
+                        } else {
+                          setCalNavMonth(calNavMonth + 1);
+                        }
+                      }}
+                      className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-xs"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStartYear(today.year);
+                      setStartMonth(today.month);
+                      setStartDay(today.day);
+                      setCalNavYear(today.year);
+                      setCalNavMonth(today.month);
+                    }}
+                    className="text-[11px] font-bold text-blue-900 dark:text-sky-400 hover:underline"
+                  >
+                    انتخاب امروز ({toPersianDigits(today.day)} {MONTH_NAMES_FA[today.month - 1]})
+                  </button>
+                </div>
+
+                {/* Weekday headers */}
+                <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-slate-400">
+                  {WEEKDAY_SHORT_FA.map((w, idx) => (
+                    <div key={idx} className={idx === 6 ? 'text-rose-500' : ''}>
+                      {w}
+                    </div>
+                  ))}
+                </div>
+
+                {/* Days Grid */}
+                <div className="grid grid-cols-7 gap-1">
+                  {Array.from({ length: firstDayWkIndex }).map((_, idx) => (
+                    <div key={`empty-${idx}`} />
+                  ))}
+                  {Array.from({ length: daysInCalMonth }).map((_, idx) => {
+                    const day = idx + 1;
+                    const isSelected =
+                      startYear === calNavYear &&
+                      startMonth === calNavMonth &&
+                      startDay === day;
+                    const isToday =
+                      today.year === calNavYear &&
+                      today.month === calNavMonth &&
+                      today.day === day;
+
+                    return (
+                      <button
+                        key={`d-${day}`}
+                        type="button"
+                        onClick={() => {
+                          setStartYear(calNavYear);
+                          setStartMonth(calNavMonth);
+                          setStartDay(day);
+                          setShowDatePicker(false);
+                        }}
+                        className={`py-2 text-xs rounded-xl font-bold transition-all ${
+                          isSelected
+                            ? 'bg-amber-500 text-slate-950 font-black shadow-md scale-105 ring-2 ring-amber-400'
+                            : isToday
+                            ? 'bg-blue-50 dark:bg-blue-950 text-blue-900 dark:text-sky-300 border border-blue-300'
+                            : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
+                        }`}
+                      >
+                        {toPersianDigits(day)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* 4. One-Click Rapid Shift Builder & Shift Hours Settings */}
+          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div>
+                <span className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+                  <Clock className="w-4 h-4 text-blue-900 dark:text-sky-400" />
+                  <span>ساخت سریع الگو با کلیک‌های متوالی (۱ کلیک = ۱ نوبت):</span>
+                </span>
+                <span className="text-[11px] text-slate-400">
+                  مثلاً با ۲ بار زدن «روزکار» و ۲ بار زدن «شب‌کار» و ۴ بار زدن «استراحت»، الگوی ۸ روزه شما ساخته می‌شود.
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleClearSteps}
+                className="px-2.5 py-1 text-[11px] font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 rounded-lg transition flex items-center gap-1"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>پاکسازی گام‌ها</span>
+              </button>
+            </div>
+
+            {/* Quick action buttons */}
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              <button
+                type="button"
+                onClick={() => handleQuickAddSingleShift('day')}
+                className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800/80 text-emerald-800 dark:text-emerald-300 font-black text-xs flex flex-col items-center gap-1 transition shadow-xs cursor-pointer active:scale-95"
+              >
+                <Sun className="w-4 h-4 text-emerald-600" />
+                <span>+ ۱ روزکار</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleQuickAddSingleShift('night')}
+                className="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800/80 text-indigo-800 dark:text-indigo-300 font-black text-xs flex flex-col items-center gap-1 transition shadow-xs cursor-pointer active:scale-95"
+              >
+                <Moon className="w-4 h-4 text-indigo-600" />
+                <span>+ ۱ شب‌کار</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleQuickAddSingleShift('evening')}
+                className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/60 border border-amber-200 dark:border-amber-800/80 text-amber-800 dark:text-amber-300 font-black text-xs flex flex-col items-center gap-1 transition shadow-xs cursor-pointer active:scale-95"
+              >
+                <Sun className="w-4 h-4 text-amber-600" />
+                <span>+ ۱ عصرکار</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleQuickAddSingleShift('24h')}
+                className="p-2.5 rounded-xl bg-purple-50 dark:bg-purple-950/50 hover:bg-purple-100 dark:hover:bg-purple-900/60 border border-purple-200 dark:border-purple-800/80 text-purple-800 dark:text-purple-300 font-black text-xs flex flex-col items-center gap-1 transition shadow-xs cursor-pointer active:scale-95"
+              >
+                <Clock className="w-4 h-4 text-purple-600" />
+                <span>+ ۱ شیفت ۲۴س</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleQuickAddSingleShift('off')}
+                className="p-2.5 rounded-xl bg-cyan-50 dark:bg-cyan-950/50 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 border border-cyan-200 dark:border-cyan-800/80 text-cyan-800 dark:text-cyan-300 font-black text-xs flex flex-col items-center gap-1 transition shadow-xs cursor-pointer active:scale-95"
+              >
+                <Coffee className="w-4 h-4 text-cyan-600" />
+                <span>+ ۱ استراحت (آف)</span>
+              </button>
             </div>
           </div>
 
-          {/* Start Date & Projection to Forward */}
-          <div className="p-4 rounded-2xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50 space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-bold text-amber-900 dark:text-amber-300 flex items-center gap-1.5">
-                <Calendar className="w-4 h-4 text-amber-600" />
-                <span>تاریخ آغاز و تکرار الگو به سمت آینده (Forward Cycle)</span>
-              </label>
-              <span className="text-[10px] font-bold text-amber-700 dark:text-amber-400">
-                طول هر چرخه: {toPersianDigits(totalCycleLength)} روز
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-600 dark:text-slate-400">
-              این الگو دقیقاً از این تاریخ شروع شده و تا روزها، ماه‌ها و سال‌های آینده بدون انقضا تکرار خواهد شد:
-            </p>
-
-            <div className="grid grid-cols-3 gap-2 pt-1">
-              <div>
-                <span className="text-[10px] text-slate-500 block mb-1">روز شروع:</span>
-                <select
-                  value={startDay}
-                  onChange={(e) => setStartDay(Number(e.target.value))}
-                  className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 rounded-xl"
-                >
-                  {Array.from({ length: 31 }).map((_, i) => (
-                    <option key={i + 1} value={i + 1}>
-                      روز {toPersianDigits(i + 1)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <span className="text-[10px] text-slate-500 block mb-1">ماه شروع:</span>
-                <select
-                  value={startMonth}
-                  onChange={(e) => setStartMonth(Number(e.target.value))}
-                  className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 rounded-xl"
-                >
-                  {MONTH_NAMES_FA.map((m, idx) => (
-                    <option key={idx + 1} value={idx + 1}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <span className="text-[10px] text-slate-500 block mb-1">سال شروع:</span>
-                <select
-                  value={startYear}
-                  onChange={(e) => setStartYear(Number(e.target.value))}
-                  className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 rounded-xl"
-                >
-                  {[1403, 1404, 1405, 1406, 1407].map((y) => (
-                    <option key={y} value={y}>
-                      سال {toPersianDigits(y)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          </div>
-
-          {/* Sequence Steps Builder */}
+          {/* 5. Sequence Steps Detailed List */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <label className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                 <Layers className="w-4 h-4 text-blue-900 dark:text-sky-400" />
-                <span>گام‌های متوالی چرخه (تعداد روزها و رنگ‌بندی روانشناسانه)</span>
+                <span>گام‌های چرخه شیفت (طول کل چرخه: {toPersianDigits(totalCycleLength)} روز)</span>
               </label>
               <button
                 type="button"
                 onClick={handleAddStep}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950 text-blue-900 dark:text-sky-300 font-bold hover:bg-blue-100 transition-colors"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950 text-blue-900 dark:text-sky-300 font-bold text-xs hover:bg-blue-100 transition-colors"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>افزودن نوبت به چرخه</span>
+                <span>افزودن گام سفارشی</span>
               </button>
             </div>
 
@@ -332,11 +608,11 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
               {steps.map((step, idx) => (
                 <div
                   key={step.id}
-                  className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-2"
+                  className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-2"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 flex-1">
-                      <span className="w-5 h-5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center font-bold text-[10px]">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2 flex-1 min-w-[200px]">
+                      <span className="w-6 h-6 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center font-black text-xs">
                         {toPersianDigits(idx + 1)}
                       </span>
                       <input
@@ -346,12 +622,12 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
                           handleUpdateStep(step.id, { title: e.target.value })
                         }
                         placeholder="عنوان نوبت"
-                        className="px-2 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-bold text-xs flex-1"
+                        className="px-2.5 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-bold text-xs flex-1"
                       />
                     </div>
 
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[11px] text-slate-500">مدت:</span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] text-slate-500 font-bold">تعداد روز متوالی:</span>
                       <select
                         value={step.durationDays}
                         onChange={(e) =>
@@ -359,11 +635,11 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
                             durationDays: Number(e.target.value),
                           })
                         }
-                        className="px-2 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold"
+                        className="px-2.5 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold"
                       >
-                        {[1, 2, 3, 4, 5, 6, 7, 8, 14].map((d) => (
+                        {[1, 2, 3, 4, 5, 6, 7, 8, 10, 14, 21, 30].map((d) => (
                           <option key={d} value={d}>
-                            {toPersianDigits(d)} روز پیاپی
+                            {toPersianDigits(d)} روز
                           </option>
                         ))}
                       </select>
@@ -372,7 +648,7 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
                         <button
                           type="button"
                           onClick={() => handleRemoveStep(step.id)}
-                          className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                          className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition"
                           title="حذف این گام"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -381,9 +657,8 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
                     </div>
                   </div>
 
-                  {/* Step Type & Hours & Color */}
+                  {/* Step Hours & Color */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
-                    {/* Shift Type */}
                     <div>
                       <span className="text-[10px] text-slate-400 block mb-0.5">نوع نوبت:</span>
                       <select
@@ -421,23 +696,21 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
                             endTime: eTime,
                           });
                         }}
-                        className="w-full px-2 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs"
+                        className="w-full px-2 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold"
                       >
                         <option value="day">☀️ روزکار (۱۲ یا ۸ ساعته)</option>
                         <option value="night">🌙 شب‌کار (۱۲ یا ۸ ساعته)</option>
                         <option value="evening">🌇 عصرکار (۸ ساعته)</option>
-                        <option value="24h">⏱️ ۲۴ ساعته (یک شبانه‌روز)</option>
+                        <option value="24h">⏱️ ۲۴ ساعته (شبانه روزی)</option>
                         <option value="off">☕ استراحت / آف (Off)</option>
-                        <option value="custom">⚙️ سفارشی</option>
                       </select>
                     </div>
 
-                    {/* Hours */}
                     <div>
                       <span className="text-[10px] text-slate-400 block mb-0.5">ساعات شیفت:</span>
                       {step.type === 'off' ? (
                         <div className="px-2 py-1 bg-slate-100 dark:bg-slate-800 rounded-lg text-slate-400 text-xs">
-                          تعطیل / استراحت
+                          استراحت / تعطیل
                         </div>
                       ) : (
                         <div className="flex items-center gap-1">
@@ -449,7 +722,7 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
                                 startTime: e.target.value,
                               })
                             }
-                            className="w-1/2 px-1.5 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-[11px]"
+                            className="px-2 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono w-1/2"
                           />
                           <span className="text-slate-400 text-[10px]">تا</span>
                           <input
@@ -460,40 +733,26 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
                                 endTime: e.target.value,
                               })
                             }
-                            className="w-1/2 px-1.5 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-[11px]"
+                            className="px-2 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono w-1/2"
                           />
                         </div>
                       )}
                     </div>
 
-                    {/* Color Swatch & Psychology */}
                     <div>
-                      <span className="text-[10px] text-slate-400 block mb-0.5">
-                        رنگ در تقویم گرافیکی:
-                      </span>
+                      <span className="text-[10px] text-slate-400 block mb-0.5">رنگ در تقویم:</span>
                       <div className="flex items-center gap-1.5">
-                        <div
-                          className="w-6 h-6 rounded-lg shrink-0 border border-slate-300 dark:border-slate-600 shadow-xs"
-                          style={{ backgroundColor: step.color }}
+                        <input
+                          type="color"
+                          value={step.color}
+                          onChange={(e) =>
+                            handleUpdateStep(step.id, { color: e.target.value })
+                          }
+                          className="w-7 h-7 rounded-lg cursor-pointer border border-slate-200 dark:border-slate-700 p-0.5 bg-transparent"
                         />
-                        <div className="flex items-center gap-1 overflow-x-auto py-0.5">
-                          {PSYCHOLOGY_COLOR_PALETTES.map((p) => (
-                            <button
-                              type="button"
-                              key={p.id}
-                              onClick={() =>
-                                handleUpdateStep(step.id, { color: p.hex })
-                              }
-                              className={`w-5 h-5 rounded-md transition-transform shrink-0 ${
-                                step.color === p.hex
-                                  ? 'ring-2 ring-blue-900 dark:ring-white scale-110'
-                                  : 'hover:scale-105'
-                              }`}
-                              style={{ backgroundColor: p.hex }}
-                              title={p.name}
-                            />
-                          ))}
-                        </div>
+                        <span className="text-[11px] text-slate-500 font-mono">
+                          {step.color}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -502,41 +761,35 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
             </div>
           </div>
 
-          {/* Action Buttons */}
-          <div className="flex items-center justify-between pt-4 border-t border-slate-100 dark:border-slate-800">
-            {profile && !profile.isSelf && onDeleteProfile ? (
-              <button
-                type="button"
-                onClick={() => {
-                  if (window.confirm(`آیا از حذف الگوی "${profile.name}" مطمئن هستید؟`)) {
-                    onDeleteProfile(profile.id);
-                    onClose();
-                  }
-                }}
-                className="text-rose-500 hover:text-rose-600 font-bold text-xs flex items-center gap-1 px-3 py-2 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/40"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>حذف این الگو</span>
-              </button>
-            ) : (
-              <div />
-            )}
+          {/* 6. Save as Quick Preset Option */}
+          <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-200 dark:border-slate-800 flex items-center justify-between">
+            <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-700 dark:text-slate-300">
+              <input
+                type="checkbox"
+                checked={saveAsQuickPreset}
+                onChange={(e) => setSaveAsQuickPreset(e.target.checked)}
+                className="rounded border-slate-300 text-blue-900 focus:ring-blue-900 w-4 h-4"
+              />
+              <span>ذخیره این الگو در لیست الگوهای آماده و سریع (جهت استفاده‌های بعدی)</span>
+            </label>
+          </div>
 
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-4 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl"
-              >
-                انصراف
-              </button>
-              <button
-                type="submit"
-                className="px-5 py-2 text-xs font-bold text-white bg-blue-900 hover:bg-blue-800 rounded-xl shadow-md transition-all active:scale-95"
-              >
-                ذخیره و اعمال در تقویم گرافیکی
-              </button>
-            </div>
+          {/* 7. Action Buttons */}
+          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition"
+            >
+              انصراف
+            </button>
+            <button
+              type="submit"
+              className="px-6 py-2.5 bg-blue-900 hover:bg-blue-800 text-white text-xs font-black rounded-xl shadow-md transition flex items-center gap-2 cursor-pointer"
+            >
+              <Save className="w-4 h-4" />
+              <span>ثبت و ذخیره نهایی الگو</span>
+            </button>
           </div>
         </form>
       </div>

@@ -12,6 +12,7 @@ import {
   Check,
   Sparkles,
   HelpCircle,
+  ShieldCheck,
 } from 'lucide-react';
 import { GroupRosterConfig, ShiftGroup } from '../types';
 import {
@@ -27,6 +28,17 @@ interface RosterConfigModalProps {
   onSave: (newConfig: GroupRosterConfig) => void;
 }
 
+const DEFAULT_GROUP_COLORS = [
+  '#0284c7', // Sky Blue
+  '#10b981', // Emerald
+  '#f59e0b', // Amber
+  '#8b5cf6', // Purple
+  '#ec4899', // Pink
+  '#06b6d4', // Cyan
+  '#ef4444', // Red
+  '#6366f1', // Indigo
+];
+
 export const RosterConfigModal: React.FC<RosterConfigModalProps> = ({
   isOpen,
   onClose,
@@ -36,10 +48,10 @@ export const RosterConfigModal: React.FC<RosterConfigModalProps> = ({
   const [patternId, setPatternId] = useState<GroupRosterConfig['patternId']>(
     config.patternId
   );
-  const [dayShiftStart, setDayShiftStart] = useState(config.dayShiftStart);
-  const [dayShiftEnd, setDayShiftEnd] = useState(config.dayShiftEnd);
-  const [nightShiftStart, setNightShiftStart] = useState(config.nightShiftStart);
-  const [nightShiftEnd, setNightShiftEnd] = useState(config.nightShiftEnd);
+  const [dayShiftStart, setDayShiftStart] = useState(config.dayShiftStart || '07:00');
+  const [dayShiftEnd, setDayShiftEnd] = useState(config.dayShiftEnd || '19:00');
+  const [nightShiftStart, setNightShiftStart] = useState(config.nightShiftStart || '19:00');
+  const [nightShiftEnd, setNightShiftEnd] = useState(config.nightShiftEnd || '07:00');
   const [baseYear, setBaseYear] = useState(config.baseYear);
   const [baseMonth, setBaseMonth] = useState(config.baseMonth);
   const [baseDay, setBaseDay] = useState(config.baseDay);
@@ -55,10 +67,30 @@ export const RosterConfigModal: React.FC<RosterConfigModalProps> = ({
       setGroups((prev) =>
         prev.map((g, idx) => ({
           ...g,
-          patternOffset: preset.defaultOffsets[idx] ?? g.patternOffset,
+          patternOffset: preset.defaultOffsets[idx] ?? ((idx * 2) % preset.sequence.length),
         }))
       );
     }
+  };
+
+  const handleAddGroup = () => {
+    const nextIdx = groups.length + 1;
+    const newGroup: ShiftGroup = {
+      id: `group-${Date.now()}`,
+      name: `گروه ${nextIdx}`,
+      color: DEFAULT_GROUP_COLORS[(nextIdx - 1) % DEFAULT_GROUP_COLORS.length],
+      members: [`همکار ۱`, `همکار ۲`],
+      patternOffset: (nextIdx - 1) * 2,
+    };
+    setGroups([...groups, newGroup]);
+  };
+
+  const handleRemoveGroup = (groupId: string) => {
+    if (groups.length <= 1) {
+      alert('حداقل باید یک گروه وجود داشته باشد.');
+      return;
+    }
+    setGroups(groups.filter((g) => g.id !== groupId));
   };
 
   const handleMemberChange = (
@@ -102,6 +134,12 @@ export const RosterConfigModal: React.FC<RosterConfigModalProps> = ({
     );
   };
 
+  const handleGroupColorChange = (groupId: string, color: string) => {
+    setGroups((prev) =>
+      prev.map((g) => (g.id === groupId ? { ...g, color } : g))
+    );
+  };
+
   const handleGroupOffsetChange = (groupId: string, offset: number) => {
     setGroups((prev) =>
       prev.map((g) => (g.id === groupId ? { ...g, patternOffset: offset } : g))
@@ -140,130 +178,118 @@ export const RosterConfigModal: React.FC<RosterConfigModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs overflow-y-auto">
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-2xl w-full shadow-2xl overflow-hidden my-4 text-right animate-in fade-in zoom-in-95">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/65 backdrop-blur-sm animate-in fade-in duration-200">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-6 w-full max-w-3xl border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-blue-900 text-white flex items-center justify-center">
-              <Settings2 className="w-4 h-4 text-sky-300" />
+        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-10 h-10 rounded-2xl bg-blue-100 dark:bg-blue-950 text-blue-900 dark:text-sky-400 flex items-center justify-center">
+              <Settings2 className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                پیکربندی چرخه نوبت‌کاری و گروه‌ها
+              <h3 className="text-base font-black text-slate-900 dark:text-white">
+                پیکربندی پیشرفته شیفت‌های گروهی
               </h3>
-              <p className="text-[11px] text-slate-400">
-                تنظیم الگوی ۱۲ ساعته، ساعات شروع/پایان و اسامی پرسنل ۴ گروه
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                شخصی‌سازی نامحدود تعداد گروه‌ها، نام‌ها، اعضا و ساعات شروع و پایان هر شیفت
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="p-2 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Body Form */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-6 max-h-[78vh] overflow-y-auto">
-          {/* Pattern Selection */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                <Layers className="w-4 h-4 text-blue-900 dark:text-sky-400" />
-                <span>الگوی چرخش نوبت‌کاری (Pattern)</span>
-              </label>
-              <span className="text-[11px] text-sky-600 dark:text-sky-400 font-semibold">
-                استاندارد صنایع و مراکز درمانی
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {Object.values(PRESET_PATTERNS).map((preset) => (
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {/* 1. Cycle Pattern Selection */}
+          <div className="space-y-2 p-3.5 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-200 dark:border-slate-800">
+            <label className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+              <Layers className="w-4 h-4 text-blue-900 dark:text-sky-400" />
+              <span>الگوی چرخه شیفت گروهی:</span>
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {Object.entries(PRESET_PATTERNS).map(([key, val]) => (
                 <button
+                  key={key}
                   type="button"
-                  key={preset.id}
-                  onClick={() => handlePatternChange(preset.id)}
-                  className={`p-3 rounded-2xl border text-right transition-all flex flex-col justify-between ${
-                    patternId === preset.id
-                      ? 'border-blue-900 dark:border-sky-500 bg-blue-50/70 dark:bg-blue-950/40 text-blue-900 dark:text-sky-200 shadow-xs'
-                      : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60 text-slate-700 dark:text-slate-300'
+                  onClick={() => handlePatternChange(key as any)}
+                  className={`p-2.5 rounded-xl border text-right transition ${
+                    patternId === key
+                      ? 'bg-blue-900 text-white border-blue-900 shadow-sm ring-2 ring-blue-500/30'
+                      : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
                   }`}
                 >
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="font-bold text-xs">{preset.name}</span>
-                    {patternId === preset.id && (
-                      <span className="w-4 h-4 rounded-full bg-blue-900 text-white flex items-center justify-center text-[10px]">
-                        ✓
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight">
-                    {preset.description}
+                  <p className="font-bold text-xs">{val.name}</p>
+                  <p
+                    className={`text-[10px] mt-0.5 ${
+                      patternId === key ? 'text-white/80' : 'text-slate-400'
+                    }`}
+                  >
+                    {val.description}
                   </p>
                 </button>
               ))}
             </div>
           </div>
 
-          {/* Shift Times */}
-          <div className="space-y-3">
+          {/* 2. Shift Hours (Day & Night) */}
+          <div className="p-3.5 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2">
             <label className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
               <Clock className="w-4 h-4 text-blue-900 dark:text-sky-400" />
-              <span>ساعات شیفت ۱۲ ساعته (روز و شب)</span>
+              <span>ساعات شروع و پایان نوبت‌های کاری:</span>
             </label>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {/* Day Shift */}
-              <div className="p-3 bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50 rounded-2xl space-y-2">
-                <span className="text-xs font-bold text-amber-800 dark:text-amber-300 block">
-                  ☀️ ساعت شیفت روزکار (۱۲ ساعته)
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700">
+                <span className="font-bold text-emerald-600 dark:text-emerald-400 block mb-1.5">
+                  ☀️ ساعات شیفت روزکار:
                 </span>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <span className="text-[10px] text-slate-500 block mb-0.5">از ساعت:</span>
+                <div className="flex items-center gap-2">
+                  <div className="flex-1">
+                    <span className="text-[10px] text-slate-400 block">شروع:</span>
                     <input
                       type="time"
                       value={dayShiftStart}
                       onChange={(e) => setDayShiftStart(e.target.value)}
-                      className="w-full px-2 py-1.5 bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 rounded-lg text-xs"
+                      className="w-full px-2 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-mono text-xs"
                     />
                   </div>
-                  <div>
-                    <span className="text-[10px] text-slate-500 block mb-0.5">تا ساعت:</span>
+                  <div className="flex-1">
+                    <span className="text-[10px] text-slate-400 block">پایان:</span>
                     <input
                       type="time"
                       value={dayShiftEnd}
                       onChange={(e) => setDayShiftEnd(e.target.value)}
-                      className="w-full px-2 py-1.5 bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 rounded-lg text-xs"
+                      className="w-full px-2 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-mono text-xs"
                     />
                   </div>
                 </div>
               </div>
 
-              {/* Night Shift */}
-              <div className="p-3 bg-indigo-50/60 dark:bg-indigo-950/20 border border-indigo-200 dark:border-indigo-900/50 rounded-2xl space-y-2">
-                <span className="text-xs font-bold text-indigo-800 dark:text-indigo-300 block">
-                  🌙 ساعت شیفت شب‌کار (۱۲ ساعته)
+              <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700">
+                <span className="font-bold text-indigo-600 dark:text-indigo-400 block mb-1.5">
+                  🌙 ساعات شیفت شب‌کار:
                 </span>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <span className="text-[10px] text-slate-500 block mb-0.5">از ساعت:</span>
+                <div className="flex items-center gap-2">
+                  <div className="flex-1">
+                    <span className="text-[10px] text-slate-400 block">شروع:</span>
                     <input
                       type="time"
                       value={nightShiftStart}
                       onChange={(e) => setNightShiftStart(e.target.value)}
-                      className="w-full px-2 py-1.5 bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 rounded-lg text-xs"
+                      className="w-full px-2 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-mono text-xs"
                     />
                   </div>
-                  <div>
-                    <span className="text-[10px] text-slate-500 block mb-0.5">تا ساعت:</span>
+                  <div className="flex-1">
+                    <span className="text-[10px] text-slate-400 block">پایان:</span>
                     <input
                       type="time"
                       value={nightShiftEnd}
                       onChange={(e) => setNightShiftEnd(e.target.value)}
-                      className="w-full px-2 py-1.5 bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 rounded-lg text-xs"
+                      className="w-full px-2 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-mono text-xs"
                     />
                   </div>
                 </div>
@@ -271,35 +297,34 @@ export const RosterConfigModal: React.FC<RosterConfigModalProps> = ({
             </div>
           </div>
 
-          {/* Reference Base Date */}
-          <div className="space-y-2">
+          {/* 3. Base Reference Date */}
+          <div className="p-3.5 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2">
             <label className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
               <Calendar className="w-4 h-4 text-blue-900 dark:text-sky-400" />
-              <span>مبدأ تقویم و آغاز چرخش شیفت‌ها</span>
+              <span>تاریخ مبدأ چرخه شیفت‌ها:</span>
             </label>
-            <p className="text-[11px] text-slate-400">
-              تاریخی که در آن چرخه نوبت‌کاری برای گروه الف از روز اول الگو شروع می‌شود:
-            </p>
             <div className="grid grid-cols-3 gap-2">
               <div>
+                <span className="text-[10px] text-slate-400 block mb-0.5">روز مبدأ:</span>
                 <select
                   value={baseDay}
                   onChange={(e) => setBaseDay(Number(e.target.value))}
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs"
+                  className="w-full px-2 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold"
                 >
-                  {Array.from({ length: 31 }).map((_, i) => (
-                    <option key={i + 1} value={i + 1}>
-                      روز {toPersianDigits(i + 1)}
+                  {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
+                    <option key={d} value={d}>
+                      {toPersianDigits(d)}
                     </option>
                   ))}
                 </select>
               </div>
 
               <div>
+                <span className="text-[10px] text-slate-400 block mb-0.5">ماه مبدأ:</span>
                 <select
                   value={baseMonth}
                   onChange={(e) => setBaseMonth(Number(e.target.value))}
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs"
+                  className="w-full px-2 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold"
                 >
                   {MONTH_NAMES_FA.map((m, idx) => (
                     <option key={idx + 1} value={idx + 1}>
@@ -310,12 +335,13 @@ export const RosterConfigModal: React.FC<RosterConfigModalProps> = ({
               </div>
 
               <div>
+                <span className="text-[10px] text-slate-400 block mb-0.5">سال مبدأ:</span>
                 <select
                   value={baseYear}
                   onChange={(e) => setBaseYear(Number(e.target.value))}
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs"
+                  className="w-full px-2 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold"
                 >
-                  {[1403, 1404, 1405, 1406].map((y) => (
+                  {[1403, 1404, 1405, 1406, 1407].map((y) => (
                     <option key={y} value={y}>
                       سال {toPersianDigits(y)}
                     </option>
@@ -325,131 +351,143 @@ export const RosterConfigModal: React.FC<RosterConfigModalProps> = ({
             </div>
           </div>
 
-          {/* Groups & 3 Members Each */}
+          {/* 4. Dynamic Group & Member Management */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <label className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                 <Users className="w-4 h-4 text-blue-900 dark:text-sky-400" />
-                <span>۴ گروه و اعضای هر شیفت (۳ نفر یا بیشتر)</span>
+                <span>گروه‌ها و اسامی پرسنل (تعداد گروه‌ها: {toPersianDigits(groups.length)}):</span>
               </label>
-              <span className="text-[11px] text-slate-400">
-                ویرایش نام و پرسنل هر گروه
-              </span>
+
+              <button
+                type="button"
+                onClick={handleAddGroup}
+                className="px-3 py-1 bg-blue-50 dark:bg-blue-950 text-blue-900 dark:text-sky-300 rounded-xl text-xs font-bold hover:bg-blue-100 transition flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>+ افزودن گروه جدید</span>
+              </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {groups.map((group) => (
+            <div className="space-y-3">
+              {groups.map((group, gIdx) => (
                 <div
                   key={group.id}
-                  className="p-3.5 bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-2.5"
+                  className="p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-2.5"
                 >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className="w-3 h-3 rounded-full shrink-0"
-                        style={{ backgroundColor: group.color }}
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2 flex-1 min-w-[220px]">
+                      <input
+                        type="color"
+                        value={group.color}
+                        onChange={(e) => handleGroupColorChange(group.id, e.target.value)}
+                        className="w-7 h-7 rounded-lg cursor-pointer border border-slate-300 dark:border-slate-600 p-0.5 bg-transparent"
+                        title="انتخاب رنگ گروه"
                       />
                       <input
                         type="text"
                         value={group.name}
-                        onChange={(e) =>
-                          handleGroupNameChange(group.id, e.target.value)
-                        }
-                        className="font-bold text-xs text-slate-900 dark:text-white bg-transparent border-b border-transparent hover:border-slate-300 focus:border-blue-900 focus:outline-none px-1"
+                        onChange={(e) => handleGroupNameChange(group.id, e.target.value)}
+                        placeholder={`نام گروه ${gIdx + 1}`}
+                        className="px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-black flex-1"
                       />
                     </div>
 
-                    <div className="flex items-center gap-1">
-                      <span className="text-[10px] text-slate-400">آفست:</span>
-                      <select
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] text-slate-500 font-bold">آفست چرخه (روز):</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={30}
                         value={group.patternOffset}
                         onChange={(e) =>
-                          handleGroupOffsetChange(
-                            group.id,
-                            Number(e.target.value)
-                          )
+                          handleGroupOffsetChange(group.id, Number(e.target.value) || 0)
                         }
-                        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md px-1.5 py-0.5 text-[10px]"
-                        title="آفست شروع چرخه"
-                      >
-                        {[0, 1, 2, 3, 4, 5, 6, 7].map((num) => (
-                          <option key={num} value={num}>
-                            {toPersianDigits(num)} روز
-                          </option>
-                        ))}
-                      </select>
+                        className="w-16 px-2 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono text-center font-bold"
+                      />
+
+                      {groups.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveGroup(group.id)}
+                          className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 transition"
+                          title="حذف این گروه"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
                   </div>
 
-                  {/* Member inputs */}
-                  <div className="space-y-1.5">
-                    <span className="text-[10px] font-semibold text-slate-500 block">
-                      اعضای گروه ({toPersianDigits(group.members.length)} نفر):
-                    </span>
-                    {group.members.map((member, mIdx) => (
-                      <div key={mIdx} className="flex items-center gap-1.5">
-                        <span className="text-[10px] text-slate-400 w-3">
-                          {toPersianDigits(mIdx + 1)}.
-                        </span>
-                        <input
-                          type="text"
-                          value={member}
-                          onChange={(e) =>
-                            handleMemberChange(group.id, mIdx, e.target.value)
-                          }
-                          placeholder={`نام همکار ${mIdx + 1}`}
-                          className="flex-1 px-2.5 py-1 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-200 placeholder-slate-400 focus:outline-none"
-                        />
-                        {group.members.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveMember(group.id, mIdx)}
-                            className="p-1 text-slate-400 hover:text-rose-500 rounded-md transition-colors"
-                            title="حذف عضو"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() => handleAddMember(group.id)}
-                      className="inline-flex items-center gap-1 text-[11px] text-sky-600 dark:text-sky-400 font-semibold hover:underline pt-1"
-                    >
-                      <Plus className="w-3 h-3" />
-                      <span>افزودن عضو جدید به {group.name}</span>
-                    </button>
+                  {/* Members of this group */}
+                  <div className="space-y-1.5 pt-1">
+                    <div className="flex items-center justify-between text-[11px] text-slate-500">
+                      <span>اعضای این گروه:</span>
+                      <button
+                        type="button"
+                        onClick={() => handleAddMember(group.id)}
+                        className="text-blue-600 dark:text-sky-400 hover:underline font-bold text-[10px] flex items-center gap-0.5 cursor-pointer"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>افزودن عضو جدید به {group.name}</span>
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      {group.members.map((member, mIdx) => (
+                        <div key={mIdx} className="flex items-center gap-1">
+                          <input
+                            type="text"
+                            value={member}
+                            onChange={(e) =>
+                              handleMemberChange(group.id, mIdx, e.target.value)
+                            }
+                            placeholder={`نام پرسنل ${mIdx + 1}`}
+                            className="w-full px-2.5 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs"
+                          />
+                          {group.members.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveMember(group.id, mIdx)}
+                              className="text-slate-400 hover:text-rose-500 p-1"
+                              title="حذف این پرسنل"
+                            >
+                              ✕
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 </div>
               ))}
             </div>
           </div>
 
-          {/* Action buttons */}
-          <div className="flex items-center justify-between pt-4 border-t border-slate-100 dark:border-slate-800">
+          {/* Footer Actions */}
+          <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"
               onClick={handleResetToDefault}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors"
+              className="px-3 py-1.5 text-xs text-slate-500 hover:text-rose-600 transition flex items-center gap-1"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span>بازنشانی به پیش‌فرض ۴ گروهی</span>
+              <span>بازنشانی به حالت پیش‌فرض کارخانه</span>
             </button>
 
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 rounded-xl"
+                className="px-4 py-2 text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition"
               >
                 انصراف
               </button>
               <button
                 type="submit"
-                className="px-5 py-2 text-xs font-bold text-white bg-blue-900 hover:bg-blue-800 rounded-xl shadow-md transition-all"
+                className="px-6 py-2 bg-blue-900 hover:bg-blue-800 text-white text-xs font-black rounded-xl shadow-md transition"
               >
-                ذخیره و اعمال در جدول
+                ذخیره و اعمال در تقویم گروهی
               </button>
             </div>
           </div>

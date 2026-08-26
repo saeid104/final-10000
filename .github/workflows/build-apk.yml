@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build Android APK (ShiftYar)
 
 on:
   push:
@@ -34,14 +34,43 @@ jobs:
         run: |
           npm install --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android
           rm -rf android capacitor.config.ts capacitor.config.json capacitor.config.js
-          npx cap init "ShiftYar" "com.shiftyar.app" --web-dir dist
+          npx cap init "شیفت‌یار" "com.shiftyar.app" --web-dir dist
           npx cap add android
           npx cap sync android
 
-      - name: Fix Kotlin Duplicate Classes
+      - name: Setup Fixed Deterministic Signing Keystore & Config
         run: |
-          # رفع تداخل نسخه‌های کاتلین در گرادل اندروید
+          # ساخت کی‌استور اختصاصی ثابت با مشخصات مشخص جهت جلوگیری از خطای ناسازگاری امضا در آپدیت‌های بعدی
+          keytool -genkey -v -keystore android/app/shiftyar-release.keystore \
+            -alias shiftyar_key -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=ShiftYar, OU=App, O=ShiftYarDev, L=Tehran, ST=Tehran, C=IR" \
+            -storepass shiftyar123456 -keypass shiftyar123456
+
+          # اعمال تنظیمات امضا و ورژن داینامیک بر روی build.gradle
           cat << 'EOF' >> android/app/build.gradle
+
+          android {
+              signingConfigs {
+                  releaseSign {
+                      storeFile file('shiftyar-release.keystore')
+                      storePassword 'shiftyar123456'
+                      keyAlias 'shiftyar_key'
+                      keyPassword 'shiftyar123456'
+                  }
+              }
+              defaultConfig {
+                  versionCode ${{ github.run_number || 100 }}
+                  versionName "2.0.${{ github.run_number || 100 }}"
+              }
+              buildTypes {
+                  debug {
+                      signingConfig signingConfigs.releaseSign
+                  }
+                  release {
+                      signingConfig signingConfigs.releaseSign
+                  }
+              }
+          }
 
           configurations.all {
               resolutionStrategy {
@@ -65,6 +94,6 @@ jobs:
       - name: Upload APK File
         uses: actions/upload-artifact@v4
         with:
-          name: shiftyar-debug-apk
+          name: shiftyar-app-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30

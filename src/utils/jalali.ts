@@ -42,6 +42,18 @@ export function toPersianDigits(input: string | number | null | undefined): stri
   return res;
 }
 
+export function toEnglishDigits(input: string | number | null | undefined): string {
+  if (input === null || input === undefined) return '';
+  const fa = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+  const ar = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+  const en = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+  let res = input.toString();
+  for (let i = 0; i < 10; i++) {
+    res = res.replaceAll(fa[i], en[i]).replaceAll(ar[i], en[i]);
+  }
+  return res;
+}
+
 export function gregorianToJalali(gy: number, gm: number, gd: number): JalaliDateObj {
   const gDaysInMonth = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
   const isLeap = (gy % 4 === 0 && gy % 100 !== 0) || gy % 400 === 0;

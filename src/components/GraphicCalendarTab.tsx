@@ -19,8 +19,8 @@ import {
   AlertCircle,
   Building2,
   UserCheck,
-  Image as ImageIcon,
-  Share2,
+  Edit2,
+  Trash2,
 } from 'lucide-react';
 import { ShiftProfile, DayOverride } from '../types';
 import {
@@ -37,12 +37,11 @@ import { getEventsForMonth, getHolidayForDay } from '../utils/holidays';
 import {
   resolveShiftForDate,
   calculateProfileMonthStats,
-  findCoincidingOffDays,
 } from '../utils/patternEngine';
 import { PatternEditorModal } from './PatternEditorModal';
 import { DayDetailsModal } from './DayDetailsModal';
-import { ExportCalendarModal } from './ExportCalendarModal';
 import { HealthAdvisor } from './HealthAdvisor';
+import { LeaveBalanceTracker } from './LeaveBalanceTracker';
 
 interface GraphicCalendarTabProps {
   profiles: ShiftProfile[];
@@ -73,8 +72,6 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
   const [isPatternModalOpen, setIsPatternModalOpen] = useState(false);
   const [editingProfile, setEditingProfile] = useState<ShiftProfile | null>(null);
   const [selectedDayDetails, setSelectedDayDetails] = useState<number | null>(null);
-  const [compareFriendId, setCompareFriendId] = useState<string | null>(null);
-  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
 
   const activeProfile =
     profiles.find((p) => p.id === activeProfileId) || profiles[0];
@@ -121,18 +118,6 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
   // Month holidays & events
   const monthEvents = getEventsForMonth(currentMonth);
 
-  // Find co-off days if comparing with a friend
-  const compareProfile = profiles.find((p) => p.id === compareFriendId);
-  const coOffDays = compareProfile
-    ? findCoincidingOffDays(
-        activeProfile,
-        compareProfile,
-        currentYear,
-        currentMonth,
-        dayOverrides
-      )
-    : [];
-
   // Currently selected day override for active profile
   const currentDayOverride = selectedDayDetails
     ? dayOverrides.find(
@@ -152,7 +137,7 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
           <div className="flex items-center gap-2">
             <span className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
               <Users className="w-4 h-4 text-blue-900 dark:text-sky-400" />
-              <span>پروفایل و الگوی فعال:</span>
+              <span>پروفایل و الگوی شیفت فعال:</span>
             </span>
           </div>
 
@@ -165,7 +150,7 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
               className="px-2.5 py-1 text-[11px] font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 rounded-xl transition-colors flex items-center gap-1"
             >
               <Settings className="w-3.5 h-3.5" />
-              <span>ویرایش این الگو</span>
+              <span>ویرایش الگوی {activeProfile?.personName || 'فعلی'}</span>
             </button>
 
             <button
@@ -176,7 +161,7 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
               className="px-3 py-1 text-[11px] font-bold text-white bg-blue-900 hover:bg-blue-800 rounded-xl shadow-xs transition-colors flex items-center gap-1"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>+ تعریف الگوی جدید برای دوست / شرکت</span>
+              <span>+ تعریف الگوی جدید برای خود / همکار</span>
             </button>
           </div>
         </div>
@@ -186,69 +171,70 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
           {profiles.map((p) => {
             const isSelected = p.id === activeProfile.id;
             return (
-              <button
+              <div
                 key={p.id}
-                onClick={() => {
-                  onSelectProfile(p.id);
-                  if (compareFriendId === p.id) setCompareFriendId(null);
-                }}
-                className={`px-3 py-2 rounded-2xl text-right transition-all shrink-0 border ${
+                className={`flex items-center gap-1 px-3 py-2 rounded-2xl transition-all shrink-0 border ${
                   isSelected
                     ? 'bg-blue-900 text-white border-blue-900 shadow-md ring-2 ring-blue-900/30 dark:ring-sky-500/40'
                     : 'bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
                 }`}
               >
-                <div className="flex items-center gap-1.5 font-bold text-xs">
-                  <span
-                    className="w-2.5 h-2.5 rounded-full shrink-0"
-                    style={{ backgroundColor: p.color }}
-                  />
-                  <span>{p.name}</span>
-                </div>
-                <div
-                  className={`text-[10px] mt-0.5 truncate max-w-[140px] ${
-                    isSelected ? 'text-white/80' : 'text-slate-400'
-                  }`}
+                <button
+                  onClick={() => onSelectProfile(p.id)}
+                  className="text-right cursor-pointer"
                 >
-                  {p.personName} {p.companyName ? `• ${p.companyName}` : ''}
+                  <div className="flex items-center gap-1.5 font-bold text-xs">
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: p.color }}
+                    />
+                    <span>{p.personName || p.name}</span>
+                  </div>
+                  <div
+                    className={`text-[10px] mt-0.5 truncate max-w-[130px] ${
+                      isSelected ? 'text-white/80' : 'text-slate-400'
+                    }`}
+                  >
+                    {p.companyName ? p.companyName : p.name}
+                  </div>
+                </button>
+
+                <div className="flex items-center gap-0.5 mr-1 border-r border-white/20 pr-1">
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setEditingProfile(p);
+                      setIsPatternModalOpen(true);
+                    }}
+                    className={`p-1 rounded-lg hover:bg-white/20 transition ${
+                      isSelected ? 'text-white' : 'text-slate-400 hover:text-slate-700 dark:hover:text-white'
+                    }`}
+                    title="ویرایش این الگو"
+                  >
+                    <Edit2 className="w-3 h-3" />
+                  </button>
+
+                  {profiles.length > 1 && (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (window.confirm(`آیا از حذف الگوی شیفت «${p.personName || p.name}» اطمینان دارید؟`)) {
+                          onDeleteProfile(p.id);
+                        }
+                      }}
+                      className={`p-1 rounded-lg hover:bg-rose-500/20 text-rose-300 transition ${
+                        isSelected ? 'text-rose-200' : 'text-slate-400 hover:text-rose-500'
+                      }`}
+                      title="حذف این الگو"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  )}
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>
-
-        {/* Co-Off Finder (همزمانی روزهای استراحت با دوستان) */}
-        {profiles.length > 1 && (
-          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 flex-wrap text-xs">
-            <div className="flex items-center gap-1.5 text-slate-600 dark:text-slate-400">
-              <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-              <span>مقایسه روزهای آف مشترک با:</span>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <select
-                value={compareFriendId || ''}
-                onChange={(e) => setCompareFriendId(e.target.value || null)}
-                className="px-2.5 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-[11px] font-bold"
-              >
-                <option value="">(انتخاب دوست برای مقایسه استراحت)</option>
-                {profiles
-                  .filter((p) => p.id !== activeProfile.id)
-                  .map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.personName} ({f.companyName || f.name})
-                    </option>
-                  ))}
-              </select>
-
-              {compareProfile && (
-                <span className="px-2 py-1 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300 font-bold rounded-xl text-[11px] border border-amber-200 dark:border-amber-800">
-                  {toPersianDigits(coOffDays.length)} روز استراحت مشترک در این ماه
-                </span>
-              )}
-            </div>
-          </div>
-        )}
       </div>
 
       {/* 2. Main Graphic Calendar Container */}
@@ -258,7 +244,7 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
           <div className="flex items-center gap-1.5">
             <button
               onClick={handleNextMonth}
-              className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 transition-colors"
+              className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
               title="ماه بعد"
             >
               <ChevronRight className="w-4 h-4" />
@@ -268,7 +254,7 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
             </h2>
             <button
               onClick={handlePrevMonth}
-              className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 transition-colors"
+              className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
               title="ماه قبل"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -276,321 +262,236 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            {/* Export Calendar Image Button */}
-            <button
-              id="export-calendar-poster-btn"
-              onClick={() => setIsExportModalOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 rounded-xl text-xs font-black shadow-sm transition-all active:scale-95 cursor-pointer"
-              title="خروجی عکس تقویم برای ایتا، بله، واتساپ و تلگرام"
-            >
-              <ImageIcon className="w-3.5 h-3.5" />
-              <span>خروجی عکس تقویم</span>
-            </button>
-
             <button
               onClick={handleGoToToday}
-              className="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-xl transition-colors cursor-pointer"
+              className="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-xl transition-colors cursor-pointer"
             >
-              برو به امروز
+              برو به امروز ({toPersianDigits(today.day)} {MONTH_NAMES_FA[today.month - 1]})
             </button>
           </div>
         </div>
 
         {/* Psychology Color Legend Bar */}
         <div className="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800/80">
-          <div className="text-[10px] font-bold text-slate-400 mb-1.5 flex items-center justify-between">
-            <span>راهنمای روانشناسی رنگ‌ها و نشانه‌ها:</span>
-            <span>کلیک روی هر روز برای ثبت مرخصی یا جابجایی</span>
-          </div>
-
-          <div className="flex items-center gap-3 overflow-x-auto text-[11px] pb-1">
+          <div className="flex items-center justify-between gap-2 overflow-x-auto pb-1 text-[11px] font-bold text-slate-600 dark:text-slate-300">
             <div className="flex items-center gap-1.5 shrink-0">
-              <span className="w-3 h-3 rounded-full bg-emerald-500" />
-              <span className="text-slate-700 dark:text-slate-300 font-medium">
-                روزکار (شادابی)
-              </span>
+              <span className="w-3 h-3 rounded-full bg-emerald-500 shadow-xs" />
+              <span>روزکار</span>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
-              <span className="w-3 h-3 rounded-full bg-indigo-600" />
-              <span className="text-slate-700 dark:text-slate-300 font-medium">
-                شب‌کار (آرامش)
-              </span>
+              <span className="w-3 h-3 rounded-full bg-indigo-600 shadow-xs" />
+              <span>شب‌کار</span>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
-              <span className="w-3 h-3 rounded-full bg-amber-500" />
-              <span className="text-slate-700 dark:text-slate-300 font-medium">
-                عصرکار (غروب)
-              </span>
+              <span className="w-3 h-3 rounded-full bg-amber-500 shadow-xs" />
+              <span>عصرکار</span>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
-              <span className="w-3 h-3 rounded-full bg-cyan-500" />
-              <span className="text-slate-700 dark:text-slate-300 font-medium">
-                استراحت (آف)
-              </span>
+              <span className="w-3 h-3 rounded-full bg-purple-600 shadow-xs" />
+              <span>۲۴ ساعته</span>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
-              <span className="w-3 h-3 rounded-full bg-pink-500" />
-              <span className="text-slate-700 dark:text-slate-300 font-medium">
-                مرخصی
-              </span>
+              <span className="w-3 h-3 rounded-full bg-cyan-500 shadow-xs" />
+              <span>استراحت (آف)</span>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
-              <span className="w-3 h-3 rounded-full bg-yellow-500" />
-              <span className="text-slate-700 dark:text-slate-300 font-medium">
-                جابجایی شیفت
-              </span>
+              <span className="w-3 h-3 rounded-full bg-pink-500 shadow-xs" />
+              <span>مرخصی</span>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
-              <span className="w-3 h-3 rounded-full bg-rose-500" />
-              <span className="text-rose-600 dark:text-rose-400 font-bold">
-                تعطیل رسمی
-              </span>
+              <span className="w-3 h-3 rounded-full bg-yellow-500 shadow-xs" />
+              <span>جابجایی</span>
             </div>
           </div>
         </div>
 
-        {/* Days of Week Header */}
-        <div className="grid grid-cols-7 gap-1 text-center py-2 border-b border-slate-100 dark:border-slate-800 text-xs font-bold text-slate-500">
-          {WEEKDAY_SHORT_FA.map((shortName, idx) => (
+        {/* Calendar Weekday Names */}
+        <div className="grid grid-cols-7 gap-1 sm:gap-2 text-center text-xs font-black text-slate-400 py-1">
+          {WEEKDAY_SHORT_FA.map((w, idx) => (
             <div
               key={idx}
-              className={idx === 6 ? 'text-rose-500 font-bold' : ''}
+              className={`p-1.5 rounded-xl ${
+                idx === 6 ? 'text-rose-500 font-black' : ''
+              }`}
             >
-              {shortName}
+              {w}
             </div>
           ))}
         </div>
 
-        {/* 31 Days Graphic Grid */}
-        <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
-          {/* Empty cells before month start */}
-          {Array.from({ length: firstDayWeekdayIndex }).map((_, i) => (
-            <div key={`empty-${i}`} className="h-16 sm:h-20" />
+        {/* 3. Monthly Days Grid */}
+        <div className="grid grid-cols-7 gap-1 sm:gap-2.5">
+          {/* Empty cells before start of month */}
+          {Array.from({ length: firstDayWeekdayIndex }).map((_, idx) => (
+            <div
+              key={`empty-${idx}`}
+              className="min-h-[78px] sm:min-h-[96px] rounded-2xl bg-slate-50/40 dark:bg-slate-800/20 border border-dashed border-slate-200 dark:border-slate-800/40"
+            />
           ))}
 
-          {/* Month Days */}
-          {Array.from({ length: daysInMonth }).map((_, i) => {
-            const dayNum = i + 1;
-            const targetDate = { year: currentYear, month: currentMonth, day: dayNum };
-            const weekdayIndex = (firstDayWeekdayIndex + i) % 7;
-            const isFriday = weekdayIndex === 6;
-            const isToday =
-              currentYear === today.year &&
-              currentMonth === today.month &&
-              dayNum === today.day;
-
-            const holiday = getHolidayForDay(currentMonth, dayNum);
-            const isOfficialHoliday = Boolean(holiday) || isFriday;
-
-            // Shift resolution
+          {/* Days */}
+          {Array.from({ length: daysInMonth }).map((_, idx) => {
+            const day = idx + 1;
+            const targetDate = {
+              year: currentYear,
+              month: currentMonth,
+              day,
+            };
             const resolved = resolveShiftForDate(
               activeProfile,
               targetDate,
               dayOverrides
             );
-
-            // Is Co-off day with compared friend
-            const isCoOff = coOffDays.includes(dayNum);
+            const holiday = getHolidayForDay(currentMonth, day);
+            const isFriday = (firstDayWeekdayIndex + idx) % 7 === 6;
+            const isToday =
+              today.year === currentYear &&
+              today.month === currentMonth &&
+              today.day === day;
 
             return (
               <button
-                type="button"
-                key={dayNum}
-                onClick={() => setSelectedDayDetails(dayNum)}
-                className={`group relative h-16 sm:h-20 p-1.5 rounded-2xl border text-right transition-all flex flex-col justify-between overflow-hidden ${
+                key={`day-${day}`}
+                onClick={() => setSelectedDayDetails(day)}
+                className={`relative min-h-[82px] sm:min-h-[100px] p-2 sm:p-2.5 rounded-2xl text-right transition-all flex flex-col justify-between border cursor-pointer group hover:scale-[1.02] hover:shadow-md ${
                   isToday
-                    ? 'border-blue-900 ring-2 ring-blue-900/30 bg-blue-50/30 dark:bg-blue-950/20'
-                    : isOfficialHoliday
-                    ? 'border-rose-200 dark:border-rose-900/40 bg-rose-50/30 dark:bg-rose-950/10'
-                    : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-400'
-                } hover:shadow-md active:scale-95`}
+                    ? 'ring-2 ring-blue-500 shadow-md'
+                    : ''
+                }`}
+                style={{
+                  backgroundColor: `${resolved.displayColor}18`, // 10% opacity background
+                  borderColor: isToday ? '#3b82f6' : `${resolved.displayColor}55`,
+                }}
               >
-                {/* Top: Day number & Holiday badge */}
+                {/* Day Header: Number + Badges */}
                 <div className="flex items-center justify-between w-full">
                   <span
-                    className={`font-black text-xs sm:text-sm ${
-                      isOfficialHoliday
-                        ? 'text-rose-600 dark:text-rose-400'
-                        : 'text-slate-900 dark:text-white'
+                    className={`text-xs sm:text-sm font-black font-mono ${
+                      isFriday || holiday
+                        ? 'text-rose-600 dark:text-rose-400 font-black'
+                        : 'text-slate-800 dark:text-slate-200'
                     }`}
                   >
-                    {toPersianDigits(dayNum)}
+                    {toPersianDigits(day)}
                   </span>
 
-                  {isToday && (
-                    <span className="w-2 h-2 rounded-full bg-blue-900 ring-2 ring-sky-300" />
-                  )}
-
-                  {holiday && !isToday && (
+                  {/* Holiday Dot */}
+                  {holiday && (
                     <span
-                      className="w-2 h-2 rounded-full bg-rose-500"
+                      className="w-2 h-2 rounded-full bg-rose-500 shrink-0"
                       title={holiday.title}
                     />
                   )}
+                </div>
 
-                  {isCoOff && (
-                    <span
-                      className="text-[9px] px-1 bg-amber-400 text-amber-950 font-bold rounded-md"
-                      title="استراحت همزمان با دوست"
-                    >
-                      آف مشترک
-                    </span>
+                {/* Shift Pill / Content */}
+                <div className="space-y-1 w-full my-auto">
+                  <div
+                    className="text-[10px] sm:text-[11px] font-black px-1.5 py-0.5 rounded-lg text-white truncate shadow-2xs"
+                    style={{ backgroundColor: resolved.displayColor }}
+                  >
+                    {resolved.displayTitle}
+                  </div>
+
+                  {resolved.displayTime && !resolved.isOff && (
+                    <div className="text-[9px] font-mono text-slate-500 dark:text-slate-400 truncate hidden sm:block">
+                      {resolved.displayTime}
+                    </div>
+                  )}
+
+                  {resolved.override && (
+                    <div className="text-[9px] font-bold text-amber-800 dark:text-amber-300 truncate bg-amber-100 dark:bg-amber-950/60 px-1 rounded-sm">
+                      {resolved.override.type === 'leave' && '✈️ مرخصی'}
+                      {resolved.override.type === 'swap' && '🔄 جابجایی'}
+                      {resolved.override.type === 'note' && '📝 یادداشت'}
+                    </div>
                   )}
                 </div>
 
-                {/* Middle: Shift status pill with custom psychology color */}
-                <div
-                  className="px-1.5 py-0.5 rounded-lg text-white font-bold text-[9px] sm:text-[10px] truncate shadow-xs w-full text-center"
-                  style={{ backgroundColor: resolved.displayColor }}
-                >
-                  {resolved.displayTitle}
-                </div>
-
-                {/* Bottom: Micro badges (Note, Swap, Leave) */}
-                <div className="flex items-center justify-between text-[8px] text-slate-400">
-                  <span className="truncate">{resolved.displayTime}</span>
-                  {resolved.hasNote && <span>📝</span>}
-                </div>
+                {/* Today Indicator */}
+                {isToday && (
+                  <span className="text-[8px] sm:text-[9px] font-bold text-blue-800 dark:text-sky-400 block text-center bg-blue-100 dark:bg-blue-950/80 rounded-md py-0.5 mt-0.5">
+                    امروز
+                  </span>
+                )}
               </button>
             );
           })}
         </div>
-      </div>
 
-      {/* 3. Monthly Work Statistics Card */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 shadow-sm space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-            <TrendingUp className="w-4 h-4 text-emerald-500" />
-            <span>
-              کارنامه و آمار نوبت‌کاری {MONTH_NAMES_FA[currentMonth - 1]} ({activeProfile.personName})
+        {/* 4. Monthly Statistics Summary Grid */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2">
+          <div className="p-3 bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/40 rounded-2xl">
+            <span className="text-[11px] text-emerald-800 dark:text-emerald-300 font-bold block">
+              روزهای کاری این ماه:
             </span>
-          </h3>
-          <span className="text-[11px] font-bold text-blue-900 dark:text-sky-400">
-            مجموع ساعات موظف: {toPersianDigits(stats.totalHours)} ساعت
-          </span>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center text-xs">
-          <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/50">
-            <span className="text-[10px] text-emerald-800 dark:text-emerald-300 block mb-0.5">
-              شیفت روزکار
-            </span>
-            <span className="text-base font-black text-emerald-900 dark:text-emerald-200">
-              {toPersianDigits(stats.dayShiftsCount)} نوبت
+            <span className="text-base sm:text-lg font-black text-emerald-900 dark:text-emerald-200 font-mono">
+              {toPersianDigits(stats.totalWorkDays)} <span className="text-xs font-normal">روز</span>
             </span>
           </div>
 
-          <div className="p-3 rounded-2xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-900/50">
-            <span className="text-[10px] text-indigo-800 dark:text-indigo-300 block mb-0.5">
-              شیفت شب‌کار
+          <div className="p-3 bg-cyan-50/70 dark:bg-cyan-950/30 border border-cyan-100 dark:border-cyan-900/40 rounded-2xl">
+            <span className="text-[11px] text-cyan-800 dark:text-cyan-300 font-bold block">
+              روزهای استراحت (آف):
             </span>
-            <span className="text-base font-black text-indigo-900 dark:text-indigo-200">
-              {toPersianDigits(stats.nightShiftsCount)} نوبت
-            </span>
-          </div>
-
-          <div className="p-3 rounded-2xl bg-cyan-50 dark:bg-cyan-950/30 border border-cyan-200 dark:border-cyan-900/50">
-            <span className="text-[10px] text-cyan-800 dark:text-cyan-300 block mb-0.5">
-              استراحت (آف)
-            </span>
-            <span className="text-base font-black text-cyan-900 dark:text-cyan-200">
-              {toPersianDigits(stats.totalOffDays)} روز
+            <span className="text-base sm:text-lg font-black text-cyan-900 dark:text-cyan-200 font-mono">
+              {toPersianDigits(stats.totalOffDays)} <span className="text-xs font-normal">روز</span>
             </span>
           </div>
 
-          <div className="p-3 rounded-2xl bg-pink-50 dark:bg-pink-950/30 border border-pink-200 dark:border-pink-900/50">
-            <span className="text-[10px] text-pink-800 dark:text-pink-300 block mb-0.5">
-              مرخصی ثبت‌شده
+          <div className="p-3 bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/40 rounded-2xl">
+            <span className="text-[11px] text-indigo-800 dark:text-indigo-300 font-bold block">
+              نوبت‌های شب‌کاری:
             </span>
-            <span className="text-base font-black text-pink-900 dark:text-pink-200">
-              {toPersianDigits(stats.totalLeaves)} روز
+            <span className="text-base sm:text-lg font-black text-indigo-900 dark:text-indigo-200 font-mono">
+              {toPersianDigits(stats.nightShiftsCount)} <span className="text-xs font-normal">نوبت</span>
             </span>
           </div>
 
-          <div className="p-3 rounded-2xl bg-yellow-50 dark:bg-yellow-950/30 border border-yellow-200 dark:border-yellow-900/50">
-            <span className="text-[10px] text-yellow-800 dark:text-yellow-300 block mb-0.5">
-              جابجایی شیفت
+          <div className="p-3 bg-blue-50/70 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/40 rounded-2xl">
+            <span className="text-[11px] text-blue-800 dark:text-sky-300 font-bold block">
+              مجموع ساعت کار برآوردی:
             </span>
-            <span className="text-base font-black text-yellow-900 dark:text-yellow-200">
-              {toPersianDigits(stats.totalSwaps)} نوبت
+            <span className="text-base sm:text-lg font-black text-blue-900 dark:text-sky-200 font-mono">
+              {toPersianDigits(stats.totalHours)} <span className="text-xs font-normal">ساعت</span>
             </span>
           </div>
         </div>
       </div>
 
-      {/* Health & Circadian Sleep Advisor */}
+      {/* 5. Smart Leave Balance Tracker */}
+      <LeaveBalanceTracker
+        activeProfile={activeProfile}
+        dayOverrides={dayOverrides}
+        currentYear={currentYear}
+      />
+
+      {/* 6. Health & Circadian Assistant */}
       <HealthAdvisor
         activeProfile={activeProfile}
         dayOverrides={dayOverrides}
       />
 
-      {/* 4. Iranian Public Holidays & Monthly Events Section (مناسبت‌ها و تعطیلات رسمی) */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 sm:p-5 shadow-sm space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-            <Calendar className="w-4 h-4 text-rose-500" />
-            <span>
-              مناسبت‌ها و تعطیلات رسمی {MONTH_NAMES_FA[currentMonth - 1]} {toPersianDigits(currentYear)}
-            </span>
-          </h3>
-          <span className="text-[10px] text-slate-400">
-            بر اساس تقویم رسمی کشور
-          </span>
-        </div>
+      {/* Modals */}
+      {isPatternModalOpen && (
+        <PatternEditorModal
+          isOpen={isPatternModalOpen}
+          onClose={() => {
+            setIsPatternModalOpen(false);
+            setEditingProfile(null);
+          }}
+          initialProfile={editingProfile}
+          onSave={(savedProfile) => {
+            onSaveProfile(savedProfile);
+            setIsPatternModalOpen(false);
+            setEditingProfile(null);
+          }}
+        />
+      )}
 
-        {monthEvents.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {monthEvents.map((evt, idx) => (
-              <div
-                key={idx}
-                className={`p-2.5 rounded-2xl border flex items-center justify-between text-xs ${
-                  evt.isHoliday
-                    ? 'bg-rose-50/60 dark:bg-rose-950/30 border-rose-200 dark:border-rose-900/50 text-rose-900 dark:text-rose-200 font-bold'
-                    : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
-                }`}
-              >
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`w-6 h-6 rounded-xl flex items-center justify-center font-bold text-[11px] ${
-                      evt.isHoliday
-                        ? 'bg-rose-500 text-white shadow-xs'
-                        : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
-                    }`}
-                  >
-                    {toPersianDigits(evt.day)}
-                  </span>
-                  <span>{evt.title}</span>
-                </div>
-
-                {evt.isHoliday && (
-                  <span className="text-[10px] px-2 py-0.5 rounded-md bg-rose-500 text-white font-bold">
-                    تعطیل
-                  </span>
-                )}
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="text-xs text-slate-400 text-center py-2">
-            مناسبت خاصی برای این ماه ثبت نشده است.
-          </p>
-        )}
-      </div>
-
-      {/* Pattern Editor Modal */}
-      <PatternEditorModal
-        isOpen={isPatternModalOpen}
-        onClose={() => setIsPatternModalOpen(false)}
-        profile={editingProfile}
-        onSaveProfile={onSaveProfile}
-        onDeleteProfile={onDeleteProfile}
-      />
-
-      {/* Day Details Modal (Leave, Swap, Notes) */}
       {selectedDayDetails && (
         <DayDetailsModal
-          isOpen={Boolean(selectedDayDetails)}
+          isOpen={!!selectedDayDetails}
           onClose={() => setSelectedDayDetails(null)}
           year={currentYear}
           month={currentMonth}
@@ -600,21 +501,9 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
           currentOverride={currentDayOverride}
           onSaveOverride={onSaveOverride}
           onDeleteOverride={onDeleteOverride}
-          onSelectProfile={(pId) => {
-            onSelectProfile(pId);
-            setSelectedDayDetails(selectedDayDetails);
-          }}
+          onSelectProfile={onSelectProfile}
         />
       )}
-      {/* Export Calendar to Image / Messengers Modal */}
-      <ExportCalendarModal
-        isOpen={isExportModalOpen}
-        onClose={() => setIsExportModalOpen(false)}
-        year={currentYear}
-        month={currentMonth}
-        activeProfile={activeProfile}
-        dayOverrides={dayOverrides}
-      />
     </div>
   );
 };

@@ -256,6 +256,54 @@ export const PRESET_PATTERN_TEMPLATES: {
   },
 ];
 
+export function getAllPresetTemplates(): {
+  id: string;
+  name: string;
+  description: string;
+  steps: ShiftPatternStep[];
+  isCustom?: boolean;
+}[] {
+  let customTemplates: any[] = [];
+  try {
+    const saved = localStorage.getItem('shiftyar_custom_preset_patterns');
+    if (saved) {
+      customTemplates = JSON.parse(saved);
+    }
+  } catch (e) {}
+
+  return [...PRESET_PATTERN_TEMPLATES, ...customTemplates];
+}
+
+export function saveCustomPresetTemplate(name: string, description: string, steps: ShiftPatternStep[]) {
+  try {
+    const existing = getAllPresetTemplates().filter((t) => t.isCustom);
+    const newTemplate = {
+      id: `custom_preset_${Date.now()}`,
+      name,
+      description: description || 'الگوی سفارشی ساخته شده توسط کاربر',
+      steps,
+      isCustom: true,
+    };
+    const updated = [newTemplate, ...existing];
+    localStorage.setItem('shiftyar_custom_preset_patterns', JSON.stringify(updated));
+    return newTemplate;
+  } catch (e) {
+    console.error('Failed to save custom preset:', e);
+    return null;
+  }
+}
+
+export function deleteCustomPresetTemplate(id: string) {
+  try {
+    const saved = localStorage.getItem('shiftyar_custom_preset_patterns');
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      const filtered = parsed.filter((p: any) => p.id !== id);
+      localStorage.setItem('shiftyar_custom_preset_patterns', JSON.stringify(filtered));
+    }
+  } catch (e) {}
+}
+
 /**
  * Default sample profiles (User & Friends in different companies)
  */

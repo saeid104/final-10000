@@ -44,7 +44,7 @@ export interface GroupRosterConfig {
 }
 
 // ----------------------------------------------------
-// NEW: Custom Pattern Engine & Multi-Profile System
+// Custom Pattern Engine & Multi-Profile System
 // ----------------------------------------------------
 
 export interface ShiftPatternStep {
@@ -61,9 +61,9 @@ export interface ShiftPatternStep {
 
 export interface ShiftProfile {
   id: string;
-  name: string; // e.g. "شیفت خودم (پتروشیمی)" or "شیفت علی (فولاد مبارکه)"
-  personName: string; // "من", "علی محمدی"
-  companyName: string; // "پتروشیمی زاگرس", "فولاد مبارکه"
+  name: string; // e.g. "شیفت سعید اسکندری"
+  personName: string; // "سعید اسکندری"
+  companyName: string; // e.g. "شرکت نفت / پتروشیمی"
   isSelf: boolean;
   color: string;
   startYear: number;
@@ -79,13 +79,14 @@ export interface DayOverride {
   jalaliYear: number;
   jalaliMonth: number;
   jalaliDay: number;
-  type: 'leave' | 'swap' | 'custom_shift' | 'note';
+  type: 'leave' | 'swap' | 'custom_shift' | 'note' | 'overtime';
   leaveType?: 'annual' | 'sick' | 'unpaid' | 'hourly'; // مرخصی استحقاقی، استعلاجی، بدون حقوق، ساعتی
   swapPerson?: string; // نام همکار جابجاشونده
   swapDirection?: 'give_shift' | 'take_shift'; // من بجای همکار رفتم یا همکار بجای من
   shiftTitle?: string;
   startTime?: string;
   endTime?: string;
+  overtimeHours?: number;
   noteText?: string;
   customColor?: string;
   createdAt: string;
@@ -95,35 +96,34 @@ export type CustomItemType = 'addition' | 'deduction';
 
 export interface CustomSalaryItem {
   id: string;
-  title: string; // e.g. حق سختی کار، حق جذب، بیمه تکمیلی، وام، پایه سنوات، حق تخصص
+  title: string;
   amount: number; // مبلغ به تومان
-  type: CustomItemType; // addition (مزایا / اضافه) or deduction (کسورات)
-  isMonthlyFixed: boolean; // آیتم ثابت ماهانه برای کل سال
-  isTaxable: boolean; // آیا مشمول مالیات است
+  type: CustomItemType;
+  isMonthlyFixed: boolean;
+  isTaxable: boolean;
   category?: 'allowance' | 'bonus' | 'insurance' | 'loan' | 'other';
 }
 
 export interface YearSalaryProfile {
-  year: number; // مثلا 1403، 1404
-  baseSalary: number; // حقوق پایه ماهانه به تومان
-  calculationMode: 'labor_law' | 'oil_petrochemical' | 'custom_formula'; // روش محاسبه حقوق
-  workingHoursPerMonth: number; // ساعت موظفی ماه (مثلا 176 یا 192)
+  year: number;
+  baseSalary: number;
+  calculationMode: 'labor_law' | 'oil_petrochemical' | 'custom_formula';
+  workingHoursPerMonth: number;
   shiftPatternType: 'none' | 'two_shift_morning_evening' | 'two_shift_morning_night' | 'three_shift' | 'custom_percent';
-  customShiftPercent: number; // درصد سفارشی حق شیفت (مثلا 20 یا 35)
-  overtimeRateMultiplier: number; // ضریب اضافه کاری (مثلا 1.4 اداره کار یا 1.6 خاص)
-  nightWorkRateMultiplier: number; // ضریب شب کاری (مثلا 1.35 اداره کار یا 1.5 خاص)
-  holidayRateMultiplier: number; // ضریب تعطیل کاری (مثلا 1.4 یا 2.0)
-  fridayRateMultiplier: number; // فوق العاده جمعه کاری (مثلا 1.4)
-  taxPercent: number; // درصد مالیات بر حقوق
-  taxExemptionLimit: number; // سقف معافیت مالیاتی ماهانه (تومان)
-  insuranceDeductionPercent: number; // درصد بیمه سهم کارگر (معمولا 7%)
-  customItems: CustomSalaryItem[]; // آیتم های سفارشی و سالانه (حق اولاد، حق مسکن، بن، سختی کار، ایاب ذهاب و...)
+  customShiftPercent: number;
+  overtimeRateMultiplier: number;
+  nightWorkRateMultiplier: number;
+  holidayRateMultiplier: number;
+  fridayRateMultiplier: number;
+  taxPercent: number;
+  taxExemptionLimit: number;
+  insuranceDeductionPercent: number;
+  customItems: CustomSalaryItem[];
 }
 
 export interface SalarySettings {
-  activeYear: number; // سال جاری انتخاب شده
-  yearlyProfiles: Record<number, YearSalaryProfile>; // تنظیمات تفکیک شده بر اساس هر سال
-  // Backward compatibility fields
+  activeYear: number;
+  yearlyProfiles: Record<number, YearSalaryProfile>;
   baseSalary: number;
   workingHoursPerMonth: number;
   shiftPatternType: 'none' | 'two_shift_morning_evening' | 'two_shift_morning_night' | 'three_shift' | 'custom_percent';
@@ -170,7 +170,7 @@ export interface TransitExpense {
   jalaliMonth: number;
   jalaliDay: number;
   amount: number; // مبلغ به تومان
-  serviceType: 'snapp' | 'tapsi' | 'agency' | 'personal_car' | 'other';
+  serviceType: 'snapp' | 'tapsi' | 'agency' | 'other';
   reason: 'service_missed' | 'no_service' | 'overtime' | 'emergency' | 'other';
   origin: string; // مبدا
   destination: string; // مقصد
@@ -180,18 +180,27 @@ export interface TransitExpense {
   createdAt: string;
 }
 
+export type AlarmSoundType =
+  | 'gentle_piano_continuous'
+  | 'alarm_standard_loud'
+  | 'morning_zen'
+  | 'digital_clock_pulse'
+  | 'factory_horn_soft'
+  | 'marimba_loop';
+
 export interface ShiftAlarmConfig {
   isEnabled: boolean;
   morningWakeupMinutesBefore: number; // مثلا 60 دقیقه قبل
   eveningWakeupMinutesBefore: number; // مثلا 45 دقیقه قبل
   nightWakeupMinutesBefore: number; // مثلا 60 دقیقه قبل
   transitReminderMinutesBefore: number; // مثلا 15 دقیقه قبل
-  sound: 'gentle_piano' | 'digital_bell' | 'marimba' | 'classic';
+  sound: AlarmSoundType;
   vibrate: boolean;
 }
 
 export interface AppSettings {
   isDarkMode: boolean;
+  themeMode?: 'auto' | 'dark' | 'light';
   firstDayOfWeek: number; // 0 = Shanbeh, 1 = Yekshanbeh
   appVersion: string;
   myGroupId?: string;
@@ -200,4 +209,3 @@ export interface AppSettings {
   serviceInfo?: TransitServiceInfo;
   alarmConfig?: ShiftAlarmConfig;
 }
-

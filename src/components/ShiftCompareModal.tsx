@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Users2,
   Calendar,
@@ -9,11 +9,15 @@ import {
   X,
   ChevronRight,
   ChevronLeft,
+  ChevronDown,
   Sun,
   Moon,
   Coffee,
   Check,
   Plus,
+  RotateCcw,
+  ListFilter,
+  UserCheck,
 } from 'lucide-react';
 import { ShiftProfile, DayOverride } from '../types';
 import {
@@ -31,6 +35,7 @@ interface ShiftCompareModalProps {
   isOpen: boolean;
   onClose: () => void;
   profiles: ShiftProfile[];
+  activeProfileId?: string;
   dayOverrides: DayOverride[];
 }
 
@@ -38,6 +43,7 @@ export const ShiftCompareModal: React.FC<ShiftCompareModalProps> = ({
   isOpen,
   onClose,
   profiles,
+  activeProfileId,
   dayOverrides,
 }) => {
   if (!isOpen) return null;
@@ -45,15 +51,36 @@ export const ShiftCompareModal: React.FC<ShiftCompareModalProps> = ({
   const today = getTodayJalali();
   const [selectedYear, setSelectedYear] = useState<number>(today.year);
   const [selectedMonth, setSelectedMonth] = useState<number>(today.month);
+  const [isListOpen, setIsListOpen] = useState<boolean>(false);
+  const listRef = useRef<HTMLDivElement>(null);
 
-  // Allow selecting multiple profile IDs (minimum 2 by default)
-  const [selectedProfileIds, setSelectedProfileIds] = useState<string[]>(() => {
-    if (profiles.length >= 2) {
-      return [profiles[0].id, profiles[1].id];
-    }
-    return profiles.map((p) => p.id);
-  });
+  // Helper to compute the default 2 profiles
+  const getDefaultTwoProfileIds = (): string[] => {
+    if (profiles.length === 0) return [];
+    if (profiles.length === 1) return [profiles[0].id];
 
+    const firstId =
+      activeProfileId && profiles.some((p) => p.id === activeProfileId)
+        ? activeProfileId
+        : profiles[0].id;
+
+    const remaining = profiles.filter((p) => p.id !== firstId);
+    const secondId = remaining.length > 0 ? remaining[0].id : profiles[1].id;
+
+    return [firstId, secondId];
+  };
+
+  // State: selected profile IDs (Defaults to exactly the 2 shifts)
+  const [selectedProfileIds, setSelectedProfileIds] = useState<string[]>(() =>
+    getDefaultTwoProfileIds()
+  );
+
+  // Reset to default two shifts if profiles change
+  const handleResetToDefaultTwo = () => {
+    setSelectedProfileIds(getDefaultTwoProfileIds());
+  };
+
+  // Toggle single profile in the list
   const toggleProfile = (id: string) => {
     if (selectedProfileIds.includes(id)) {
       if (selectedProfileIds.length > 1) {
@@ -61,6 +88,28 @@ export const ShiftCompareModal: React.FC<ShiftCompareModalProps> = ({
       }
     } else {
       setSelectedProfileIds([...selectedProfileIds, id]);
+    }
+  };
+
+  // Handle changing Slot 1 or Slot 2 directly via dropdown
+  const handleSlotChange = (slotIndex: number, newProfileId: string) => {
+    if (!newProfileId) return;
+    const newSelected = [...selectedProfileIds];
+    if (slotIndex < newSelected.length) {
+      newSelected[slotIndex] = newProfileId;
+    } else {
+      newSelected.push(newProfileId);
+    }
+    // Remove duplicates while maintaining order
+    const unique = Array.from(new Set(newSelected));
+    setSelectedProfileIds(unique);
+  };
+
+  // Add another shift from dropdown list
+  const handleAddAnotherShift = (newProfileId: string) => {
+    if (!newProfileId) return;
+    if (!selectedProfileIds.includes(newProfileId)) {
+      setSelectedProfileIds([...selectedProfileIds, newProfileId]);
     }
   };
 
@@ -132,8 +181,19 @@ export const ShiftCompareModal: React.FC<ShiftCompareModalProps> = ({
     }
   };
 
+  // Close dropdown if clicked outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (listRef.current && !listRef.current.contains(event.target as Node)) {
+        setIsListOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/65 backdrop-blur-xs animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-xs animate-in fade-in duration-200">
       <div className="bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-6 w-full max-w-2xl border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4 max-h-[95vh] overflow-y-auto text-right">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
@@ -146,27 +206,30 @@ export const ShiftCompareModal: React.FC<ShiftCompareModalProps> = ({
                 تطبیق و مقایسه شیفت‌ها (همسر و همکاران)
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                انتخاب چند شیفت همزمان و یافتن روزهای استراحت مشترک برای مسافرت و دورهمی
+                مقایسه هوشمند روزهای کاری و یافتن روزهای استراحت مشترک طلایی
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl"
+            className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Multi-Profile Selector Bar & Month Navigation */}
-        <div className="space-y-3 bg-slate-50 dark:bg-slate-800/50 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800">
+        {/* Shift Selection Controls */}
+        <div className="space-y-3 bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700/70">
           <div className="flex items-center justify-between flex-wrap gap-2">
-            <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
-              انتخاب افراد و شیفت‌ها جهت تطبیق (کلیک برای انتخاب/عدم انتخاب):
-            </span>
+            <div className="flex items-center gap-1.5">
+              <ListFilter className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+              <span className="text-xs font-black text-slate-800 dark:text-slate-200">
+                شیفت‌های انتخابی برای مقایسه (پیش‌فرض ۲ شیفت):
+              </span>
+            </div>
 
             {/* Month Switcher */}
-            <div className="flex items-center gap-1.5 bg-white dark:bg-slate-900 px-2 py-1 rounded-xl border border-slate-200 dark:border-slate-700">
+            <div className="flex items-center gap-1 bg-white dark:bg-slate-900 px-2 py-1 rounded-xl border border-slate-200 dark:border-slate-700 shadow-2xs">
               <button
                 onClick={handleNextMonth}
                 className="p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition"
@@ -174,7 +237,7 @@ export const ShiftCompareModal: React.FC<ShiftCompareModalProps> = ({
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
-              <span className="text-xs font-black text-slate-800 dark:text-slate-200 px-1">
+              <span className="text-xs font-black text-slate-800 dark:text-slate-200 px-1.5">
                 {MONTH_NAMES_FA[selectedMonth - 1]} {toPersianDigits(selectedYear)}
               </span>
               <button
@@ -187,45 +250,192 @@ export const ShiftCompareModal: React.FC<ShiftCompareModalProps> = ({
             </div>
           </div>
 
-          {/* Profile Chips */}
-          <div className="flex items-center gap-2 flex-wrap">
-            {profiles.map((p) => {
-              const isSelected = selectedProfileIds.includes(p.id);
-              return (
+          {/* Quick Selectors for Primary 2 Shifts */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+            {/* Slot 1 Dropdown */}
+            <div className="bg-white dark:bg-slate-900 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1">
+              <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400">
+                شیفت اول (اصلی):
+              </label>
+              <select
+                value={selectedProfileIds[0] || ''}
+                onChange={(e) => handleSlotChange(0, e.target.value)}
+                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
+              >
+                {profiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.personName || p.name} — ({p.name})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Slot 2 Dropdown */}
+            <div className="bg-white dark:bg-slate-900 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1">
+              <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400">
+                شیفت دوم (طرف مقایسه):
+              </label>
+              <select
+                value={selectedProfileIds[1] || ''}
+                onChange={(e) => handleSlotChange(1, e.target.value)}
+                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
+              >
+                {profiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.personName || p.name} — ({p.name})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Expandable Dropdown List for Selecting Other Shifts */}
+          <div className="relative pt-1" ref={listRef}>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setIsListOpen(!isListOpen)}
+                className="flex items-center gap-2 px-3.5 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-black shadow-xs transition cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>
+                  انتخاب شیفت دیگر یا شیفت‌های بیشتر از لیست ({toPersianDigits(selectedProfileIds.length)} شیفت فعال)
+                </span>
+                <ChevronDown
+                  className={`w-4 h-4 transition-transform duration-200 ${
+                    isListOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {selectedProfileIds.length !== 2 && (
                 <button
                   type="button"
-                  key={p.id}
-                  onClick={() => toggleProfile(p.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
-                    isSelected
-                      ? 'bg-purple-600 text-white shadow-sm border border-purple-500'
-                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 hover:border-purple-400'
-                  }`}
+                  onClick={handleResetToDefaultTwo}
+                  className="flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl transition cursor-pointer"
+                  title="بازگشت به ۲ شیفت اولیه"
                 >
-                  <span
-                    className="w-2.5 h-2.5 rounded-full"
-                    style={{ backgroundColor: p.color }}
-                  />
-                  <span>
-                    {p.personName || p.name} ({p.name})
-                  </span>
-                  {isSelected && <Check className="w-3.5 h-3.5" />}
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>بازنشانی به ۲ شیفت پیش‌فرض</span>
                 </button>
-              );
-            })}
+              )}
+            </div>
+
+            {/* Dropdown Menu / Checkbox List */}
+            {isListOpen && (
+              <div className="absolute top-full right-0 left-0 mt-2 z-20 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl p-3 space-y-2 animate-in fade-in zoom-in-95">
+                <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2 px-1">
+                  <span className="text-xs font-black text-slate-900 dark:text-white">
+                    لیست تمام شیفت‌ها و پرسنل برای افزودن/حذف از مقایسه:
+                  </span>
+                  <span className="text-[11px] text-slate-400">
+                    {toPersianDigits(selectedProfileIds.length)} از {toPersianDigits(profiles.length)} انتخاب شده
+                  </span>
+                </div>
+
+                <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1">
+                  {profiles.map((p) => {
+                    const isSelected = selectedProfileIds.includes(p.id);
+                    return (
+                      <div
+                        key={p.id}
+                        onClick={() => toggleProfile(p.id)}
+                        className={`p-2.5 rounded-xl border flex items-center justify-between cursor-pointer transition ${
+                          isSelected
+                            ? 'bg-purple-50 dark:bg-purple-950/40 border-purple-300 dark:border-purple-800 text-purple-950 dark:text-purple-200 font-black'
+                            : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => {}} // handled by parent div
+                            className="w-4 h-4 rounded text-purple-600 focus:ring-purple-500 cursor-pointer"
+                          />
+                          <span
+                            className="w-3 h-3 rounded-full shrink-0"
+                            style={{ backgroundColor: p.colorTheme || p.color || '#3b82f6' }}
+                          />
+                          <div>
+                            <span className="text-xs">{p.personName || p.name}</span>
+                            <span className="text-[10px] text-slate-400 dark:text-slate-500 block">
+                              الگو: {p.name} {p.companyName ? `• ${p.companyName}` : ''}
+                            </span>
+                          </div>
+                        </div>
+
+                        {isSelected && (
+                          <span className="px-2 py-0.5 rounded-md bg-purple-600 text-white text-[10px] font-bold">
+                            در حال مقایسه
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800 text-xs px-1">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedProfileIds(profiles.map((p) => p.id))}
+                    className="text-purple-600 dark:text-purple-400 font-bold hover:underline cursor-pointer text-[11px]"
+                  >
+                    انتخاب همه شیفت‌ها
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsListOpen(false)}
+                    className="px-3 py-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg font-bold text-slate-700 dark:text-slate-300 cursor-pointer text-[11px]"
+                  >
+                    تأیید و بستن لیست
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Active Chips Badges */}
+          <div className="flex items-center gap-1.5 flex-wrap pt-1">
+            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 ml-1">
+              شیفت‌های فعال:
+            </span>
+            {selectedProfiles.map((p) => (
+              <span
+                key={p.id}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-purple-200 dark:border-purple-800/60 text-slate-800 dark:text-slate-200 text-xs font-bold shadow-2xs"
+              >
+                <span
+                  className="w-2 h-2 rounded-full"
+                  style={{ backgroundColor: p.colorTheme || p.color || '#3b82f6' }}
+                />
+                <span>{p.personName || p.name}</span>
+                {selectedProfiles.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => toggleProfile(p.id)}
+                    className="text-slate-400 hover:text-rose-500 rounded-full p-0.5 cursor-pointer"
+                    title="حذف از مقایسه"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </span>
+            ))}
           </div>
         </div>
 
         {/* Golden Match Banner */}
-        <div className="bg-emerald-600 dark:bg-emerald-700 text-white p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md">
+        <div className="bg-gradient-to-r from-emerald-600 to-teal-700 text-white p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-white/20 text-white flex items-center justify-center font-black">
+            <div className="w-11 h-11 rounded-2xl bg-white/20 text-white flex items-center justify-center font-black shrink-0">
               <Sparkles className="w-6 h-6 text-amber-300" />
             </div>
             <div>
               <h4 className="text-sm sm:text-base font-black flex items-center gap-2">
                 <span>روزهای استراحت مشترک طلایی:</span>
-                <span className="bg-white text-emerald-900 px-2.5 py-0.5 rounded-xl text-sm font-black">
+                <span className="bg-white text-emerald-950 px-2.5 py-0.5 rounded-xl text-sm font-black shadow-xs">
                   {toPersianDigits(allOffDaysCount)} روز در این ماه
                 </span>
               </h4>
@@ -237,8 +447,8 @@ export const ShiftCompareModal: React.FC<ShiftCompareModalProps> = ({
             </div>
           </div>
 
-          <div className="text-xs font-bold bg-black/20 px-3 py-1.5 rounded-xl text-emerald-100 self-start sm:self-auto">
-            {toPersianDigits(selectedProfiles.length)} شیفت در حال مقایسه
+          <div className="text-xs font-bold bg-black/25 px-3 py-1.5 rounded-xl text-emerald-100 self-start sm:self-auto shrink-0">
+            {toPersianDigits(selectedProfiles.length)} شیفت در حال تطبیق
           </div>
         </div>
 

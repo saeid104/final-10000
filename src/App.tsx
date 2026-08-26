@@ -49,6 +49,8 @@ import { ShiftAlarmModal } from './components/ShiftAlarmModal';
 import { ShareMonthlyScheduleModal } from './components/ShareMonthlyScheduleModal';
 import { ShiftCompareModal } from './components/ShiftCompareModal';
 import { BackupRestoreModal } from './components/BackupRestoreModal';
+import { SleepEnergyModal } from './components/SleepEnergyModal';
+import { SupervisorPlanningCalendar } from './components/SupervisorPlanningCalendar';
 
 const STORAGE_SHIFTS_KEY = 'shiftyar_shifts_v1';
 const STORAGE_SETTINGS_KEY = 'shiftyar_settings_v1';
@@ -59,7 +61,7 @@ const STORAGE_TRANSIT_EXPENSES_KEY = 'shiftyar_transit_expenses_v1';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<
-    'graphic_calendar' | 'swaps_leaves' | 'transit' | 'roster' | 'shifts' | 'dashboard' | 'settings'
+    'graphic_calendar' | 'swaps_leaves' | 'transit' | 'roster' | 'supervisor' | 'shifts' | 'dashboard' | 'settings'
   >('graphic_calendar');
 
   const [shifts, setShifts] = useState<Shift[]>([]);
@@ -105,6 +107,7 @@ export default function App() {
   const [isSharePosterOpen, setIsSharePosterOpen] = useState(false);
   const [isCompareModalOpen, setIsCompareModalOpen] = useState(false);
   const [isBackupRestoreOpen, setIsBackupRestoreOpen] = useState(false);
+  const [isSleepEnergyOpen, setIsSleepEnergyOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -530,16 +533,6 @@ export default function App() {
                 <Moon className="w-4 h-4 text-slate-600" />
               )}
             </button>
-
-            {/* Guide to install and backup */}
-            <button
-              id="header-btn-github-guide"
-              onClick={() => setIsGithubGuideOpen(true)}
-              className="p-2 rounded-2xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
-              title="راهنمای ساخت و بروزرسانی APK"
-            >
-              <Github className="w-4 h-4" />
-            </button>
           </div>
         </header>
 
@@ -594,6 +587,16 @@ export default function App() {
               onSetMyGroupId={(grpId) =>
                 handleUpdateSettings({ myGroupId: grpId })
               }
+            />
+          )}
+
+          {activeTab === 'supervisor' && (
+            <SupervisorPlanningCalendar
+              profiles={profiles}
+              dayOverrides={dayOverrides}
+              onSaveOverride={handleSaveOverride}
+              onDeleteOverride={handleDeleteOverride}
+              rosterConfig={rosterConfig}
             />
           )}
 
@@ -719,7 +722,7 @@ export default function App() {
             <span className="text-[10px]">سرویس و اسنپ</span>
           </button>
 
-          {/* Tab 4: 4-Group 12h Roster Matrix */}
+          {/* Tab 4: Group Roster Matrix */}
           <button
             id="nav-tab-roster"
             onClick={() => setActiveTab('roster')}
@@ -738,7 +741,7 @@ export default function App() {
             >
               <Users className="w-4 h-4" />
             </div>
-            <span className="text-[10px]">۴ گروهی</span>
+            <span className="text-[10px]">گروهی</span>
           </button>
 
           {/* Tab 5: Settings & Tools */}
@@ -807,6 +810,7 @@ export default function App() {
             isOpen={isCompareModalOpen}
             onClose={() => setIsCompareModalOpen(false)}
             profiles={profiles}
+            activeProfileId={activeProfileId}
             dayOverrides={dayOverrides}
           />
         )}

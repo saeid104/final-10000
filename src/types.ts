@@ -152,6 +152,21 @@ export interface UserSettings {
   salarySettings: SalarySettings;
 }
 
+export interface DriverServiceItem {
+  id: string;
+  driverName: string;
+  driverPhone: string;
+  routeTitle?: string; // مثلا مسیر غرب تهران، خط ۱، شیفت روز
+  pickupStation: string;
+  pickupTime: string; // e.g. "05:45"
+  returnStation: string;
+  returnTime: string; // e.g. "19:15"
+  vehicleModel: string; // e.g. "مینی‌بوس هیوندای"
+  licensePlate: string; // e.g. "۱۲ الف ۳۴۵ ایران ۶۸"
+  isPrimary?: boolean;
+  notes?: string;
+}
+
 export interface TransitServiceInfo {
   driverName: string;
   driverPhone: string;
@@ -162,6 +177,7 @@ export interface TransitServiceInfo {
   vehicleModel: string; // e.g. "مینی‌بوس هیوندای"
   licensePlate: string; // e.g. "۱۲ الف ۳۴۵ ایران ۶۸"
   notes?: string;
+  driversList?: DriverServiceItem[]; // پشتیبانی از چند راننده سرویس مختلف
 }
 
 export interface TransitExpense {

@@ -15,14 +15,23 @@ import {
   CheckCircle2,
   Users,
   UserCheck,
+  ChevronRight,
+  ChevronLeft,
+  X,
+  Edit2,
+  CalendarDays,
 } from 'lucide-react';
 import { ShiftProfile, DayOverride } from '../types';
 import {
   toPersianDigits,
   MONTH_NAMES_FA,
+  WEEKDAY_NAMES_FA,
   getTodayJalali,
   formatJalaliReadable,
+  getDaysInJalaliMonth,
+  jalaliToGregorian,
 } from '../utils/jalali';
+import { getHolidayForDay } from '../utils/holidays';
 import { DayDetailsModal } from './DayDetailsModal';
 import { LeaveBalanceTracker } from './LeaveBalanceTracker';
 
@@ -44,15 +53,38 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
   onSelectProfile,
 }) => {
   const today = getTodayJalali();
+  const [viewMode, setViewMode] = useState<'calendar' | 'list'>('calendar');
   const [filterType, setFilterType] = useState<'all' | 'leave' | 'swap' | 'note'>('all');
+
+  // Selected date for calendar view and adding
   const [selectedYear, setSelectedYear] = useState(today.year);
   const [selectedMonth, setSelectedMonth] = useState(today.month);
   const [selectedDay, setSelectedDay] = useState(today.day);
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingOverride, setEditingOverride] = useState<DayOverride | undefined>(undefined);
 
   const activeProfile =
     profiles.find((p) => p.id === activeProfileId) || profiles[0];
+
+  // Month navigation
+  const handlePrevMonth = () => {
+    if (selectedMonth === 1) {
+      setSelectedMonth(12);
+      setSelectedYear((y) => y - 1);
+    } else {
+      setSelectedMonth((m) => m - 1);
+    }
+  };
+
+  const handleNextMonth = () => {
+    if (selectedMonth === 12) {
+      setSelectedMonth(1);
+      setSelectedYear((y) => y + 1);
+    } else {
+      setSelectedMonth((m) => m + 1);
+    }
+  };
 
   // Filter overrides for current profile
   const profileOverrides = dayOverrides.filter(
@@ -64,8 +96,16 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
     return o.type === filterType;
   });
 
-  const handleOpenAdd = () => {
-    setEditingOverride(undefined);
+  const handleOpenAddForDate = (dayNumber: number) => {
+    setSelectedDay(dayNumber);
+    // Find existing override for that day
+    const existing = profileOverrides.find(
+      (o) =>
+        o.jalaliYear === selectedYear &&
+        o.jalaliMonth === selectedMonth &&
+        o.jalaliDay === dayNumber
+    );
+    setEditingOverride(existing);
     setIsModalOpen(true);
   };
 
@@ -77,8 +117,12 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
     setIsModalOpen(true);
   };
 
+  const daysInMonth = getDaysInJalaliMonth(selectedYear, selectedMonth);
+  const firstDayGregorian = jalaliToGregorian(selectedYear, selectedMonth, 1);
+  const startingDayOfWeek = (firstDayGregorian.getDay() + 1) % 7;
+
   return (
-    <div className="space-y-4 pb-20 animate-in fade-in duration-300">
+    <div className="space-y-4 pb-20 animate-in fade-in duration-300 text-right">
       {/* Registered Personnel Selector Bar */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 sm:p-5 shadow-sm space-y-3">
         <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -88,10 +132,10 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
             </div>
             <div>
               <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
-                لیست پرسنل و همکاران ثبت‌شده ({toPersianDigits(profiles.length)} نفر)
+                انتخاب همکار ({toPersianDigits(profiles.length)} نفر ثبت‌شده)
               </h3>
               <p className="text-[11px] text-slate-400">
-                انتخاب پرسنل جهت ثبت یا مشاهده سوابق مرخصی، جابجایی و مانده مرخصی سالیانه
+                جهت مشاهده تقویم، ثبت مرخصی، جابجایی نوبت و بررسی مانده مرخصی
               </p>
             </div>
           </div>
@@ -140,190 +184,323 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
         currentYear={today.year}
       />
 
-      {/* Top Banner & Quick Action */}
+      {/* Top Banner & Mode Switcher */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 sm:p-5 shadow-sm space-y-3">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div>
             <h2 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
               <HeartHandshake className="w-5 h-5 text-amber-500" />
-              <span>مدیریت جابجایی شیفت، مرخصی‌ها و یادداشت‌ها</span>
+              <span>مدیریت تقویمی جابجایی، مرخصی و اضافه‌کاری</span>
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              ثبت استثناها، تعویض نوبت با همکاران، مرخصی استحقاقی/استعلاجی و یادداشت روزها برای {activeProfile.personName}
+              برای {activeProfile.personName}: روی هر روز از تقویم زیر کلیک کنید تا مرخصی یا تعویض نوبت آن روز ثبت شود.
             </p>
           </div>
 
+          {/* Mode Switcher */}
+          <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl border border-slate-200 dark:border-slate-700">
+            <button
+              onClick={() => setViewMode('calendar')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+                viewMode === 'calendar'
+                  ? 'bg-blue-900 text-white shadow-xs font-black'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <CalendarDays className="w-3.5 h-3.5" />
+              <span>نمای تقویمی انتخاب روز</span>
+            </button>
+            <button
+              onClick={() => setViewMode('list')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+                viewMode === 'list'
+                  ? 'bg-blue-900 text-white shadow-xs font-black'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>لیست سوابق</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Month Navigation & Action Controls */}
+        <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800 flex-wrap gap-2">
+          {/* Month Switcher */}
+          <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800/80 px-2.5 py-1.5 rounded-2xl border border-slate-200 dark:border-slate-700">
+            <button
+              onClick={handleNextMonth}
+              className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition"
+              title="ماه بعد"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+            <span className="text-xs font-black text-slate-900 dark:text-white px-2">
+              {MONTH_NAMES_FA[selectedMonth - 1]} {toPersianDigits(selectedYear)}
+            </span>
+            <button
+              onClick={handlePrevMonth}
+              className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition"
+              title="ماه قبل"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+          </div>
+
           <button
-            onClick={handleOpenAdd}
-            className="flex items-center gap-1.5 px-4 py-2.5 bg-blue-900 hover:bg-blue-800 text-white text-xs font-black rounded-2xl shadow-sm transition-all active:scale-95 cursor-pointer"
+            onClick={() => handleOpenAddForDate(today.day)}
+            className="flex items-center gap-1.5 px-4 py-2 bg-blue-900 hover:bg-blue-800 text-white text-xs font-black rounded-2xl shadow-sm transition-all active:scale-95 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>+ ثبت جابجایی یا مرخصی جدید</span>
           </button>
         </div>
-
-        {/* Filter Pills */}
-        <div className="flex items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800 overflow-x-auto text-xs">
-          <button
-            onClick={() => setFilterType('all')}
-            className={`px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer ${
-              filterType === 'all'
-                ? 'bg-blue-900 text-white shadow-xs'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200'
-            }`}
-          >
-            همه موارد ({toPersianDigits(profileOverrides.length)})
-          </button>
-
-          <button
-            onClick={() => setFilterType('leave')}
-            className={`px-3 py-1.5 rounded-xl font-bold transition-all flex items-center gap-1 cursor-pointer ${
-              filterType === 'leave'
-                ? 'bg-pink-600 text-white shadow-xs'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200'
-            }`}
-          >
-            <span>✈️ مرخصی‌ها</span>
-            <span>(</span>
-            {toPersianDigits(profileOverrides.filter((o) => o.type === 'leave').length)}
-            <span>)</span>
-          </button>
-
-          <button
-            onClick={() => setFilterType('swap')}
-            className={`px-3 py-1.5 rounded-xl font-bold transition-all flex items-center gap-1 cursor-pointer ${
-              filterType === 'swap'
-                ? 'bg-amber-600 text-white shadow-xs'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200'
-            }`}
-          >
-            <span>🔄 جابجایی با همکار</span>
-            <span>(</span>
-            {toPersianDigits(profileOverrides.filter((o) => o.type === 'swap').length)}
-            <span>)</span>
-          </button>
-
-          <button
-            onClick={() => setFilterType('note')}
-            className={`px-3 py-1.5 rounded-xl font-bold transition-all flex items-center gap-1 cursor-pointer ${
-              filterType === 'note'
-                ? 'bg-slate-700 text-white shadow-xs'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200'
-            }`}
-          >
-            <span>📝 یادداشت‌ها</span>
-            <span>(</span>
-            {toPersianDigits(profileOverrides.filter((o) => o.type === 'note').length)}
-            <span>)</span>
-          </button>
-        </div>
       </div>
 
-      {/* Overrides Cards List */}
-      {filteredOverrides.length > 0 ? (
-        <div className="space-y-3">
-          {filteredOverrides.map((item) => (
-            <div
-              key={item.id}
-              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 sm:p-5 shadow-sm flex items-center justify-between gap-3 hover:border-blue-900 transition-all"
-            >
-              <div className="space-y-1.5 flex-1">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-                    <Calendar className="w-4 h-4 text-blue-900 dark:text-sky-400" />
-                    <span>
-                      {toPersianDigits(item.jalaliDay)} {MONTH_NAMES_FA[item.jalaliMonth - 1]} {toPersianDigits(item.jalaliYear)}
-                    </span>
-                  </span>
+      {/* VIEW 1: INTERACTIVE CALENDAR FOR SELECTING ANY DAY */}
+      {viewMode === 'calendar' ? (
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 sm:p-5 shadow-sm space-y-3">
+          <div className="flex items-center justify-between">
+            <h4 className="text-xs font-black text-slate-800 dark:text-slate-200 flex items-center gap-2">
+              <Calendar className="w-4 h-4 text-blue-900 dark:text-sky-400" />
+              <span>
+                تقویم تعاملی {MONTH_NAMES_FA[selectedMonth - 1]} {toPersianDigits(selectedYear)} — برای ثبت، روی هر روز کلیک کنید:
+              </span>
+            </h4>
+            <span className="text-[11px] text-slate-400">
+              {toPersianDigits(profileOverrides.filter((o) => o.jalaliMonth === selectedMonth && o.jalaliYear === selectedYear).length)} رویداد ثبت‌شده
+            </span>
+          </div>
 
-                  {item.type === 'leave' && (
-                    <span className="px-2.5 py-0.5 rounded-xl bg-pink-100 dark:bg-pink-950/60 text-pink-700 dark:text-pink-300 font-bold text-[11px] border border-pink-200 dark:border-pink-800">
-                      مرخصی {item.leaveType === 'sick' ? 'استعلاجی' : item.leaveType === 'unpaid' ? 'بدون حقوق' : 'استحقاقی'}
-                    </span>
-                  )}
+          {/* Weekday headers */}
+          <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-slate-400 border-b border-slate-100 dark:border-slate-800 pb-1">
+            {WEEKDAY_NAMES_FA.map((dName, idx) => (
+              <div key={idx} className={idx === 6 ? 'text-rose-500' : ''}>
+                {dName.slice(0, 2)}
+              </div>
+            ))}
+          </div>
 
-                  {item.type === 'swap' && (
-                    <span className="px-2.5 py-0.5 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 font-bold text-[11px] border border-amber-200 dark:border-amber-800">
-                      🔄 جابجایی با {item.swapPerson || 'همکار'}
-                    </span>
-                  )}
+          {/* Days Matrix */}
+          <div className="grid grid-cols-7 gap-1.5">
+            {Array.from({ length: startingDayOfWeek }).map((_, i) => (
+              <div
+                key={`empty-${i}`}
+                className="min-h-[75px] rounded-2xl bg-slate-50 dark:bg-slate-800/20"
+              />
+            ))}
 
-                  {item.type === 'note' && (
-                    <span className="px-2.5 py-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-[11px]">
-                      📝 یادداشت کاری
+            {Array.from({ length: daysInMonth }).map((_, i) => {
+              const day = i + 1;
+              const isFriday = (startingDayOfWeek + day - 1) % 7 === 6;
+              const holiday = getHolidayForDay(selectedMonth, day);
+              const isToday =
+                day === today.day &&
+                selectedMonth === today.month &&
+                selectedYear === today.year;
+
+              // Override for this day
+              const dayOverride = profileOverrides.find(
+                (o) =>
+                  o.jalaliYear === selectedYear &&
+                  o.jalaliMonth === selectedMonth &&
+                  o.jalaliDay === day
+              );
+
+              return (
+                <div
+                  key={day}
+                  onClick={() => handleOpenAddForDate(day)}
+                  className={`min-h-[75px] p-2 rounded-2xl border flex flex-col justify-between transition cursor-pointer hover:border-blue-500 hover:shadow-md ${
+                    dayOverride?.type === 'leave'
+                      ? 'bg-pink-50 dark:bg-pink-950/40 border-pink-300 dark:border-pink-800 ring-1 ring-pink-400/50'
+                      : dayOverride?.type === 'swap'
+                      ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800 ring-1 ring-amber-400/50'
+                      : dayOverride?.type === 'note'
+                      ? 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-300 dark:border-indigo-800'
+                      : isToday
+                      ? 'bg-blue-50/50 dark:bg-blue-950/30 border-blue-400 dark:border-blue-700'
+                      : holiday
+                      ? 'bg-rose-50/40 dark:bg-rose-950/20 border-rose-200 dark:border-rose-900/40'
+                      : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span
+                      className={`text-xs font-black ${
+                        isToday
+                          ? 'text-blue-900 dark:text-sky-400'
+                          : isFriday || holiday
+                          ? 'text-rose-500'
+                          : 'text-slate-800 dark:text-slate-200'
+                      }`}
+                    >
+                      {toPersianDigits(day)}
+                    </span>
+
+                    {isToday && (
+                      <span className="text-[8px] bg-blue-900 text-white px-1 py-0.2 rounded-md">
+                        امروز
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Override tag if exists */}
+                  {dayOverride ? (
+                    <div
+                      className={`text-[9px] font-black px-1.5 py-0.5 rounded-lg leading-tight truncate text-center ${
+                        dayOverride.type === 'leave'
+                          ? 'bg-pink-600 text-white'
+                          : dayOverride.type === 'swap'
+                          ? 'bg-amber-500 text-slate-950'
+                          : 'bg-indigo-600 text-white'
+                      }`}
+                    >
+                      {dayOverride.type === 'leave'
+                        ? '✈️ مرخصی'
+                        : dayOverride.type === 'swap'
+                        ? `🔄 ${dayOverride.swapPerson || 'جابجایی'}`
+                        : '📝 یادداشت'}
+                    </div>
+                  ) : (
+                    <span className="text-[9px] text-slate-300 dark:text-slate-600 self-center font-bold">
+                      + ثبت
                     </span>
                   )}
                 </div>
-
-                {item.type === 'swap' && (
-                  <p className="text-xs text-slate-600 dark:text-slate-300 font-medium">
-                    {item.swapDirection === 'take_shift'
-                      ? `من بجای ${item.swapPerson} سر شیفت رفتم (ساعت: ${item.startTime || '07:00'} تا ${item.endTime || '19:00'})`
-                      : `${item.swapPerson} بجای من سر شیفت آمد (من در استراحت بودم)`}
-                  </p>
-                )}
-
-                {item.noteText && (
-                  <p className="text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800">
-                    توضیحات: {item.noteText}
-                  </p>
-                )}
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => handleEdit(item)}
-                  className="p-2 text-xs font-bold text-blue-900 dark:text-sky-300 bg-blue-50 dark:bg-blue-950 hover:bg-blue-100 rounded-xl transition-colors cursor-pointer"
-                >
-                  ویرایش
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onDeleteOverride(item.id)}
-                  className="p-2 text-slate-400 hover:text-rose-500 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
-                  title="حذف"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          ))}
+              );
+            })}
+          </div>
         </div>
       ) : (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-8 text-center space-y-3">
-          <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center mx-auto">
-            <HeartHandshake className="w-6 h-6" />
+        /* VIEW 2: LIST VIEW OF OVERRIDES */
+        <div className="space-y-3">
+          {/* Filter Pills */}
+          <div className="flex items-center gap-1.5 overflow-x-auto text-xs bg-white dark:bg-slate-900 p-3 rounded-2xl border border-slate-200 dark:border-slate-800">
+            <button
+              onClick={() => setFilterType('all')}
+              className={`px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer ${
+                filterType === 'all'
+                  ? 'bg-blue-900 text-white shadow-xs'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200'
+              }`}
+            >
+              همه موارد ({toPersianDigits(profileOverrides.length)})
+            </button>
+
+            <button
+              onClick={() => setFilterType('leave')}
+              className={`px-3 py-1.5 rounded-xl font-bold transition-all flex items-center gap-1 cursor-pointer ${
+                filterType === 'leave'
+                  ? 'bg-pink-600 text-white shadow-xs'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200'
+              }`}
+            >
+              <span>✈️ مرخصی‌ها</span>
+              <span>({toPersianDigits(profileOverrides.filter((o) => o.type === 'leave').length)})</span>
+            </button>
+
+            <button
+              onClick={() => setFilterType('swap')}
+              className={`px-3 py-1.5 rounded-xl font-bold transition-all flex items-center gap-1 cursor-pointer ${
+                filterType === 'swap'
+                  ? 'bg-amber-600 text-white shadow-xs'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200'
+              }`}
+            >
+              <span>🔄 جابجایی با همکار</span>
+              <span>({toPersianDigits(profileOverrides.filter((o) => o.type === 'swap').length)})</span>
+            </button>
           </div>
-          <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-            موردی برای {activeProfile.personName} ثبت نشده است
-          </h3>
-          <p className="text-xs text-slate-400 max-w-sm mx-auto">
-            شما می‌توانید برای روزهای شیفت یا استراحت خود مرخصی، جابجایی با همکار و یادداشت‌های مهم کاری را ثبت کنید.
-          </p>
-          <button
-            onClick={handleOpenAdd}
-            className="px-4 py-2 bg-blue-900 text-white font-bold text-xs rounded-xl hover:bg-blue-800 transition-colors cursor-pointer"
-          >
-            + ثبت اولین جابجایی یا مرخصی
-          </button>
+
+          {filteredOverrides.length > 0 ? (
+            <div className="space-y-3">
+              {filteredOverrides.map((item) => (
+                <div
+                  key={item.id}
+                  className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 sm:p-5 shadow-sm flex items-center justify-between gap-3 hover:border-blue-900 transition-all"
+                >
+                  <div className="space-y-1.5 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+                        <Calendar className="w-4 h-4 text-blue-900 dark:text-sky-400" />
+                        <span>
+                          {toPersianDigits(item.jalaliDay)} {MONTH_NAMES_FA[item.jalaliMonth - 1]} {toPersianDigits(item.jalaliYear)}
+                        </span>
+                      </span>
+
+                      {item.type === 'leave' && (
+                        <span className="px-2.5 py-0.5 rounded-xl bg-pink-100 dark:bg-pink-950/60 text-pink-700 dark:text-pink-300 font-bold text-[11px] border border-pink-200 dark:border-pink-800">
+                          مرخصی {item.leaveType === 'sick' ? 'استعلاجی' : item.leaveType === 'unpaid' ? 'بدون حقوق' : 'استحقاقی'}
+                        </span>
+                      )}
+
+                      {item.type === 'swap' && (
+                        <span className="px-2.5 py-0.5 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 font-bold text-[11px] border border-amber-200 dark:border-amber-800">
+                          🔄 جابجایی با {item.swapPerson || 'همکار'} ({item.swapDirection === 'take_shift' ? 'من بجای همکار رفتم' : 'همکار بجای من آمد'})
+                        </span>
+                      )}
+                    </div>
+
+                    {item.noteText && (
+                      <p className="text-xs text-slate-600 dark:text-slate-300">
+                        {item.noteText}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => handleEdit(item)}
+                      className="p-2 text-slate-400 hover:text-blue-900 dark:hover:text-sky-400 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                      title="ویرایش"
+                    >
+                      <Edit2 className="w-4 h-4" />
+                    </button>
+
+                    <button
+                      onClick={() => onDeleteOverride(item.id)}
+                      className="p-2 text-slate-400 hover:text-rose-600 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/40 transition"
+                      title="حذف"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="p-8 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl text-center text-slate-400 text-xs">
+              موردی برای نمایش یافت نشد.
+            </div>
+          )}
         </div>
       )}
 
-      {/* Day Details Modal */}
+      {/* Modal for adding/editing override for the clicked date */}
       {isModalOpen && (
         <DayDetailsModal
           isOpen={isModalOpen}
-          onClose={() => setIsModalOpen(false)}
+          onClose={() => {
+            setIsModalOpen(false);
+            setEditingOverride(undefined);
+          }}
           year={selectedYear}
           month={selectedMonth}
           day={selectedDay}
           activeProfile={activeProfile}
           allProfiles={profiles}
           currentOverride={editingOverride}
-          onSaveOverride={onSaveOverride}
-          onDeleteOverride={onDeleteOverride}
+          onSaveOverride={(newOverride) => {
+            onSaveOverride(newOverride);
+            setIsModalOpen(false);
+            setEditingOverride(undefined);
+          }}
+          onDeleteOverride={(overrideId) => {
+            onDeleteOverride(overrideId);
+            setIsModalOpen(false);
+            setEditingOverride(undefined);
+          }}
           onSelectProfile={onSelectProfile}
         />
       )}

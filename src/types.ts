@@ -152,6 +152,44 @@ export interface UserSettings {
   salarySettings: SalarySettings;
 }
 
+export interface TransitServiceInfo {
+  driverName: string;
+  driverPhone: string;
+  pickupStation: string;
+  pickupTime: string; // e.g. "05:45"
+  returnStation: string;
+  returnTime: string; // e.g. "19:15"
+  vehicleModel: string; // e.g. "مینی‌بوس هیوندای"
+  licensePlate: string; // e.g. "۱۲ الف ۳۴۵ ایران ۶۸"
+  notes?: string;
+}
+
+export interface TransitExpense {
+  id: string;
+  jalaliYear: number;
+  jalaliMonth: number;
+  jalaliDay: number;
+  amount: number; // مبلغ به تومان
+  serviceType: 'snapp' | 'tapsi' | 'agency' | 'personal_car' | 'other';
+  reason: 'service_missed' | 'no_service' | 'overtime' | 'emergency' | 'other';
+  origin: string; // مبدا
+  destination: string; // مقصد
+  shiftTitle?: string;
+  note?: string;
+  receiptNumber?: string;
+  createdAt: string;
+}
+
+export interface ShiftAlarmConfig {
+  isEnabled: boolean;
+  morningWakeupMinutesBefore: number; // مثلا 60 دقیقه قبل
+  eveningWakeupMinutesBefore: number; // مثلا 45 دقیقه قبل
+  nightWakeupMinutesBefore: number; // مثلا 60 دقیقه قبل
+  transitReminderMinutesBefore: number; // مثلا 15 دقیقه قبل
+  sound: 'gentle_piano' | 'digital_bell' | 'marimba' | 'classic';
+  vibrate: boolean;
+}
+
 export interface AppSettings {
   isDarkMode: boolean;
   firstDayOfWeek: number; // 0 = Shanbeh, 1 = Yekshanbeh
@@ -159,5 +197,7 @@ export interface AppSettings {
   myGroupId?: string;
   activeProfileId?: string;
   isPremium?: boolean;
+  serviceInfo?: TransitServiceInfo;
+  alarmConfig?: ShiftAlarmConfig;
 }
 

@@ -1,0 +1,316 @@
+import React, { useState } from 'react';
+import {
+  Bell,
+  BellRing,
+  Volume2,
+  Clock,
+  Check,
+  Smartphone,
+  X,
+  Play,
+  Sun,
+  Moon,
+  Sunset,
+  Bus,
+} from 'lucide-react';
+import { ShiftAlarmConfig, ShiftProfile, DayOverride } from '../types';
+import { soundSynth } from '../utils/audioAlert';
+import { getTodayJalali, toPersianDigits } from '../utils/jalali';
+import { resolveShiftForDate } from '../utils/patternEngine';
+
+interface ShiftAlarmModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  config?: ShiftAlarmConfig;
+  onSaveConfig: (cfg: ShiftAlarmConfig) => void;
+  activeProfile?: ShiftProfile;
+  dayOverrides?: DayOverride[];
+}
+
+export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
+  isOpen,
+  onClose,
+  config,
+  onSaveConfig,
+  activeProfile,
+  dayOverrides = [],
+}) => {
+  if (!isOpen) return null;
+
+  const [isEnabled, setIsEnabled] = useState<boolean>(config?.isEnabled ?? true);
+  const [morningMinutes, setMorningMinutes] = useState<number>(
+    config?.morningWakeupMinutesBefore ?? 60
+  );
+  const [eveningMinutes, setEveningMinutes] = useState<number>(
+    config?.eveningWakeupMinutesBefore ?? 45
+  );
+  const [nightMinutes, setNightMinutes] = useState<number>(
+    config?.nightWakeupMinutesBefore ?? 60
+  );
+  const [transitReminder, setTransitReminder] = useState<number>(
+    config?.transitReminderMinutesBefore ?? 15
+  );
+  const [sound, setSound] = useState<ShiftAlarmConfig['sound']>(
+    config?.sound ?? 'gentle_piano'
+  );
+  const [vibrate, setVibrate] = useState<boolean>(config?.vibrate ?? true);
+
+  // Calculate tomorrow's shift status for current profile
+  const today = getTodayJalali();
+  const tomorrowDay = today.day + 1; // Simplified for tomorrow preview
+  const tomorrowShift = activeProfile
+    ? resolveShiftForDate(
+        activeProfile,
+        {
+          year: today.year,
+          month: today.month,
+          day: tomorrowDay <= 30 ? tomorrowDay : 1,
+        },
+        dayOverrides
+      )
+    : null;
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    onSaveConfig({
+      isEnabled,
+      morningWakeupMinutesBefore: morningMinutes,
+      eveningWakeupMinutesBefore: eveningMinutes,
+      nightWakeupMinutesBefore: nightMinutes,
+      transitReminderMinutesBefore: transitReminder,
+      sound,
+      vibrate,
+    });
+    onClose();
+  };
+
+  const handleTestSound = () => {
+    soundSynth.playSound(sound);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 w-full max-w-md border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-10 h-10 rounded-2xl bg-blue-100 dark:bg-blue-950 text-blue-900 dark:text-sky-300 flex items-center justify-center">
+              <BellRing className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-black text-slate-900 dark:text-white">
+                آلارم و زنگ بیدارباش هوشمند
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                تنظیم خودکار ساعت بیدارباش بر اساس شیفت هر روز
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Tomorrow Shift Smart Status */}
+        {tomorrowShift && (
+          <div className="bg-gradient-to-r from-blue-900 to-indigo-900 text-white p-3.5 rounded-2xl shadow-sm border border-blue-800 flex items-center justify-between">
+            <div>
+              <span className="text-[10px] text-sky-300 font-bold">وضعیت شیفت فردا:</span>
+              <p className="text-xs font-black mt-0.5">
+                {tomorrowShift.displayTitle} ({toPersianDigits(tomorrowShift.step.startTime || '--:--')})
+              </p>
+            </div>
+            <div className="text-left">
+              <span className="text-[10px] text-sky-200 font-medium">
+                {tomorrowShift.isOff ? '💤 روز استراحت (بدون آلارم)' : '⏰ بیدارباش فعال'}
+              </span>
+            </div>
+          </div>
+        )}
+
+        <form onSubmit={handleSave} className="space-y-4">
+          {/* Master Enable Switch */}
+          <div className="flex items-center justify-between bg-slate-50 dark:bg-slate-800/60 p-3 rounded-2xl border border-slate-200 dark:border-slate-800">
+            <div className="flex items-center gap-2">
+              <Bell className="w-4 h-4 text-blue-800 dark:text-sky-400" />
+              <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                فعال‌سازی سیستم آلارم هوشمند شیفت
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              checked={isEnabled}
+              onChange={(e) => setIsEnabled(e.target.checked)}
+              className="w-5 h-5 accent-blue-600 rounded cursor-pointer"
+            />
+          </div>
+
+          {isEnabled && (
+            <div className="space-y-3 pt-1 animate-in fade-in duration-200">
+              {/* Morning Shift Wakeup */}
+              <div className="bg-slate-50 dark:bg-slate-800/40 p-3 rounded-2xl border border-slate-100 dark:border-slate-800 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Sun className="w-4 h-4 text-amber-500" />
+                    <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                      بیدارباش شیفت صبح (روزانه)
+                    </span>
+                  </div>
+                  <span className="text-xs font-black text-amber-600 dark:text-amber-400">
+                    {toPersianDigits(morningMinutes)} دقیقه قبل
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min="15"
+                  max="120"
+                  step="5"
+                  value={morningMinutes}
+                  onChange={(e) => setMorningMinutes(Number(e.target.value))}
+                  className="w-full accent-amber-500"
+                />
+              </div>
+
+              {/* Evening Shift Wakeup */}
+              <div className="bg-slate-50 dark:bg-slate-800/40 p-3 rounded-2xl border border-slate-100 dark:border-slate-800 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Sunset className="w-4 h-4 text-orange-500" />
+                    <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                      بیدارباش شیفت عصر
+                    </span>
+                  </div>
+                  <span className="text-xs font-black text-orange-600 dark:text-orange-400">
+                    {toPersianDigits(eveningMinutes)} دقیقه قبل
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min="15"
+                  max="120"
+                  step="5"
+                  value={eveningMinutes}
+                  onChange={(e) => setEveningMinutes(Number(e.target.value))}
+                  className="w-full accent-orange-500"
+                />
+              </div>
+
+              {/* Night Shift Wakeup */}
+              <div className="bg-slate-50 dark:bg-slate-800/40 p-3 rounded-2xl border border-slate-100 dark:border-slate-800 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Moon className="w-4 h-4 text-indigo-400" />
+                    <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                      بیدارباش شیفت شب
+                    </span>
+                  </div>
+                  <span className="text-xs font-black text-indigo-600 dark:text-indigo-400">
+                    {toPersianDigits(nightMinutes)} دقیقه قبل
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min="15"
+                  max="120"
+                  step="5"
+                  value={nightMinutes}
+                  onChange={(e) => setNightMinutes(Number(e.target.value))}
+                  className="w-full accent-indigo-500"
+                />
+              </div>
+
+              {/* Transit Reminder */}
+              <div className="bg-slate-50 dark:bg-slate-800/40 p-3 rounded-2xl border border-slate-100 dark:border-slate-800 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Bus className="w-4 h-4 text-blue-500" />
+                    <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                      یادآور حرکت به سمت سرویس
+                    </span>
+                  </div>
+                  <span className="text-xs font-black text-blue-800 dark:text-sky-400">
+                    {toPersianDigits(transitReminder)} دقیقه قبل
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min="5"
+                  max="60"
+                  step="5"
+                  value={transitReminder}
+                  onChange={(e) => setTransitReminder(Number(e.target.value))}
+                  className="w-full accent-blue-600"
+                />
+              </div>
+
+              {/* Sound Selector & Preview */}
+              <div className="bg-slate-50 dark:bg-slate-800/40 p-3 rounded-2xl border border-slate-100 dark:border-slate-800 space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Volume2 className="w-4 h-4 text-emerald-500" />
+                    <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                      صدای زنگ آلارم:
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleTestSound}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 text-[11px] font-bold hover:bg-emerald-200 transition cursor-pointer"
+                  >
+                    <Play className="w-3 h-3" />
+                    <span>تست صدا</span>
+                  </button>
+                </div>
+
+                <select
+                  value={sound}
+                  onChange={(e) => setSound(e.target.value as ShiftAlarmConfig['sound'])}
+                  className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="gentle_piano">پیانو آرامش‌بخش و هارپ (ملایم)</option>
+                  <option value="digital_bell">زنگ دیجیتال ملودیک</option>
+                  <option value="marimba">ماریمبا ریتمیک گرم</option>
+                </select>
+              </div>
+
+              {/* Vibration Toggle */}
+              <div className="flex items-center justify-between p-2">
+                <div className="flex items-center gap-2">
+                  <Smartphone className="w-4 h-4 text-slate-500" />
+                  <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                    لرزش (ویبره گوشی) همراه با زنگ
+                  </span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={vibrate}
+                  onChange={(e) => setVibrate(e.target.checked)}
+                  className="w-4 h-4 accent-blue-600 rounded cursor-pointer"
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold cursor-pointer"
+            >
+              انصراف
+            </button>
+            <button
+              type="submit"
+              className="px-5 py-2 rounded-xl bg-blue-900 text-white dark:bg-sky-500 dark:text-slate-950 text-xs font-bold shadow-md hover:bg-blue-800 transition cursor-pointer"
+            >
+              ذخیره تنظیمات آلارم
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};

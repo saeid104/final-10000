@@ -15,6 +15,12 @@ import {
   HeartHandshake,
   CalendarCheck,
   Plane,
+  Bus,
+  BellRing,
+  Image as ImageIcon,
+  Users2,
+  Database,
+  Car,
 } from 'lucide-react';
 import {
   Shift,
@@ -22,6 +28,9 @@ import {
   GroupRosterConfig,
   ShiftProfile,
   DayOverride,
+  TransitServiceInfo,
+  TransitExpense,
+  ShiftAlarmConfig,
 } from './types';
 import { getTodayJalali, jalaliToGregorian, toPersianDigits } from './utils/jalali';
 import { DEFAULT_ROSTER_CONFIG } from './utils/rosterCalculator';
@@ -31,26 +40,33 @@ import { ShiftsListTab } from './components/ShiftsListTab';
 import { CalendarTab } from './components/CalendarTab';
 import { GraphicCalendarTab } from './components/GraphicCalendarTab';
 import { SwapsAndLeavesTab } from './components/SwapsAndLeavesTab';
+import { TransitTrackerTab } from './components/TransitTrackerTab';
 import { RosterTab } from './components/RosterTab';
 import { SettingsTab } from './components/SettingsTab';
 import { ShiftFormModal } from './components/ShiftFormModal';
 import { GithubGuideModal } from './components/GithubGuideModal';
+import { ShiftAlarmModal } from './components/ShiftAlarmModal';
+import { ShareMonthlyScheduleModal } from './components/ShareMonthlyScheduleModal';
+import { ShiftCompareModal } from './components/ShiftCompareModal';
+import { BackupRestoreModal } from './components/BackupRestoreModal';
 
 const STORAGE_SHIFTS_KEY = 'shiftyar_shifts_v1';
 const STORAGE_SETTINGS_KEY = 'shiftyar_settings_v1';
 const STORAGE_ROSTER_KEY = 'shiftyar_roster_config_v1';
 const STORAGE_PROFILES_KEY = 'shiftyar_profiles_v1';
 const STORAGE_OVERRIDES_KEY = 'shiftyar_overrides_v1';
+const STORAGE_TRANSIT_EXPENSES_KEY = 'shiftyar_transit_expenses_v1';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<
-    'graphic_calendar' | 'swaps_leaves' | 'roster' | 'shifts' | 'dashboard' | 'settings'
+    'graphic_calendar' | 'swaps_leaves' | 'transit' | 'roster' | 'shifts' | 'dashboard' | 'settings'
   >('graphic_calendar');
 
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [profiles, setProfiles] = useState<ShiftProfile[]>(DEFAULT_PROFILES);
   const [activeProfileId, setActiveProfileId] = useState<string>('profile-self');
   const [dayOverrides, setDayOverrides] = useState<DayOverride[]>([]);
+  const [transitExpenses, setTransitExpenses] = useState<TransitExpense[]>([]);
 
   const [settings, setSettings] = useState<AppSettings>({
     isDarkMode: false,
@@ -58,13 +74,37 @@ export default function App() {
     appVersion: '2.0.0',
     myGroupId: 'group-a',
     activeProfileId: 'profile-self',
+    serviceInfo: {
+      driverName: '',
+      driverPhone: '',
+      pickupStation: '',
+      pickupTime: '05:45',
+      returnStation: '',
+      returnTime: '19:15',
+      vehicleModel: '',
+      licensePlate: '',
+    },
+    alarmConfig: {
+      isEnabled: true,
+      morningWakeupMinutesBefore: 60,
+      eveningWakeupMinutesBefore: 45,
+      nightWakeupMinutesBefore: 60,
+      transitReminderMinutesBefore: 15,
+      sound: 'gentle_piano',
+      vibrate: true,
+    },
   });
   const [rosterConfig, setRosterConfig] = useState<GroupRosterConfig>(DEFAULT_ROSTER_CONFIG);
 
+  // Modals state
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingShift, setEditingShift] = useState<Shift | null>(null);
   const [defaultModalDate, setDefaultModalDate] = useState<{ year: number; month: number; day: number } | null>(null);
   const [isGithubGuideOpen, setIsGithubGuideOpen] = useState(false);
+  const [isAlarmModalOpen, setIsAlarmModalOpen] = useState(false);
+  const [isSharePosterOpen, setIsSharePosterOpen] = useState(false);
+  const [isCompareModalOpen, setIsCompareModalOpen] = useState(false);
+  const [isBackupRestoreOpen, setIsBackupRestoreOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -95,6 +135,11 @@ export default function App() {
       const savedOverrides = localStorage.getItem(STORAGE_OVERRIDES_KEY);
       if (savedOverrides) {
         setDayOverrides(JSON.parse(savedOverrides));
+      }
+
+      const savedTransitExpenses = localStorage.getItem(STORAGE_TRANSIT_EXPENSES_KEY);
+      if (savedTransitExpenses) {
+        setTransitExpenses(JSON.parse(savedTransitExpenses));
       }
 
       const savedRoster = localStorage.getItem(STORAGE_ROSTER_KEY);
@@ -201,6 +246,51 @@ export default function App() {
     showToast('تغییر روز حذف شد.');
   };
 
+  // Transit Expenses Handlers
+  const handleAddTransitExpense = (expense: TransitExpense) => {
+    const updated = [expense, ...transitExpenses];
+    setTransitExpenses(updated);
+    try {
+      localStorage.setItem(STORAGE_TRANSIT_EXPENSES_KEY, JSON.stringify(updated));
+    } catch (e) {
+      console.error('Failed to save transit expenses:', e);
+    }
+    showToast('هزینه اسنپ/تاکسی با موفقیت ثبت شد.');
+  };
+
+  const handleDeleteTransitExpense = (id: string) => {
+    const updated = transitExpenses.filter((e) => e.id !== id);
+    setTransitExpenses(updated);
+    try {
+      localStorage.setItem(STORAGE_TRANSIT_EXPENSES_KEY, JSON.stringify(updated));
+    } catch (e) {
+      console.error('Failed to delete transit expense:', e);
+    }
+    showToast('هزینه مورد نظر حذف شد.');
+  };
+
+  const handleSaveServiceInfo = (info: TransitServiceInfo) => {
+    const updatedSettings = { ...settings, serviceInfo: info };
+    setSettings(updatedSettings);
+    try {
+      localStorage.setItem(STORAGE_SETTINGS_KEY, JSON.stringify(updatedSettings));
+    } catch (e) {
+      console.error('Failed to save service info:', e);
+    }
+    showToast('مشخصات سرویس رفت‌وآمد ذخیره شد.');
+  };
+
+  const handleSaveAlarmConfig = (cfg: ShiftAlarmConfig) => {
+    const updatedSettings = { ...settings, alarmConfig: cfg };
+    setSettings(updatedSettings);
+    try {
+      localStorage.setItem(STORAGE_SETTINGS_KEY, JSON.stringify(updatedSettings));
+    } catch (e) {
+      console.error('Failed to save alarm config:', e);
+    }
+    showToast('تنظیمات آلارم و زنگ بیدارباش ذخیره شد.');
+  };
+
   // Sync roster config
   const handleUpdateRosterConfig = (newCfg: GroupRosterConfig) => {
     setRosterConfig(newCfg);
@@ -223,6 +313,47 @@ export default function App() {
     const merged = [...shifts, ...nonDuplicates];
     updateShiftsState(merged);
     showToast(`${toPersianDigits(nonDuplicates.length)} شیفت گروهی به تقویم اضافه شد.`);
+  };
+
+  // Restore all data handler from Backup file
+  const handleRestoreAll = (data: {
+    shifts?: Shift[];
+    profiles?: ShiftProfile[];
+    dayOverrides?: DayOverride[];
+    rosterConfig?: GroupRosterConfig;
+    settings?: AppSettings;
+    transitExpenses?: TransitExpense[];
+  }) => {
+    if (data.shifts) {
+      setShifts(data.shifts);
+      localStorage.setItem(STORAGE_SHIFTS_KEY, JSON.stringify(data.shifts));
+    }
+    if (data.profiles && data.profiles.length > 0) {
+      setProfiles(data.profiles);
+      localStorage.setItem(STORAGE_PROFILES_KEY, JSON.stringify(data.profiles));
+    }
+    if (data.dayOverrides) {
+      setDayOverrides(data.dayOverrides);
+      localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(data.dayOverrides));
+    }
+    if (data.rosterConfig) {
+      setRosterConfig(data.rosterConfig);
+      localStorage.setItem(STORAGE_ROSTER_KEY, JSON.stringify(data.rosterConfig));
+    }
+    if (data.transitExpenses) {
+      setTransitExpenses(data.transitExpenses);
+      localStorage.setItem(STORAGE_TRANSIT_EXPENSES_KEY, JSON.stringify(data.transitExpenses));
+    }
+    if (data.settings) {
+      setSettings(data.settings);
+      localStorage.setItem(STORAGE_SETTINGS_KEY, JSON.stringify(data.settings));
+      if (data.settings.isDarkMode) {
+        document.documentElement.classList.add('dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+      }
+    }
+    showToast('تمامی اطلاعات با موفقیت بازیابی شدند.');
   };
 
   // Load sample initial data if empty
@@ -312,12 +443,16 @@ export default function App() {
     localStorage.removeItem(STORAGE_OVERRIDES_KEY);
     localStorage.removeItem(STORAGE_PROFILES_KEY);
     localStorage.removeItem(STORAGE_ROSTER_KEY);
+    localStorage.removeItem(STORAGE_TRANSIT_EXPENSES_KEY);
     setShifts([]);
     setDayOverrides([]);
+    setTransitExpenses([]);
     setProfiles(DEFAULT_PROFILES);
     setActiveProfileId('profile-self');
     showToast('تمامی اطلاعات با موفقیت پاکسازی شدند.');
   };
+
+  const activeProfile = profiles.find((p) => p.id === activeProfileId) || profiles[0];
 
   return (
     <div className="min-h-screen bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors duration-200 font-sans pb-16">
@@ -331,10 +466,10 @@ export default function App() {
 
       {/* Main App Container */}
       <div className="max-w-2xl mx-auto min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 shadow-2xl border-x border-slate-200 dark:border-slate-800/80">
-        {/* Top Header Bar (Material 3) */}
+        {/* Top Header Bar */}
         <header className="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-900 to-indigo-900 text-sky-200 flex items-center justify-center font-black text-xl shadow-md border border-blue-800">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-900 via-blue-800 to-indigo-900 text-sky-200 flex items-center justify-center font-black text-xl shadow-md border border-blue-700">
               ش
             </div>
             <div>
@@ -346,20 +481,47 @@ export default function App() {
                   جامع
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400 dark:text-slate-400">
-                سامانه هوشمند تقویم و نوبت‌کاری
+              <p className="text-[11px] text-slate-400">
+                سامانه هوشمند تقویم، سرویس و نوبت‌کاری
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
+            {/* Alarm Quick Button */}
+            <button
+              onClick={() => setIsAlarmModalOpen(true)}
+              className="p-2 rounded-2xl text-blue-900 dark:text-sky-300 hover:bg-blue-50 dark:hover:bg-blue-950/60 transition cursor-pointer"
+              title="تنظیم آلارم و زنگ بیدارباش شیفت"
+            >
+              <BellRing className="w-4 h-4" />
+            </button>
+
+            {/* Poster Quick Button */}
+            <button
+              onClick={() => setIsSharePosterOpen(true)}
+              className="p-2 rounded-2xl text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 transition cursor-pointer"
+              title="خروجی پوستر تصویر برای ایتا و واتساپ"
+            >
+              <ImageIcon className="w-4 h-4" />
+            </button>
+
+            {/* Compare Quick Button */}
+            <button
+              onClick={() => setIsCompareModalOpen(true)}
+              className="p-2 rounded-2xl text-purple-600 dark:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-950/60 transition cursor-pointer"
+              title="تطبیق شیفت با همسر یا همکار"
+            >
+              <Users2 className="w-4 h-4" />
+            </button>
+
             {/* Quick Dark Mode Toggle */}
             <button
               id="header-toggle-theme"
               onClick={() =>
                 handleUpdateSettings({ isDarkMode: !settings.isDarkMode })
               }
-              className="p-2.5 rounded-2xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all cursor-pointer"
+              className="p-2 rounded-2xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
               title="تغییر حالت شب/روز"
             >
               {settings.isDarkMode ? (
@@ -373,8 +535,8 @@ export default function App() {
             <button
               id="header-btn-github-guide"
               onClick={() => setIsGithubGuideOpen(true)}
-              className="p-2.5 rounded-2xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all cursor-pointer"
-              title="راهنمای دریافت فایل نصبی و بکاپ"
+              className="p-2 rounded-2xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+              title="راهنمای ساخت و بروزرسانی APK"
             >
               <Github className="w-4 h-4" />
             </button>
@@ -410,6 +572,16 @@ export default function App() {
                 setActiveProfileId(pId);
                 handleUpdateSettings({ activeProfileId: pId });
               }}
+            />
+          )}
+
+          {activeTab === 'transit' && (
+            <TransitTrackerTab
+              serviceInfo={settings.serviceInfo}
+              expenses={transitExpenses}
+              onSaveServiceInfo={handleSaveServiceInfo}
+              onAddExpense={handleAddTransitExpense}
+              onDeleteExpense={handleDeleteTransitExpense}
             />
           )}
 
@@ -471,17 +643,21 @@ export default function App() {
               }}
               onClearAllData={handleClearAll}
               onOpenGithubGuide={() => setIsGithubGuideOpen(true)}
+              onOpenAlarms={() => setIsAlarmModalOpen(true)}
+              onOpenShareSchedule={() => setIsSharePosterOpen(true)}
+              onOpenShiftCompare={() => setIsCompareModalOpen(true)}
+              onOpenBackupRestore={() => setIsBackupRestoreOpen(true)}
             />
           )}
         </main>
 
-        {/* Bottom Navigation Bar (Material 3) */}
+        {/* Bottom Navigation Bar */}
         <nav className="fixed bottom-0 left-0 right-0 max-w-2xl mx-auto bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 z-40 px-1 py-1.5 flex items-center justify-around shadow-lg">
           {/* Tab 1: Graphic Calendar & Custom Patterns */}
           <button
             id="nav-tab-graphic-calendar"
             onClick={() => setActiveTab('graphic_calendar')}
-            className={`flex flex-col items-center gap-0.5 py-1 px-2.5 rounded-2xl transition-all cursor-pointer ${
+            className={`flex flex-col items-center gap-0.5 py-1 px-2 rounded-2xl transition-all cursor-pointer ${
               activeTab === 'graphic_calendar'
                 ? 'text-blue-900 dark:text-sky-400 font-bold'
                 : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200'
@@ -503,9 +679,9 @@ export default function App() {
           <button
             id="nav-tab-swaps-leaves"
             onClick={() => setActiveTab('swaps_leaves')}
-            className={`flex flex-col items-center gap-0.5 py-1 px-2.5 rounded-2xl transition-all cursor-pointer ${
+            className={`flex flex-col items-center gap-0.5 py-1 px-2 rounded-2xl transition-all cursor-pointer ${
               activeTab === 'swaps_leaves'
-                ? 'text-blue-900 dark:text-sky-400 font-bold'
+                ? 'text-emerald-700 dark:text-emerald-400 font-bold'
                 : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200'
             }`}
           >
@@ -518,14 +694,36 @@ export default function App() {
             >
               <Plane className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
             </div>
-            <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400">مرخصی و جابجایی</span>
+            <span className="text-[10px]">جابجایی</span>
           </button>
 
-          {/* Tab 3: 4-Group 12h Roster Matrix */}
+          {/* Tab 3: Transit & Snapp */}
+          <button
+            id="nav-tab-transit"
+            onClick={() => setActiveTab('transit')}
+            className={`flex flex-col items-center gap-0.5 py-1 px-2 rounded-2xl transition-all cursor-pointer ${
+              activeTab === 'transit'
+                ? 'text-amber-600 dark:text-amber-400 font-bold'
+                : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200'
+            }`}
+          >
+            <div
+              className={`p-1.5 rounded-xl transition-all ${
+                activeTab === 'transit'
+                  ? 'bg-amber-100 dark:bg-amber-950/80 text-amber-900 dark:text-amber-300'
+                  : ''
+              }`}
+            >
+              <Car className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+            </div>
+            <span className="text-[10px]">سرویس و اسنپ</span>
+          </button>
+
+          {/* Tab 4: 4-Group 12h Roster Matrix */}
           <button
             id="nav-tab-roster"
             onClick={() => setActiveTab('roster')}
-            className={`flex flex-col items-center gap-0.5 py-1 px-2.5 rounded-2xl transition-all cursor-pointer ${
+            className={`flex flex-col items-center gap-0.5 py-1 px-2 rounded-2xl transition-all cursor-pointer ${
               activeTab === 'roster'
                 ? 'text-blue-900 dark:text-sky-400 font-bold'
                 : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200'
@@ -543,33 +741,11 @@ export default function App() {
             <span className="text-[10px]">۴ گروهی</span>
           </button>
 
-          {/* Tab 4: Dashboard */}
-          <button
-            id="nav-tab-dashboard"
-            onClick={() => setActiveTab('dashboard')}
-            className={`flex flex-col items-center gap-0.5 py-1 px-2.5 rounded-2xl transition-all cursor-pointer ${
-              activeTab === 'dashboard'
-                ? 'text-blue-900 dark:text-sky-400 font-bold'
-                : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200'
-            }`}
-          >
-            <div
-              className={`p-1.5 rounded-xl transition-all ${
-                activeTab === 'dashboard'
-                  ? 'bg-blue-100 dark:bg-blue-950/80 text-blue-900 dark:text-sky-300'
-                  : ''
-              }`}
-            >
-              <LayoutDashboard className="w-4 h-4" />
-            </div>
-            <span className="text-[10px]">داشبورد</span>
-          </button>
-
-          {/* Tab 5: Settings */}
+          {/* Tab 5: Settings & Tools */}
           <button
             id="nav-tab-settings"
             onClick={() => setActiveTab('settings')}
-            className={`flex flex-col items-center gap-0.5 py-1 px-2.5 rounded-2xl transition-all cursor-pointer ${
+            className={`flex flex-col items-center gap-0.5 py-1 px-2 rounded-2xl transition-all cursor-pointer ${
               activeTab === 'settings'
                 ? 'text-blue-900 dark:text-sky-400 font-bold'
                 : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200'
@@ -599,6 +775,54 @@ export default function App() {
             onSave={handleSaveShift}
             initialData={editingShift}
             defaultDate={defaultModalDate}
+          />
+        )}
+
+        {/* Modal: Smart Shift Alarms */}
+        {isAlarmModalOpen && (
+          <ShiftAlarmModal
+            isOpen={isAlarmModalOpen}
+            onClose={() => setIsAlarmModalOpen(false)}
+            config={settings.alarmConfig}
+            onSaveConfig={handleSaveAlarmConfig}
+            activeProfile={activeProfile}
+            dayOverrides={dayOverrides}
+          />
+        )}
+
+        {/* Modal: Export Monthly Poster */}
+        {isSharePosterOpen && (
+          <ShareMonthlyScheduleModal
+            isOpen={isSharePosterOpen}
+            onClose={() => setIsSharePosterOpen(false)}
+            profiles={profiles}
+            activeProfileId={activeProfileId}
+            dayOverrides={dayOverrides}
+          />
+        )}
+
+        {/* Modal: Shift Compare & Match */}
+        {isCompareModalOpen && (
+          <ShiftCompareModal
+            isOpen={isCompareModalOpen}
+            onClose={() => setIsCompareModalOpen(false)}
+            profiles={profiles}
+            dayOverrides={dayOverrides}
+          />
+        )}
+
+        {/* Modal: Backup & Restore */}
+        {isBackupRestoreOpen && (
+          <BackupRestoreModal
+            isOpen={isBackupRestoreOpen}
+            onClose={() => setIsBackupRestoreOpen(false)}
+            shifts={shifts}
+            profiles={profiles}
+            dayOverrides={dayOverrides}
+            rosterConfig={rosterConfig}
+            settings={settings}
+            transitExpenses={transitExpenses}
+            onRestoreAll={handleRestoreAll}
           />
         )}
 

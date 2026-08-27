@@ -21,6 +21,7 @@ import {
   UserCheck,
   Edit2,
   Trash2,
+  Tag,
 } from 'lucide-react';
 import { ShiftProfile, DayOverride } from '../types';
 import {
@@ -37,9 +38,10 @@ import { getEventsForMonth, getHolidayForDay } from '../utils/holidays';
 import {
   resolveShiftForDate,
   calculateProfileMonthStats,
+  getPatternSummaryLabel,
 } from '../utils/patternEngine';
 import { PatternEditorModal } from './PatternEditorModal';
-import { DayDetailsModal } from './DayDetailsModal';
+import { DayShiftPreviewModal } from './DayShiftPreviewModal';
 import { HealthAdvisor } from './HealthAdvisor';
 import { LeaveBalanceTracker } from './LeaveBalanceTracker';
 
@@ -52,6 +54,7 @@ interface GraphicCalendarTabProps {
   dayOverrides: DayOverride[];
   onSaveOverride: (override: DayOverride) => void;
   onDeleteOverride: (id: string) => void;
+  onNavigateToSwapsTab?: (targetProfileId?: string, targetDay?: number) => void;
 }
 
 export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
@@ -63,6 +66,7 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
   dayOverrides,
   onSaveOverride,
   onDeleteOverride,
+  onNavigateToSwapsTab,
 }) => {
   const today = getTodayJalali();
   const [currentYear, setCurrentYear] = useState(today.year);
@@ -118,17 +122,6 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
   // Month holidays & events
   const monthEvents = getEventsForMonth(currentMonth);
 
-  // Currently selected day override for active profile
-  const currentDayOverride = selectedDayDetails
-    ? dayOverrides.find(
-        (o) =>
-          o.profileId === activeProfile.id &&
-          o.jalaliYear === currentYear &&
-          o.jalaliMonth === currentMonth &&
-          o.jalaliDay === selectedDayDetails
-      )
-    : undefined;
-
   return (
     <div className="space-y-4 pb-20">
       {/* 1. Multi-Profile Selector & Management Bar */}
@@ -147,7 +140,7 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
                 setEditingProfile(activeProfile);
                 setIsPatternModalOpen(true);
               }}
-              className="px-2.5 py-1 text-[11px] font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 rounded-xl transition-colors flex items-center gap-1"
+              className="px-2.5 py-1 text-[11px] font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 rounded-xl transition-colors flex items-center gap-1 cursor-pointer"
             >
               <Settings className="w-3.5 h-3.5" />
               <span>ویرایش الگوی {activeProfile?.personName || 'فعلی'}</span>
@@ -158,7 +151,7 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
                 setEditingProfile(null);
                 setIsPatternModalOpen(true);
               }}
-              className="px-3 py-1 text-[11px] font-bold text-white bg-blue-900 hover:bg-blue-800 rounded-xl shadow-xs transition-colors flex items-center gap-1"
+              className="px-3 py-1 text-[11px] font-bold text-white bg-blue-900 hover:bg-blue-800 rounded-xl shadow-xs transition-colors flex items-center gap-1 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>+ تعریف الگوی جدید برای خود / همکار</span>
@@ -166,14 +159,15 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
           </div>
         </div>
 
-        {/* Profile Switcher Chips */}
+        {/* Profile Switcher Chips with distinct pattern badges */}
         <div className="flex items-center gap-2 overflow-x-auto pb-1">
           {profiles.map((p) => {
             const isSelected = p.id === activeProfile.id;
+            const patternSummary = getPatternSummaryLabel(p.patternSteps);
             return (
               <div
                 key={p.id}
-                className={`flex items-center gap-1 px-3 py-2 rounded-2xl transition-all shrink-0 border ${
+                className={`flex items-center gap-1.5 px-3 py-2 rounded-2xl transition-all shrink-0 border ${
                   isSelected
                     ? 'bg-blue-900 text-white border-blue-900 shadow-md ring-2 ring-blue-900/30 dark:ring-sky-500/40'
                     : 'bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
@@ -185,28 +179,32 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
                 >
                   <div className="flex items-center gap-1.5 font-bold text-xs">
                     <span
-                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      className="w-2.5 h-2.5 rounded-full shrink-0 shadow-xs"
                       style={{ backgroundColor: p.color }}
                     />
                     <span>{p.personName || p.name}</span>
                   </div>
-                  <div
-                    className={`text-[10px] mt-0.5 truncate max-w-[130px] ${
-                      isSelected ? 'text-white/80' : 'text-slate-400'
-                    }`}
-                  >
-                    {p.companyName ? p.companyName : p.name}
+                  <div className="flex items-center gap-1 mt-0.5">
+                    <span
+                      className={`text-[9px] px-1.5 py-0.2 rounded-md font-bold truncate max-w-[130px] ${
+                        isSelected
+                          ? 'bg-white/20 text-white'
+                          : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {patternSummary}
+                    </span>
                   </div>
                 </button>
 
-                <div className="flex items-center gap-0.5 mr-1 border-r border-white/20 pr-1">
+                <div className="flex items-center gap-0.5 mr-1 border-r border-slate-200 dark:border-slate-700/60 pr-1">
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
                       setEditingProfile(p);
                       setIsPatternModalOpen(true);
                     }}
-                    className={`p-1 rounded-lg hover:bg-white/20 transition ${
+                    className={`p-1 rounded-lg hover:bg-white/20 transition cursor-pointer ${
                       isSelected ? 'text-white' : 'text-slate-400 hover:text-slate-700 dark:hover:text-white'
                     }`}
                     title="ویرایش این الگو"
@@ -222,7 +220,7 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
                           onDeleteProfile(p.id);
                         }
                       }}
-                      className={`p-1 rounded-lg hover:bg-rose-500/20 text-rose-300 transition ${
+                      className={`p-1 rounded-lg hover:bg-rose-500/20 text-rose-300 transition cursor-pointer ${
                         isSelected ? 'text-rose-200' : 'text-slate-400 hover:text-rose-500'
                       }`}
                       title="حذف این الگو"
@@ -490,7 +488,7 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
       )}
 
       {selectedDayDetails && (
-        <DayDetailsModal
+        <DayShiftPreviewModal
           isOpen={!!selectedDayDetails}
           onClose={() => setSelectedDayDetails(null)}
           year={currentYear}
@@ -498,9 +496,12 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
           day={selectedDayDetails}
           activeProfile={activeProfile}
           allProfiles={profiles}
-          currentOverride={currentDayOverride}
-          onSaveOverride={onSaveOverride}
-          onDeleteOverride={onDeleteOverride}
+          dayOverrides={dayOverrides}
+          onNavigateToSwapsTab={(pId, targetDay) => {
+            if (onNavigateToSwapsTab) {
+              onNavigateToSwapsTab(pId, targetDay);
+            }
+          }}
           onSelectProfile={onSelectProfile}
         />
       )}

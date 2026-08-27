@@ -26,7 +26,8 @@ export interface ShiftGroup {
   name: string;
   color: string;
   members: string[];
-  patternOffset: number; // initial cycle offset in days
+  patternOffset: number; // initial cycle offset in days (روز شروع در چرخه الگو)
+  startDayInCycle?: number; // روز شروع شیفت این گروه در چرخه الگو (۱-indexed: روز ۱، ۲، ...)
 }
 
 export interface GroupRosterConfig {
@@ -64,6 +65,7 @@ export interface ShiftProfile {
   name: string; // e.g. "شیفت سعید اسکندری"
   personName: string; // "سعید اسکندری"
   companyName: string; // e.g. "شرکت نفت / پتروشیمی"
+  workshop?: string; // کارگاه یا واحد مثلاً "کارگاه مونتاژ"، "کارگاه پتروشیمی"، "واحد بهره‌برداری"
   isSelf: boolean;
   color: string;
   startYear: number;
@@ -79,14 +81,19 @@ export interface DayOverride {
   jalaliYear: number;
   jalaliMonth: number;
   jalaliDay: number;
-  type: 'leave' | 'swap' | 'custom_shift' | 'note' | 'overtime';
+  type: 'leave' | 'swap' | 'custom_shift' | 'note' | 'overtime' | 'hourly_work';
   leaveType?: 'annual' | 'sick' | 'unpaid' | 'hourly'; // مرخصی استحقاقی، استعلاجی، بدون حقوق، ساعتی
+  hourlyLeaveHours?: number; // تعداد ساعت مرخصی ساعتی
   swapPerson?: string; // نام همکار جابجاشونده
   swapDirection?: 'give_shift' | 'take_shift'; // من بجای همکار رفتم یا همکار بجای من
+  targetWorkshop?: string; // کارگاه مقصد در جابجایی بین کارگاهی
+  sourceWorkshop?: string; // کارگاه مبدا
   shiftTitle?: string;
   startTime?: string;
   endTime?: string;
-  overtimeHours?: number;
+  overtimeHours?: number; // ساعت اضافه‌کاری انجام شده
+  neutralWorkHours?: number; // ساعت کاری دلخواه موظف طبق قانون کار (نه مرخصی و نه اضافه کار)
+  hourlyWorkReason?: string; // دلیل کارکرد ساعتی (پاس اداری، ماموریت، کارگاه)
   noteText?: string;
   customColor?: string;
   createdAt: string;

@@ -274,22 +274,70 @@ export function getAllPresetTemplates(): {
   return [...PRESET_PATTERN_TEMPLATES, ...customTemplates];
 }
 
-export function saveCustomPresetTemplate(name: string, description: string, steps: ShiftPatternStep[]) {
+export function getPatternFingerprint(steps: ShiftPatternStep[]): string {
+  if (!steps || steps.length === 0) return '';
+  return steps
+    .map(
+      (s) =>
+        `${s.type}_${s.durationDays || 1}_${s.startTime || ''}_${s.endTime || ''}`
+    )
+    .join('|');
+}
+
+export function arePatternsEqual(stepsA: ShiftPatternStep[], stepsB: ShiftPatternStep[]): boolean {
+  return getPatternFingerprint(stepsA) === getPatternFingerprint(stepsB);
+}
+
+export function getPatternSummaryLabel(steps: ShiftPatternStep[]): string {
+  if (!steps || steps.length === 0) return 'الگوی نامشخص';
+  const parts = steps.map((s) => {
+    const days = s.durationDays || 1;
+    let label = '';
+    if (s.type === 'day') label = `${days} روزکار`;
+    else if (s.type === 'night') label = `${days} شب‌کار`;
+    else if (s.type === 'evening') label = `${days} عصرکار`;
+    else if (s.type === '24h') label = `${days} ۲۴ساعته`;
+    else if (s.type === 'off') label = `${days} استراحت`;
+    else label = `${days} ${s.title}`;
+    return label;
+  });
+  return parts.join(' / ');
+}
+
+export function saveCustomPresetTemplate(name: string, description: string, steps: ShiftPatternStep[]): { success: boolean; template?: any; error?: string } {
   try {
-    const existing = getAllPresetTemplates().filter((t) => t.isCustom);
+    const existing = getAllPresetTemplates();
+    const newFingerprint = getPatternFingerprint(steps);
+    const newNameClean = name.trim().toLowerCase();
+
+    // Check for duplicates by structure or identical name
+    const duplicate = existing.find(
+      (t) =>
+        t.name.trim().toLowerCase() === newNameClean ||
+        getPatternFingerprint(t.steps) === newFingerprint
+    );
+
+    if (duplicate) {
+      return {
+        success: false,
+        error: `این الگو قبلاً با عنوان «${duplicate.name}» در لیست الگوهای آماده وجود دارد و الگوی تکراری ذخیره نمی‌شود.`,
+      };
+    }
+
+    const customOnly = existing.filter((t) => t.isCustom);
     const newTemplate = {
       id: `custom_preset_${Date.now()}`,
-      name,
+      name: name.trim(),
       description: description || 'الگوی سفارشی ساخته شده توسط کاربر',
       steps,
       isCustom: true,
     };
-    const updated = [newTemplate, ...existing];
+    const updated = [newTemplate, ...customOnly];
     localStorage.setItem('shiftyar_custom_preset_patterns', JSON.stringify(updated));
-    return newTemplate;
+    return { success: true, template: newTemplate };
   } catch (e) {
     console.error('Failed to save custom preset:', e);
-    return null;
+    return { success: false, error: 'خطا در ذخیره‌سازی الگو در حافظه مرورگر.' };
   }
 }
 
@@ -323,8 +371,8 @@ export const DEFAULT_PROFILES: ShiftProfile[] = [
   },
   {
     id: 'profile-friend-1',
-    name: 'شیفت علی (دوست/فولاد)',
-    personName: 'علی محمدی',
+    name: 'شیفت رضا عظیمی (فولاد)',
+    personName: 'رضا عظیمی',
     companyName: 'فولاد مبارکه',
     isSelf: false,
     color: '#8b5cf6',
@@ -460,6 +508,24 @@ export function resolveShiftForDate(
         override.startTime && override.endTime
           ? `${override.startTime} تا ${override.endTime}`
           : 'جابجایی شیفت';
+    } else if (override.type === 'overtime') {
+      isWorkDay = true;
+      isOff = false;
+      displayTitle = override.overtimeHours
+        ? `اضافه‌کاری (${toPersianDigits(override.overtimeHours)} ساعت)`
+        : 'اضافه‌کاری موظف';
+      displayColor = '#f97316'; // Amber/Orange
+      displayTime = override.startTime && override.endTime
+        ? `${override.startTime} تا ${override.endTime}`
+        : `${override.overtimeHours || 0} ساعت اضافه کار`;
+    } else if (override.type === 'hourly_work') {
+      isWorkDay = true;
+      isOff = false;
+      displayTitle = override.neutralWorkHours
+        ? `پاس / کارکرد ساعتی (${toPersianDigits(override.neutralWorkHours)} س)`
+        : 'کارکرد ساعتی';
+      displayColor = '#0284c7'; // Sky/Blue
+      displayTime = override.hourlyWorkReason || `${override.neutralWorkHours || 0} ساعت کارکرد قانون کار`;
     } else if (override.type === 'custom_shift') {
       if (override.shiftTitle) displayTitle = override.shiftTitle;
       if (override.startTime && override.endTime)
@@ -502,8 +568,14 @@ export function calculateProfileMonthStats(
   totalWorkDays: number;
   totalOffDays: number;
   totalLeaves: number;
+  annualLeavesCount: number;
+  sickLeavesCount: number;
+  hourlyLeavesCount: number;
+  hourlyLeaveHours: number;
   totalSwaps: number;
   totalHours: number;
+  totalOvertimeHours: number;
+  totalNeutralWorkHours: number;
   dayShiftsCount: number;
   nightShiftsCount: number;
   eveningShiftsCount: number;
@@ -513,8 +585,14 @@ export function calculateProfileMonthStats(
   let totalWorkDays = 0;
   let totalOffDays = 0;
   let totalLeaves = 0;
+  let annualLeavesCount = 0;
+  let sickLeavesCount = 0;
+  let hourlyLeavesCount = 0;
+  let hourlyLeaveHours = 0;
   let totalSwaps = 0;
   let totalHours = 0;
+  let totalOvertimeHours = 0;
+  let totalNeutralWorkHours = 0;
   let dayShiftsCount = 0;
   let nightShiftsCount = 0;
   let eveningShiftsCount = 0;
@@ -522,9 +600,28 @@ export function calculateProfileMonthStats(
 
   for (let day = 1; day <= daysInMonth; day++) {
     const resolved = resolveShiftForDate(profile, { year, month, day }, overrides);
+    const ov = resolved.override;
 
-    if (resolved.isLeave) {
+    if (ov?.type === 'overtime') {
+      const otHours = ov.overtimeHours || 12;
+      totalOvertimeHours += otHours;
+      totalHours += otHours;
+      totalWorkDays++;
+    } else if (ov?.type === 'hourly_work') {
+      const nwHours = ov.neutralWorkHours || 8;
+      totalNeutralWorkHours += nwHours;
+      totalHours += nwHours;
+      totalWorkDays++;
+    } else if (resolved.isLeave) {
       totalLeaves++;
+      if (ov?.leaveType === 'sick') {
+        sickLeavesCount++;
+      } else if (ov?.leaveType === 'hourly') {
+        hourlyLeavesCount++;
+        hourlyLeaveHours += ov.hourlyLeaveHours || 2;
+      } else {
+        annualLeavesCount++;
+      }
       totalOffDays++;
     } else if (resolved.isSwap) {
       totalSwaps++;
@@ -556,8 +653,14 @@ export function calculateProfileMonthStats(
     totalWorkDays,
     totalOffDays,
     totalLeaves,
+    annualLeavesCount,
+    sickLeavesCount,
+    hourlyLeavesCount,
+    hourlyLeaveHours,
     totalSwaps,
     totalHours,
+    totalOvertimeHours,
+    totalNeutralWorkHours,
     dayShiftsCount,
     nightShiftsCount,
     eveningShiftsCount,

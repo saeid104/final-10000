@@ -34,6 +34,7 @@ import {
 import { getHolidayForDay } from '../utils/holidays';
 import { DayDetailsModal } from './DayDetailsModal';
 import { LeaveBalanceTracker } from './LeaveBalanceTracker';
+import { getPatternSummaryLabel, arePatternsEqual } from '../utils/patternEngine';
 
 interface SwapsAndLeavesTabProps {
   profiles: ShiftProfile[];
@@ -145,29 +146,47 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
         <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
           {profiles.map((p) => {
             const isSelected = p.id === activeProfile.id;
+            const isSamePattern = arePatternsEqual(p.patternSteps, activeProfile.patternSteps);
             const pOverridesCount = dayOverrides.filter((o) => o.profileId === p.id).length;
+            const pPatternSummary = getPatternSummaryLabel(p.patternSteps);
             return (
               <button
                 key={p.id}
                 type="button"
                 onClick={() => onSelectProfile(p.id)}
-                className={`px-3.5 py-2 rounded-2xl font-bold flex items-center gap-2 transition-all shrink-0 cursor-pointer ${
+                className={`px-3.5 py-2 rounded-2xl font-bold flex items-center gap-2 transition-all shrink-0 cursor-pointer border ${
                   isSelected
-                    ? 'bg-blue-900 text-white shadow-md ring-2 ring-blue-500/50'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                    ? 'bg-blue-900 text-white shadow-md border-blue-900 ring-2 ring-blue-500/50'
+                    : isSamePattern
+                    ? 'bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-900 dark:text-emerald-200 border-emerald-300 dark:border-emerald-800 hover:bg-emerald-100'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'
                 }`}
               >
                 <div
-                  className="w-2.5 h-2.5 rounded-full"
-                  style={{ backgroundColor: p.colorTheme || '#3b82f6' }}
+                  className="w-2.5 h-2.5 rounded-full shrink-0"
+                  style={{ backgroundColor: p.color || '#3b82f6' }}
                 />
-                <span>{p.personName || p.name}</span>
+                <div className="text-right">
+                  <div className="flex items-center gap-1">
+                    <span>{p.personName || p.name}</span>
+                    <span
+                      className={`text-[9px] px-1 py-0.2 rounded-md ${
+                        isSelected
+                          ? 'bg-white/20 text-white'
+                          : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {pPatternSummary}
+                    </span>
+                  </div>
+                </div>
                 <span
                   className={`text-[10px] px-1.5 py-0.2 rounded-full ${
                     isSelected
                       ? 'bg-white/20 text-white'
                       : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-400'
                   }`}
+                  title="تعداد رویدادهای ثبت شده"
                 >
                   {toPersianDigits(pOverridesCount)}
                 </span>

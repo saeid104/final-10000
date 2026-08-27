@@ -38,6 +38,7 @@ interface TransitTrackerTabProps {
   expenses: TransitExpense[];
   onSaveServiceInfo: (info: TransitServiceInfo) => void;
   onAddExpense: (expense: TransitExpense) => void;
+  onUpdateExpense?: (expense: TransitExpense) => void;
   onDeleteExpense: (id: string) => void;
 }
 
@@ -46,12 +47,14 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
   expenses,
   onSaveServiceInfo,
   onAddExpense,
+  onUpdateExpense,
   onDeleteExpense,
 }) => {
   const today = getTodayJalali();
   const [selectedYear, setSelectedYear] = useState<number>(today.year);
   const [selectedMonth, setSelectedMonth] = useState<number>(today.month);
   const [isAddExpenseOpen, setIsAddExpenseOpen] = useState<boolean>(false);
+  const [editingExpense, setEditingExpense] = useState<TransitExpense | null>(null);
   const [copySuccess, setCopySuccess] = useState<boolean>(false);
 
   // Multiple Drivers Management State
@@ -226,13 +229,36 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
 
   // Expense Handlers
   const handleOpenAddExpense = () => {
+    setEditingExpense(null);
     setExpYear(selectedYear);
     setExpMonth(selectedMonth);
     setExpDay(Math.min(today.day, getDaysInJalaliMonth(selectedYear, selectedMonth)));
+    setExpAmount('');
+    setExpType('snapp');
+    setExpReason('no_service');
+    setExpOrigin('منزل');
+    setExpDestination('محل کار / شرکت');
+    setExpNote('');
+    setExpReceipt('');
     setIsAddExpenseOpen(true);
   };
 
-  const handleAddExpenseSubmit = (e: React.FormEvent) => {
+  const handleEditExpense = (expense: TransitExpense) => {
+    setEditingExpense(expense);
+    setExpYear(expense.jalaliYear);
+    setExpMonth(expense.jalaliMonth);
+    setExpDay(expense.jalaliDay);
+    setExpAmount(expense.amount.toString());
+    setExpType(expense.serviceType);
+    setExpReason(expense.reason);
+    setExpOrigin(expense.origin);
+    setExpDestination(expense.destination);
+    setExpNote(expense.note || '');
+    setExpReceipt(expense.receiptNumber || '');
+    setIsAddExpenseOpen(true);
+  };
+
+  const handleSaveExpenseSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const rawEnglish = toEnglishDigits(expAmount);
     const cleanAmount = parseInt(rawEnglish.replace(/\D/g, ''), 10);
@@ -241,27 +267,52 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
       return;
     }
 
-    const newExp: TransitExpense = {
-      id: `exp-${Date.now()}`,
-      jalaliYear: expYear,
-      jalaliMonth: expMonth,
-      jalaliDay: expDay,
-      amount: cleanAmount,
-      serviceType: expType,
-      reason: expReason,
-      origin: expOrigin.trim() || 'منزل',
-      destination: expDestination.trim() || 'محل کار / شرکت',
-      note: expNote.trim(),
-      receiptNumber: expReceipt.trim(),
-      createdAt: new Date().toISOString(),
-    };
+    if (editingExpense) {
+      const updatedExpense: TransitExpense = {
+        ...editingExpense,
+        jalaliYear: expYear,
+        jalaliMonth: expMonth,
+        jalaliDay: expDay,
+        amount: cleanAmount,
+        serviceType: expType,
+        reason: expReason,
+        origin: expOrigin.trim() || 'منزل',
+        destination: expDestination.trim() || 'محل کار / شرکت',
+        note: expNote.trim(),
+        receiptNumber: expReceipt.trim(),
+      };
 
-    onAddExpense(newExp);
+      if (onUpdateExpense) {
+        onUpdateExpense(updatedExpense);
+      } else {
+        onDeleteExpense(editingExpense.id);
+        onAddExpense(updatedExpense);
+      }
+    } else {
+      const newExp: TransitExpense = {
+        id: `exp-${Date.now()}`,
+        jalaliYear: expYear,
+        jalaliMonth: expMonth,
+        jalaliDay: expDay,
+        amount: cleanAmount,
+        serviceType: expType,
+        reason: expReason,
+        origin: expOrigin.trim() || 'منزل',
+        destination: expDestination.trim() || 'محل کار / شرکت',
+        note: expNote.trim(),
+        receiptNumber: expReceipt.trim(),
+        createdAt: new Date().toISOString(),
+      };
+
+      onAddExpense(newExp);
+    }
+
     setSelectedYear(expYear);
     setSelectedMonth(expMonth);
     setExpAmount('');
     setExpNote('');
     setExpReceipt('');
+    setEditingExpense(null);
     setIsAddExpenseOpen(false);
   };
 
@@ -585,13 +636,22 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
                   </p>
                 </div>
 
-                <button
-                  onClick={() => onDeleteExpense(item.id)}
-                  className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/30 transition cursor-pointer"
-                  title="حذف"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => handleEditExpense(item)}
+                    className="p-1.5 text-slate-400 hover:text-amber-600 rounded-lg hover:bg-amber-50 dark:hover:bg-amber-950/30 transition cursor-pointer"
+                    title="ویرایش هزینه"
+                  >
+                    <Edit2 className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => onDeleteExpense(item.id)}
+                    className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/30 transition cursor-pointer"
+                    title="حذف"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -757,60 +817,84 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
         </div>
       )}
 
-      {/* Modal: Add Expense */}
+      {/* Modal: Add / Edit Expense */}
       {isAddExpenseOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 w-full max-w-md border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <h3 className="text-sm font-black text-slate-900 dark:text-white">
-                ثبت هزینه جدید ایاب و ذهاب (اسنپ / تپسی)
+                {editingExpense ? 'ویرایش هزینه ایاب و ذهاب' : 'ثبت هزینه جدید ایاب و ذهاب (اسنپ / تپسی)'}
               </h3>
               <button
-                onClick={() => setIsAddExpenseOpen(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-600 rounded-xl"
+                onClick={() => {
+                  setIsAddExpenseOpen(false);
+                  setEditingExpense(null);
+                }}
+                className="p-1.5 text-slate-400 hover:text-slate-600 rounded-xl cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleAddExpenseSubmit} className="space-y-3 text-xs">
+            <form onSubmit={handleSaveExpenseSubmit} className="space-y-3 text-xs">
               {/* Date selection */}
-              <div className="bg-slate-50 dark:bg-slate-800/70 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1.5">
+              <div className="bg-slate-50 dark:bg-slate-800/70 p-3 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-2">
                 <label className="block font-bold text-slate-700 dark:text-slate-300">
-                  تاریخ سفر:
+                  تاریخ ثبت سفر:
                 </label>
-                <div className="flex items-center justify-between gap-1">
-                  <button
-                    type="button"
-                    onClick={handleExpNextMonth}
-                    className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg text-slate-700 dark:text-slate-300"
-                    title="ماه بعد"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-
-                  <div className="flex items-center gap-1 font-bold text-slate-900 dark:text-white">
-                    <span>روز</span>
-                    <input
-                      type="number"
-                      min={1}
-                      max={getDaysInJalaliMonth(expYear, expMonth)}
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="text-[10px] text-slate-400 block mb-1">روز</label>
+                    <select
                       value={expDay}
                       onChange={(e) => setExpDay(Number(e.target.value))}
-                      className="w-12 px-1.5 py-1 text-center bg-white dark:bg-slate-900 border rounded-lg font-bold"
-                    />
-                    <span>{MONTH_NAMES_FA[expMonth - 1]}</span>
-                    <span>{toPersianDigits(expYear)}</span>
+                      className="w-full px-2 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-bold text-center cursor-pointer"
+                    >
+                      {Array.from(
+                        { length: getDaysInJalaliMonth(expYear, expMonth) },
+                        (_, i) => (
+                          <option key={i + 1} value={i + 1}>
+                            {toPersianDigits(i + 1)}
+                          </option>
+                        )
+                      )}
+                    </select>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={handleExpPrevMonth}
-                    className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg text-slate-700 dark:text-slate-300"
-                    title="ماه قبل"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
+                  <div>
+                    <label className="text-[10px] text-slate-400 block mb-1">ماه</label>
+                    <select
+                      value={expMonth}
+                      onChange={(e) => {
+                        const newM = Number(e.target.value);
+                        setExpMonth(newM);
+                        const maxD = getDaysInJalaliMonth(expYear, newM);
+                        if (expDay > maxD) setExpDay(maxD);
+                      }}
+                      className="w-full px-2 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-bold text-center cursor-pointer text-xs"
+                    >
+                      {MONTH_NAMES_FA.map((mName, mIdx) => (
+                        <option key={mIdx + 1} value={mIdx + 1}>
+                          {mName}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-[10px] text-slate-400 block mb-1">سال</label>
+                    <select
+                      value={expYear}
+                      onChange={(e) => setExpYear(Number(e.target.value))}
+                      className="w-full px-2 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-bold text-center cursor-pointer"
+                    >
+                      {[today.year - 1, today.year, today.year + 1].map((y) => (
+                        <option key={y} value={y}>
+                          {toPersianDigits(y)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
               </div>
 

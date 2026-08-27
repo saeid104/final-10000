@@ -63,7 +63,7 @@ export const SleepEnergyModal: React.FC<SleepEnergyModalProps> = ({
           ],
         };
       case 'morning':
-      case 'day':
+      case 'custom':
         return {
           title: 'پروتکل شیفت روز و صبحگاهی (ساعت ۰۷:۰۰ الی ۱۹:۰۰)',
           circadianPhase: 'انطباق حداکثری با نور طبیعی روز',

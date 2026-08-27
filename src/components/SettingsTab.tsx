@@ -161,7 +161,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   پشتیبان‌گیری و بازیابی داده‌ها
                 </p>
                 <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                  خروجی و بازیابی فایل آفلاین JSON
+                  خروجی و بازیابی فایل آفلاین اطلاعات
                 </p>
               </div>
             </div>

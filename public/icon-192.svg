@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="192" height="192">
+  <defs>
+    <!-- Background Gradient -->
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="40%" stop-color="#1e3a8a" />
+      <stop offset="80%" stop-color="#2563eb" />
+      <stop offset="100%" stop-color="#0ea5e9" />
+    </linearGradient>
+
+    <!-- Calendar Body Gradient -->
+    <linearGradient id="calGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="100%" stop-color="#f1f5f9" />
+    </linearGradient>
+
+    <!-- Header Gradient -->
+    <linearGradient id="headerGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#1e3a8a" />
+      <stop offset="50%" stop-color="#3b82f6" />
+      <stop offset="100%" stop-color="#06b6d4" />
+    </linearGradient>
+
+    <!-- Shift Ring Glow -->
+    <linearGradient id="ringGlow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f59e0b" />
+      <stop offset="35%" stop-color="#10b981" />
+      <stop offset="70%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#ec4899" />
+    </linearGradient>
+
+    <!-- Drop Shadow -->
+    <filter id="shadow" x="-10%" y="-10%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="16" stdDeviation="20" flood-color="#000000" flood-opacity="0.45" />
+    </filter>
+  </defs>
+
+  <!-- App Rounded Squircle Container -->
+  <rect width="512" height="512" rx="115" fill="url(#bgGrad)" />
+
+  <!-- Main Calendar Plate with Depth Shadow -->
+  <g filter="url(#shadow)">
+    <!-- Calendar Card Base -->
+    <rect x="86" y="112" width="340" height="296" rx="44" fill="url(#calGrad)" />
+
+    <!-- Calendar Top Header Bar -->
+    <path d="M86 156 C86 131.699 105.699 112 130 112 L382 112 C406.301 112 426 131.699 426 156 L426 198 L86 198 Z" fill="url(#headerGrad)" />
+
+    <!-- Calendar Binder Rings / Pins -->
+    <rect x="156" y="90" width="24" height="42" rx="12" fill="#fbbf24" stroke="#d97706" stroke-width="3" />
+    <rect x="332" y="90" width="24" height="42" rx="12" fill="#fbbf24" stroke="#d97706" stroke-width="3" />
+
+    <!-- Central Interactive Shift Engine Dial -->
+    <g transform="translate(256, 305)">
+      <circle cx="0" cy="0" r="74" fill="#0f172a" />
+      <circle cx="0" cy="0" r="66" fill="none" stroke="url(#ringGlow)" stroke-width="9" stroke-linecap="round" stroke-dasharray="85 18 85 18" />
+      <circle cx="0" cy="0" r="54" fill="#1e293b" />
+      <line x1="0" y1="0" x2="0" y2="-28" stroke="#38bdf8" stroke-width="4.5" stroke-linecap="round" />
+      <line x1="0" y1="0" x2="22" y2="12" stroke="#f59e0b" stroke-width="4.5" stroke-linecap="round" />
+      <circle cx="0" cy="0" r="6" fill="#ffffff" />
+      <circle cx="0" cy="0" r="3" fill="#0f172a" />
+    </g>
+
+    <!-- Shift Badges -->
+    <g transform="translate(130, 240)">
+      <rect width="40" height="34" rx="10" fill="#10b981" opacity="0.9" />
+      <text x="20" y="22" fill="#ffffff" font-size="14" font-weight="bold" font-family="sans-serif" text-anchor="middle">روز</text>
+    </g>
+    <g transform="translate(130, 320)">
+      <rect width="40" height="34" rx="10" fill="#6366f1" opacity="0.9" />
+      <text x="20" y="22" fill="#ffffff" font-size="14" font-weight="bold" font-family="sans-serif" text-anchor="middle">شب</text>
+    </g>
+    <g transform="translate(342, 240)">
+      <rect width="40" height="34" rx="10" fill="#06b6d4" opacity="0.9" />
+      <text x="20" y="22" fill="#ffffff" font-size="14" font-weight="bold" font-family="sans-serif" text-anchor="middle">آف</text>
+    </g>
+    <g transform="translate(342, 320)">
+      <rect width="40" height="34" rx="10" fill="#f59e0b" opacity="0.9" />
+      <text x="20" y="22" fill="#ffffff" font-size="14" font-weight="bold" font-family="sans-serif" text-anchor="middle">کار</text>
+    </g>
+  </g>
+
+  <text x="256" y="468" fill="#ffffff" font-size="30" font-weight="900" font-family="sans-serif" text-anchor="middle">شیفت‌یار</text>
+</svg>

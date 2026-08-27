@@ -57,7 +57,7 @@ export const DEFAULT_GROUPS: ShiftGroup[] = [
     id: 'group-a',
     name: 'گروه الف (A)',
     color: '#2563eb', // Blue
-    members: ['علی رضایی', 'رضا محمدی', 'حسین کریمی'],
+    members: ['علی رضایی', 'رضا عظیمی', 'حسین کریمی'],
     patternOffset: 0,
   },
   {

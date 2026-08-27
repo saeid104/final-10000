@@ -42,6 +42,7 @@ import {
   PRESET_PATTERNS,
 } from '../utils/rosterCalculator';
 import { RosterConfigModal } from './RosterConfigModal';
+import { SupervisorPlanningCalendar } from './SupervisorPlanningCalendar';
 
 interface RosterTabProps {
   config: GroupRosterConfig;
@@ -52,6 +53,10 @@ interface RosterTabProps {
   ) => void;
   myGroupId?: string;
   onSetMyGroupId: (groupId: string) => void;
+  profiles?: any[];
+  dayOverrides?: any[];
+  onSaveOverride?: (override: any) => void;
+  onDeleteOverride?: (id: string) => void;
 }
 
 export const RosterTab: React.FC<RosterTabProps> = ({
@@ -60,6 +65,10 @@ export const RosterTab: React.FC<RosterTabProps> = ({
   onImportShiftsToPersonal,
   myGroupId = 'group-a',
   onSetMyGroupId,
+  profiles = [],
+  dayOverrides = [],
+  onSaveOverride = () => {},
+  onDeleteOverride = () => {},
 }) => {
   const today = getTodayJalali();
   const [currentYear, setCurrentYear] = useState(today.year);
@@ -262,225 +271,16 @@ export const RosterTab: React.FC<RosterTabProps> = ({
         </div>
       </div>
 
-      {/* View 1: SUPERVISOR DASHBOARD */}
+      {/* View 1: SUPERVISOR DASHBOARD & PLANNING CALENDAR */}
       {activeSubTab === 'supervisor' && (
         <div className="space-y-4">
-          {/* Daily Shift Inspector for Supervisor */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 shadow-sm space-y-4">
-            <div className="flex items-center justify-between flex-wrap gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
-              <div className="flex items-center gap-2">
-                <div className="w-9 h-9 rounded-2xl bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 flex items-center justify-center font-bold">
-                  <UserCheck className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-black text-slate-900 dark:text-white">
-                    وضعیت شیفت و پرسنل حاضر در {selectedDayInfo.weekday} {toPersianDigits(selectedDay)} {MONTH_NAMES_FA[currentMonth - 1]} {toPersianDigits(currentYear)}
-                  </h3>
-                  <p className="text-xs text-slate-400">
-                    گزارش فوری برای سرپرست: مشاهده افراد حاضر در روزکار، شب‌کار و پرسنل آف
-                  </p>
-                </div>
-              </div>
-
-              {/* Day selector slider */}
-              <div className="flex items-center gap-1 overflow-x-auto pb-1 max-w-full">
-                {Array.from({ length: daysInMonth }).map((_, idx) => {
-                  const d = idx + 1;
-                  const isSel = d === selectedDay;
-                  return (
-                    <button
-                      key={d}
-                      onClick={() => setSelectedDay(d)}
-                      className={`w-7 h-7 rounded-lg text-xs font-bold transition shrink-0 ${
-                        isSel
-                          ? 'bg-blue-900 text-white font-black shadow-xs'
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
-                      }`}
-                    >
-                      {toPersianDigits(d)}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* 3 Status Columns (Day, Night, Off) */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              {/* Day Shift Personnel */}
-              <div className="p-4 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/40 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-black text-amber-900 dark:text-amber-300 flex items-center gap-1.5">
-                    <Sun className="w-4 h-4 text-amber-600" />
-                    <span>شیفت روزکار ({config.dayShiftStart} الی {config.dayShiftEnd})</span>
-                  </span>
-                  <span className="px-2 py-0.5 rounded-full bg-amber-200 dark:bg-amber-900 text-amber-900 dark:text-amber-200 text-[10px] font-bold">
-                    حاضر در کارگاه
-                  </span>
-                </div>
-
-                {selectedDayInfo.dayGroups.length > 0 ? (
-                  <div className="space-y-2">
-                    {selectedDayInfo.dayGroups.map((grp) => (
-                      <div key={grp.id} className="p-2.5 bg-white dark:bg-slate-800 rounded-xl border border-amber-200 dark:border-amber-800/80 shadow-2xs space-y-1.5">
-                        <div className="flex items-center justify-between text-xs font-black">
-                          <span className="flex items-center gap-1.5" style={{ color: grp.color }}>
-                            <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: grp.color }} />
-                            <span>{grp.name}</span>
-                          </span>
-                          <span className="text-[10px] text-slate-400">
-                            {toPersianDigits(grp.members.length)} نفر
-                          </span>
-                        </div>
-
-                        <div className="space-y-1 pt-1 border-t border-slate-100 dark:border-slate-700/60">
-                          {grp.members.map((m, mIdx) => (
-                            <div key={mIdx} className="flex items-center justify-between text-xs text-slate-700 dark:text-slate-200">
-                              <span className="font-bold">• {m}</span>
-                              <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">حاضر در شیفت</span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-xs text-slate-400 text-center py-4">گروهی در این نوبت ثبت نشده است.</p>
-                )}
-              </div>
-
-              {/* Night Shift Personnel */}
-              <div className="p-4 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-900/40 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-black text-indigo-900 dark:text-indigo-300 flex items-center gap-1.5">
-                    <Moon className="w-4 h-4 text-indigo-600" />
-                    <span>شیفت شب‌کار ({config.nightShiftStart} الی {config.nightShiftEnd})</span>
-                  </span>
-                  <span className="px-2 py-0.5 rounded-full bg-indigo-200 dark:bg-indigo-900 text-indigo-900 dark:text-indigo-200 text-[10px] font-bold">
-                    نوبت شب
-                  </span>
-                </div>
-
-                {selectedDayInfo.nightGroups.length > 0 ? (
-                  <div className="space-y-2">
-                    {selectedDayInfo.nightGroups.map((grp) => (
-                      <div key={grp.id} className="p-2.5 bg-white dark:bg-slate-800 rounded-xl border border-indigo-200 dark:border-indigo-800/80 shadow-2xs space-y-1.5">
-                        <div className="flex items-center justify-between text-xs font-black">
-                          <span className="flex items-center gap-1.5" style={{ color: grp.color }}>
-                            <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: grp.color }} />
-                            <span>{grp.name}</span>
-                          </span>
-                          <span className="text-[10px] text-slate-400">
-                            {toPersianDigits(grp.members.length)} نفر
-                          </span>
-                        </div>
-
-                        <div className="space-y-1 pt-1 border-t border-slate-100 dark:border-slate-700/60">
-                          {grp.members.map((m, mIdx) => (
-                            <div key={mIdx} className="flex items-center justify-between text-xs text-slate-700 dark:text-slate-200">
-                              <span className="font-bold">• {m}</span>
-                              <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-bold">آماده شیفت شب</span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-xs text-slate-400 text-center py-4">گروهی در این نوبت ثبت نشده است.</p>
-                )}
-              </div>
-
-              {/* Off Groups */}
-              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-black text-slate-800 dark:text-slate-300 flex items-center gap-1.5">
-                    <Coffee className="w-4 h-4 text-cyan-600" />
-                    <span>گروه‌های در حال استراحت (آف)</span>
-                  </span>
-                  <span className="px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 text-[10px] font-bold">
-                    تعطیل
-                  </span>
-                </div>
-
-                <div className="space-y-2">
-                  {selectedDayInfo.offGroups.map((grp) => (
-                    <div key={grp.id} className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-2xs space-y-1">
-                      <div className="flex items-center justify-between text-xs font-bold">
-                        <span className="flex items-center gap-1.5" style={{ color: grp.color }}>
-                          <span className="w-2 h-2 rounded-full" style={{ backgroundColor: grp.color }} />
-                          <span>{grp.name}</span>
-                        </span>
-                        <span className="text-[10px] text-slate-400">
-                          {toPersianDigits(grp.members.length)} نفر
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-slate-500 truncate">
-                        {grp.members.join('، ')}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Monthly Supervisor Attendance Summary */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 shadow-sm space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <FileSpreadsheet className="w-5 h-5 text-blue-900 dark:text-sky-400" />
-                <h3 className="text-sm font-black text-slate-900 dark:text-white">
-                  گزارش تجمعی کارکرد و شیفت‌های ماه {MONTH_NAMES_FA[currentMonth - 1]} {toPersianDigits(currentYear)}
-                </h3>
-              </div>
-
-              <button
-                onClick={() => window.print()}
-                className="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-xl transition flex items-center gap-1"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                <span>چاپ / PDF گزارش ماهیانه</span>
-              </button>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-right text-xs border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300">
-                    <th className="p-3 font-black">نام گروه</th>
-                    <th className="p-3 font-black">تعداد اعضا</th>
-                    <th className="p-3 font-black text-amber-600">روزهای روزکار</th>
-                    <th className="p-3 font-black text-indigo-600">روزهای شب‌کار</th>
-                    <th className="p-3 font-black text-cyan-600">روزهای استراحت (آف)</th>
-                    <th className="p-3 font-black text-blue-600">مجموع ساعت کار</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {config.groups.map((grp) => {
-                    const stats = calculateMonthStatsForGroup(
-                      config,
-                      grp,
-                      currentYear,
-                      currentMonth
-                    );
-                    return (
-                      <tr key={grp.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                        <td className="p-3 font-bold flex items-center gap-2">
-                          <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: grp.color }} />
-                          <span>{grp.name}</span>
-                        </td>
-                        <td className="p-3 font-mono">{toPersianDigits(grp.members.length)} نفر</td>
-                        <td className="p-3 font-mono text-amber-600 font-bold">{toPersianDigits(stats.totalDayShifts)} روز</td>
-                        <td className="p-3 font-mono text-indigo-600 font-bold">{toPersianDigits(stats.totalNightShifts)} شب</td>
-                        <td className="p-3 font-mono text-cyan-600 font-bold">{toPersianDigits(stats.totalOffDays)} روز</td>
-                        <td className="p-3 font-mono text-blue-600 font-black">{toPersianDigits(stats.totalHours)} ساعت</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <SupervisorPlanningCalendar
+            profiles={profiles}
+            dayOverrides={dayOverrides}
+            onSaveOverride={onSaveOverride}
+            onDeleteOverride={onDeleteOverride}
+            rosterConfig={config}
+          />
         </div>
       )}
 

@@ -393,24 +393,40 @@ export const RosterConfigModal: React.FC<RosterConfigModalProps> = ({
                       />
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] text-slate-500 font-bold">آفست چرخه (روز):</span>
-                      <input
-                        type="number"
-                        min={0}
-                        max={30}
-                        value={group.patternOffset}
-                        onChange={(e) =>
-                          handleGroupOffsetChange(group.id, Number(e.target.value) || 0)
-                        }
-                        className="w-16 px-2 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono text-center font-bold"
-                      />
+                    <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                      <div className="flex items-center gap-1.5 bg-blue-50 dark:bg-blue-950/60 p-1.5 rounded-xl border border-blue-200 dark:border-blue-800/80">
+                        <span className="text-[11px] text-blue-900 dark:text-sky-300 font-bold whitespace-nowrap">
+                          روز شروع شیفت در چرخه:
+                        </span>
+                        <select
+                          value={((group.patternOffset || 0) % (PRESET_PATTERNS[patternId]?.cycleLength || 8))}
+                          onChange={(e) =>
+                            handleGroupOffsetChange(group.id, Number(e.target.value) || 0)
+                          }
+                          className="px-2 py-1 bg-white dark:bg-slate-900 border border-blue-300 dark:border-blue-700 rounded-lg text-xs font-bold text-blue-900 dark:text-sky-300 cursor-pointer"
+                        >
+                          {Array.from(
+                            { length: PRESET_PATTERNS[patternId]?.cycleLength || 8 },
+                            (_, i) => (
+                              <option key={i} value={i}>
+                                روز {toPersianDigits(i + 1)} چرخه ({
+                                  PRESET_PATTERNS[patternId]?.sequence[i] === 'DAY_12H'
+                                    ? 'روزکار'
+                                    : PRESET_PATTERNS[patternId]?.sequence[i] === 'NIGHT_12H'
+                                    ? 'شب‌کار'
+                                    : 'استراحت/آف'
+                                })
+                              </option>
+                            )
+                          )}
+                        </select>
+                      </div>
 
                       {groups.length > 1 && (
                         <button
                           type="button"
                           onClick={() => handleRemoveGroup(group.id)}
-                          className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 transition"
+                          className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
                           title="حذف این گروه"
                         >
                           <Trash2 className="w-4 h-4" />

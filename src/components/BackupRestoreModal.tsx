@@ -114,7 +114,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
       } catch (err) {
         console.error('Failed to import backup:', err);
         setMessage({
-          text: 'خطا در خواندن فایل پشتیبان. مطمئن شوید فایل JSON سالم است.',
+          text: 'خطا در خواندن فایل پشتیبان. لطفاً از صحت فایل انتخابی مطمئن شوید.',
           type: 'error',
         });
       }
@@ -142,7 +142,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl"
+            className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -198,7 +198,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
               </div>
               <div>
                 <h4 className="text-xs font-black text-slate-800 dark:text-slate-100">
-                  دریافت فایل پشتیبان (JSON)
+                  دریافت فایل پشتیبان
                 </h4>
                 <p className="text-[10px] text-slate-400">
                   خروجی کامل از تمام شیفت‌ها، الگوها و هزینه‌ها
@@ -210,7 +210,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
               onClick={handleExportBackup}
               className="px-3.5 py-2 rounded-xl bg-blue-900 dark:bg-sky-500 text-white dark:text-slate-950 text-xs font-black shadow-md hover:opacity-90 transition cursor-pointer"
             >
-              دانلود بکاپ
+              دانلود فایل پشتیبان
             </button>
           </div>
 
@@ -225,7 +225,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
                   بازیابی فایل پشتیبان
                 </h4>
                 <p className="text-[10px] text-slate-400">
-                  بارگذاری فایل JSON قبلی برای بازنشانی اطلاعات
+                  بارگذاری فایل ذخیره‌شده قبلی برای بازنشانی اطلاعات
                 </p>
               </div>
             </div>
@@ -233,7 +233,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
             <input
               type="file"
               ref={fileInputRef}
-              accept=".json"
+              accept=".json,application/json,text/plain"
               onChange={handleFileChange}
               className="hidden"
             />
@@ -242,7 +242,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
               onClick={() => fileInputRef.current?.click()}
               className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-black shadow-md hover:bg-emerald-500 transition cursor-pointer"
             >
-              انتخاب فایل
+              انتخاب فایل پشتیبان
             </button>
           </div>
         </div>

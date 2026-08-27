@@ -75,7 +75,7 @@ export function generateIcsCalendar(
 
       const uid = `shift-${profile.id}-${year}-${month}-${day}-${startDt.getTime()}@shiftyar.app`;
       const summary = `شیفت ${resolved.displayTitle} (${profile.personName || profile.name})`;
-      const description = `شیفت کاری در تقویم یارشیفت\\nساعت کاری: ${step.startTime || '---'} تا ${step.endTime || '---'}\\nالگوی شیفت: ${profile.name}`;
+      const description = `شیفت کاری در تقویم شیفت‌یار\\nساعت کاری: ${step.startTime || '---'} تا ${step.endTime || '---'}\\nالگوی شیفت: ${profile.name}`;
 
       eventsIcs += `BEGIN:VEVENT
 UID:${uid}
@@ -104,7 +104,7 @@ CALSCALE:GREGORIAN
 METHOD:PUBLISH
 X-WR-CALNAME:شیفت‌های کاری ${profile.personName || profile.name} (${year})
 X-WR-TIMEZONE:Asia/Tehran
-X-WR-CALDESC:تقویم هوشمند نوبت‌کاری تولید شده توسط نرم‌افزار یارشیفت
+X-WR-CALDESC:تقویم هوشمند نوبت‌کاری تولید شده توسط نرم‌افزار شیفت‌یار
 ${eventsIcs}END:VCALENDAR`;
 }
 

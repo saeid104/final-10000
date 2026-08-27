@@ -21,6 +21,7 @@ import {
   Users2,
   Database,
   Car,
+  ShieldCheck,
 } from 'lucide-react';
 import {
   Shift,
@@ -51,6 +52,7 @@ import { ShiftCompareModal } from './components/ShiftCompareModal';
 import { BackupRestoreModal } from './components/BackupRestoreModal';
 import { SleepEnergyModal } from './components/SleepEnergyModal';
 import { SupervisorPlanningCalendar } from './components/SupervisorPlanningCalendar';
+import shiftyarAppIcon from './assets/images/shiftyar_app_icon_1787826513661.jpg';
 
 const STORAGE_SHIFTS_KEY = 'shiftyar_shifts_v1';
 const STORAGE_SETTINGS_KEY = 'shiftyar_settings_v1';
@@ -116,6 +118,60 @@ export default function App() {
       setToastMessage(null);
     }, 3000);
   };
+
+  // Browser History & Android Back Button Handling
+  const navigateToTab = (tab: typeof activeTab, pushHistory = true) => {
+    if (tab === activeTab) return;
+    if (pushHistory) {
+      window.history.pushState({ tab }, '', '');
+    }
+    setActiveTab(tab);
+  };
+
+  useEffect(() => {
+    // Initial root history state
+    window.history.replaceState({ tab: 'graphic_calendar' }, '', '');
+
+    const handlePopState = (event: PopStateEvent) => {
+      // 1. Check if any modal is currently open and close the modal first
+      if (
+        isFormOpen ||
+        isGithubGuideOpen ||
+        isAlarmModalOpen ||
+        isSharePosterOpen ||
+        isCompareModalOpen ||
+        isBackupRestoreOpen ||
+        isSleepEnergyOpen
+      ) {
+        setIsFormOpen(false);
+        setIsGithubGuideOpen(false);
+        setIsAlarmModalOpen(false);
+        setIsSharePosterOpen(false);
+        setIsCompareModalOpen(false);
+        setIsBackupRestoreOpen(false);
+        setIsSleepEnergyOpen(false);
+        return;
+      }
+
+      // 2. If no modal is open, navigate back in tabs or back to main calendar
+      if (event.state && event.state.tab) {
+        setActiveTab(event.state.tab);
+      } else {
+        setActiveTab('graphic_calendar');
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [
+    isFormOpen,
+    isGithubGuideOpen,
+    isAlarmModalOpen,
+    isSharePosterOpen,
+    isCompareModalOpen,
+    isBackupRestoreOpen,
+    isSleepEnergyOpen,
+  ]);
 
   // Load from local storage on mount
   useEffect(() => {
@@ -259,6 +315,17 @@ export default function App() {
       console.error('Failed to save transit expenses:', e);
     }
     showToast('هزینه اسنپ/تاکسی با موفقیت ثبت شد.');
+  };
+
+  const handleUpdateTransitExpense = (expense: TransitExpense) => {
+    const updated = transitExpenses.map((e) => (e.id === expense.id ? expense : e));
+    setTransitExpenses(updated);
+    try {
+      localStorage.setItem(STORAGE_TRANSIT_EXPENSES_KEY, JSON.stringify(updated));
+    } catch (e) {
+      console.error('Failed to update transit expenses:', e);
+    }
+    showToast('هزینه با موفقیت ویرایش شد.');
   };
 
   const handleDeleteTransitExpense = (id: string) => {
@@ -472,16 +539,21 @@ export default function App() {
         {/* Top Header Bar */}
         <header className="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-900 via-blue-800 to-indigo-900 text-sky-200 flex items-center justify-center font-black text-xl shadow-md border border-blue-700">
-              ش
+            <div className="w-10 h-10 rounded-2xl overflow-hidden shadow-md border border-blue-600/30 flex items-center justify-center bg-slate-900 shrink-0">
+              <img
+                src={shiftyarAppIcon}
+                alt="شیفت‌یار"
+                className="w-full h-full object-cover"
+                referrerPolicy="no-referrer"
+              />
             </div>
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-base font-black tracking-tight text-slate-900 dark:text-white">
-                  یارشیفت
+                  شیفت‌یار
                 </h1>
                 <span className="bg-blue-100 dark:bg-blue-950 text-blue-900 dark:text-sky-300 text-[10px] font-extrabold px-2 py-0.5 rounded-full border border-blue-200 dark:border-blue-800">
-                  جامع
+                  سامانه جامع
                 </span>
               </div>
               <p className="text-[11px] text-slate-400">
@@ -518,6 +590,19 @@ export default function App() {
               <Users2 className="w-4 h-4" />
             </button>
 
+            {/* Supervisor Quick Button */}
+            <button
+              onClick={() => navigateToTab('supervisor')}
+              className={`p-2 rounded-2xl transition cursor-pointer ${
+                activeTab === 'supervisor'
+                  ? 'bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 font-bold'
+                  : 'text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/60'
+              }`}
+              title="داشبورد و میز کار سرپرست شیفت"
+            >
+              <ShieldCheck className="w-4 h-4" />
+            </button>
+
             {/* Quick Dark Mode Toggle */}
             <button
               id="header-toggle-theme"
@@ -551,6 +636,13 @@ export default function App() {
               onDeleteProfile={handleDeleteProfile}
               onSaveOverride={handleSaveOverride}
               onDeleteOverride={handleDeleteOverride}
+              onNavigateToSwapsTab={(pId, targetDay) => {
+                if (pId) {
+                  setActiveProfileId(pId);
+                  handleUpdateSettings({ activeProfileId: pId });
+                }
+                setActiveTab('swaps_leaves');
+              }}
             />
           )}
 
@@ -574,6 +666,7 @@ export default function App() {
               expenses={transitExpenses}
               onSaveServiceInfo={handleSaveServiceInfo}
               onAddExpense={handleAddTransitExpense}
+              onUpdateExpense={handleUpdateTransitExpense}
               onDeleteExpense={handleDeleteTransitExpense}
             />
           )}
@@ -587,6 +680,10 @@ export default function App() {
               onSetMyGroupId={(grpId) =>
                 handleUpdateSettings({ myGroupId: grpId })
               }
+              profiles={profiles}
+              dayOverrides={dayOverrides}
+              onSaveOverride={handleSaveOverride}
+              onDeleteOverride={handleDeleteOverride}
             />
           )}
 
@@ -659,7 +756,7 @@ export default function App() {
           {/* Tab 1: Graphic Calendar & Custom Patterns */}
           <button
             id="nav-tab-graphic-calendar"
-            onClick={() => setActiveTab('graphic_calendar')}
+            onClick={() => navigateToTab('graphic_calendar')}
             className={`flex flex-col items-center gap-0.5 py-1 px-2 rounded-2xl transition-all cursor-pointer ${
               activeTab === 'graphic_calendar'
                 ? 'text-blue-900 dark:text-sky-400 font-bold'
@@ -681,7 +778,7 @@ export default function App() {
           {/* Tab 2: Swaps & Leaves */}
           <button
             id="nav-tab-swaps-leaves"
-            onClick={() => setActiveTab('swaps_leaves')}
+            onClick={() => navigateToTab('swaps_leaves')}
             className={`flex flex-col items-center gap-0.5 py-1 px-2 rounded-2xl transition-all cursor-pointer ${
               activeTab === 'swaps_leaves'
                 ? 'text-emerald-700 dark:text-emerald-400 font-bold'
@@ -703,7 +800,7 @@ export default function App() {
           {/* Tab 3: Transit & Snapp */}
           <button
             id="nav-tab-transit"
-            onClick={() => setActiveTab('transit')}
+            onClick={() => navigateToTab('transit')}
             className={`flex flex-col items-center gap-0.5 py-1 px-2 rounded-2xl transition-all cursor-pointer ${
               activeTab === 'transit'
                 ? 'text-amber-600 dark:text-amber-400 font-bold'
@@ -725,7 +822,7 @@ export default function App() {
           {/* Tab 4: Group Roster Matrix */}
           <button
             id="nav-tab-roster"
-            onClick={() => setActiveTab('roster')}
+            onClick={() => navigateToTab('roster')}
             className={`flex flex-col items-center gap-0.5 py-1 px-2 rounded-2xl transition-all cursor-pointer ${
               activeTab === 'roster'
                 ? 'text-blue-900 dark:text-sky-400 font-bold'
@@ -747,7 +844,7 @@ export default function App() {
           {/* Tab 5: Settings & Tools */}
           <button
             id="nav-tab-settings"
-            onClick={() => setActiveTab('settings')}
+            onClick={() => navigateToTab('settings')}
             className={`flex flex-col items-center gap-0.5 py-1 px-2 rounded-2xl transition-all cursor-pointer ${
               activeTab === 'settings'
                 ? 'text-blue-900 dark:text-sky-400 font-bold'

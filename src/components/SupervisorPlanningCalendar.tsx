@@ -48,6 +48,7 @@ import {
 } from '../utils/jalali';
 import { getHolidayForDay } from '../utils/holidays';
 import { getGroupShiftForDate, getShiftKindMeta, DEFAULT_ROSTER_CONFIG } from '../utils/rosterCalculator';
+import { OfficialMonthlyShiftReport } from './OfficialMonthlyShiftReport';
 
 interface SupervisorPlanningCalendarProps {
   profiles?: ShiftProfile[];
@@ -167,7 +168,7 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
     return saved ? parseInt(saved, 10) : 2;
   });
   const [showShortageOnly, setShowShortageOnly] = useState<boolean>(false);
-  const [activeViewTab, setActiveViewTab] = useState<'calendar' | 'staff' | 'workshops'>('calendar');
+  const [activeViewTab, setActiveViewTab] = useState<'calendar' | 'report' | 'staff' | 'workshops'>('calendar');
 
   // Modals
   const [isAddWorkshopOpen, setIsAddWorkshopOpen] = useState<boolean>(false);
@@ -179,13 +180,17 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
   const [activeDayDetail, setActiveDayDetail] = useState<number | null>(null);
   const [isActionModalOpen, setIsActionModalOpen] = useState<boolean>(false);
   const [actionStaffMember, setActionStaffMember] = useState<WorkshopStaffMember | null>(null);
+  const [actionSelectedStaffId, setActionSelectedStaffId] = useState<string>('');
+  const [actionSelectedDay, setActionSelectedDay] = useState<number>(1);
   const [actionType, setActionType] = useState<'leave' | 'swap' | 'overtime'>('leave');
 
   // Leave / Swap / Overtime Form state
   const [leaveCategory, setLeaveCategory] = useState<'annual' | 'sick' | 'unpaid' | 'hourly'>('annual');
   const [hourlyHours, setHourlyHours] = useState<number>(2);
   const [swapTargetStaffId, setSwapTargetStaffId] = useState<string>('');
+  const [swapShiftKind, setSwapShiftKind] = useState<'DAY_12H' | 'NIGHT_12H' | 'OFF'>('DAY_12H');
   const [overtimeHoursInput, setOvertimeHoursInput] = useState<number>(4);
+  const [overtimeShiftKind, setOvertimeShiftKind] = useState<'DAY_12H' | 'NIGHT_12H'>('DAY_12H');
   const [actionNote, setActionNote] = useState<string>('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -241,9 +246,17 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
 
     if (override) {
       if (override.type === 'leave') {
+        const leaveLabel =
+          override.leaveType === 'sick'
+            ? 'استعلاجی'
+            : override.leaveType === 'hourly'
+            ? `ساعتی (${toPersianDigits(override.hourlyLeaveHours || 2)}س)`
+            : override.leaveType === 'unpaid'
+            ? 'بدون حقوق'
+            : 'استحقاقی';
         return {
           kind: 'leave' as const,
-          title: `مرخصی ${override.leaveType === 'sick' ? 'استعلاجی' : override.leaveType === 'hourly' ? 'ساعتی' : 'استحقاقی'}`,
+          title: `مرخصی ${leaveLabel}`,
           isWork: false,
           isLeave: true,
           isSwap: false,
@@ -254,10 +267,12 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
         };
       }
       if (override.type === 'swap') {
+        const swapKind = override.swapShiftKind || 'DAY_12H';
+        const shiftName = swapKind === 'DAY_12H' ? 'روزکار' : swapKind === 'NIGHT_12H' ? 'شب‌کار' : 'استراحت';
         return {
-          kind: 'swap' as const,
-          title: `جابجایی با ${override.swapWithStaffName || 'همکار'}`,
-          isWork: true,
+          kind: swapKind,
+          title: `جابجایی با ${override.swapWithStaffName || 'همکار'} (${shiftName})`,
+          isWork: swapKind === 'DAY_12H' || swapKind === 'NIGHT_12H',
           isLeave: false,
           isSwap: true,
           isOvertime: false,
@@ -267,9 +282,11 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
         };
       }
       if (override.type === 'overtime') {
+        const otKind = override.overtimeShiftKind || 'DAY_12H';
+        const shiftName = otKind === 'DAY_12H' ? 'روز' : 'شب';
         return {
-          kind: 'overtime' as const,
-          title: `اضافه‌کار (${toPersianDigits(override.overtimeHours || 4)} ساعت)`,
+          kind: otKind,
+          title: `اضافه‌کار (${shiftName} - ${toPersianDigits(override.overtimeHours || 4)} ساعت)`,
           isWork: true,
           isLeave: false,
           isSwap: false,
@@ -308,6 +325,7 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
         nightStaff: { staff: WorkshopStaffMember; shift: any }[];
         offStaff: { staff: WorkshopStaffMember; shift: any }[];
         leaveStaff: { staff: WorkshopStaffMember; shift: any }[];
+        swapStaff: { staff: WorkshopStaffMember; shift: any }[];
         overtimeStaff: { staff: WorkshopStaffMember; shift: any }[];
         hasShortage: boolean;
         shortageMessage?: string;
@@ -319,21 +337,28 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
       const nightStaff: { staff: WorkshopStaffMember; shift: any }[] = [];
       const offStaff: { staff: WorkshopStaffMember; shift: any }[] = [];
       const leaveStaff: { staff: WorkshopStaffMember; shift: any }[] = [];
+      const swapStaff: { staff: WorkshopStaffMember; shift: any }[] = [];
       const overtimeStaff: { staff: WorkshopStaffMember; shift: any }[] = [];
 
       for (const staff of currentWorkshopStaff) {
         const shift = getStaffShiftOnDate(staff, day);
         if (shift.isLeave) {
           leaveStaff.push({ staff, shift });
-        } else if (shift.isOvertime) {
-          overtimeStaff.push({ staff, shift });
-          dayStaff.push({ staff, shift });
-        } else if (shift.kind === 'NIGHT_12H') {
-          nightStaff.push({ staff, shift });
-        } else if (shift.kind === 'DAY_12H') {
-          dayStaff.push({ staff, shift });
         } else {
-          offStaff.push({ staff, shift });
+          if (shift.isSwap) {
+            swapStaff.push({ staff, shift });
+          }
+          if (shift.isOvertime) {
+            overtimeStaff.push({ staff, shift });
+          }
+
+          if (shift.kind === 'NIGHT_12H') {
+            nightStaff.push({ staff, shift });
+          } else if (shift.kind === 'DAY_12H') {
+            dayStaff.push({ staff, shift });
+          } else {
+            offStaff.push({ staff, shift });
+          }
         }
       }
 
@@ -355,6 +380,7 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
         nightStaff,
         offStaff,
         leaveStaff,
+        swapStaff,
         overtimeStaff,
         hasShortage,
         shortageMessage,
@@ -472,16 +498,21 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
   // Handler for Supervisor Action on staff (Leave, Swap, Overtime)
   const handleSaveSupervisorAction = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!actionStaffMember || activeDayDetail === null) return;
+    const targetStaff = actionStaffMember || currentWorkshopStaff.find((s) => s.id === actionSelectedStaffId);
+    const day = activeDayDetail !== null ? activeDayDetail : actionSelectedDay;
 
-    const day = activeDayDetail;
+    if (!targetStaff || !day) {
+      showToast('لطفاً پرسنل و روز مورد نظر را انتخاب فرمایید.');
+      return;
+    }
+
     const targetDate = { year: selectedYear, month: selectedMonth, day };
 
     // Remove existing override for this staff on this day
     const filtered = workshopOverrides.filter(
       (o) =>
         !(
-          o.staffId === actionStaffMember.id &&
+          o.staffId === targetStaff.id &&
           o.jalaliYear === selectedYear &&
           o.jalaliMonth === selectedMonth &&
           o.jalaliDay === day
@@ -489,10 +520,10 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
     );
 
     const newOverride: WorkshopDayOverride = {
-      id: `wov-${Date.now()}-${actionStaffMember.id}`,
+      id: `wov-${Date.now()}-${targetStaff.id}`,
       workshopId: currentWorkshop.id,
-      staffId: actionStaffMember.id,
-      staffName: actionStaffMember.name,
+      staffId: targetStaff.id,
+      staffName: targetStaff.name,
       jalaliYear: selectedYear,
       jalaliMonth: selectedMonth,
       jalaliDay: day,
@@ -504,12 +535,14 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
         actionType === 'swap'
           ? currentWorkshopStaff.find((s) => s.id === swapTargetStaffId)?.name || 'همکار'
           : undefined,
+      swapShiftKind: actionType === 'swap' ? swapShiftKind : undefined,
       overtimeHours: actionType === 'overtime' ? Number(overtimeHoursInput) : undefined,
+      overtimeShiftKind: actionType === 'overtime' ? overtimeShiftKind : undefined,
       notes: actionNote,
       createdAt: new Date().toISOString(),
     };
 
-    const updated = [...filtered, newOverride];
+    let updated = [...filtered, newOverride];
 
     // If it's a two-way swap, also register reciprocal override for the partner
     if (actionType === 'swap' && swapTargetStaffId) {
@@ -524,8 +557,13 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
               o.jalaliDay === day
             )
         );
+
+        // In reciprocal swap: if targetStaff is assigned DAY_12H, partner typically takes NIGHT_12H or vice versa
+        const partnerReciprocalKind: 'DAY_12H' | 'NIGHT_12H' | 'OFF' =
+          swapShiftKind === 'DAY_12H' ? 'NIGHT_12H' : swapShiftKind === 'NIGHT_12H' ? 'DAY_12H' : 'DAY_12H';
+
         const partnerOverride: WorkshopDayOverride = {
-          id: `wov-${Date.now()}-${partner.id}`,
+          id: `wov-${Date.now() + 1}-${partner.id}`,
           workshopId: currentWorkshop.id,
           staffId: partner.id,
           staffName: partner.name,
@@ -533,22 +571,22 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
           jalaliMonth: selectedMonth,
           jalaliDay: day,
           type: 'swap',
-          swapWithStaffId: actionStaffMember.id,
-          swapWithStaffName: actionStaffMember.name,
-          notes: `تبادل متقابل با ${actionStaffMember.name}`,
+          swapWithStaffId: targetStaff.id,
+          swapWithStaffName: targetStaff.name,
+          swapShiftKind: partnerReciprocalKind,
+          notes: `تعویض متقابل نوبت با ${targetStaff.name}`,
           createdAt: new Date().toISOString(),
         };
-        setWorkshopOverrides([...partnerFiltered, partnerOverride]);
-      } else {
-        setWorkshopOverrides(updated);
+        updated = [...partnerFiltered, partnerOverride];
       }
-    } else {
-      setWorkshopOverrides(updated);
     }
 
+    setWorkshopOverrides(updated);
     setIsActionModalOpen(false);
     setActionStaffMember(null);
-    showToast('دستور سرپرست با موفقیت در تقویم کارگاه اعمال گردید.');
+    showToast(
+      `دستور سرپرست (${actionType === 'leave' ? 'مرخصی' : actionType === 'swap' ? 'جابجایی' : 'اضافه‌کار'}) برای روز ${toPersianDigits(day)} ${MONTH_NAMES_FA[selectedMonth - 1]} با موفقیت اعمال گردید.`
+    );
   };
 
   const handleRemoveOverride = (staffId: string, day: number) => {
@@ -625,7 +663,7 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
           </div>
 
           {/* Supervisor Action Tabs */}
-          <div className="flex items-center gap-1.5 bg-black/25 p-1 rounded-2xl border border-white/10 self-stretch sm:self-auto justify-center">
+          <div className="flex items-center gap-1.5 bg-black/25 p-1 rounded-2xl border border-white/10 self-stretch sm:self-auto justify-center flex-wrap">
             <button
               onClick={() => setActiveViewTab('calendar')}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
@@ -636,6 +674,17 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
             >
               <Calendar className="w-3.5 h-3.5" />
               <span>تقویم و شیفت‌ها</span>
+            </button>
+            <button
+              onClick={() => setActiveViewTab('report')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+                activeViewTab === 'report'
+                  ? 'bg-amber-400 text-slate-950 shadow-md ring-2 ring-amber-300'
+                  : 'text-amber-100 hover:bg-white/10'
+              }`}
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              <span>فرم گزارش رسمی ماه (طرح اصفهان)</span>
             </button>
             <button
               onClick={() => setActiveViewTab('staff')}
@@ -902,63 +951,158 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
         </div>
       )}
 
+      {/* VIEW 4: OFFICIAL MONTHLY SHIFT REPORT (ESFAHAN TEMPLATE) */}
+      {activeViewTab === 'report' && (
+        <div className="space-y-4">
+          <OfficialMonthlyShiftReport rosterConfig={rosterConfig} />
+        </div>
+      )}
+
       {/* VIEW 3: MAIN CALENDAR & ROSTER OVERVIEW FOR THE ACTIVE WORKSHOP */}
       {activeViewTab === 'calendar' && (
         <div className="space-y-4">
           {/* Calendar Control & Month Nav */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <button
-                onClick={handleNextMonth}
-                className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition cursor-pointer"
-                title="ماه بعد"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-              <span className="text-sm font-black text-slate-900 dark:text-white px-2">
-                تقویم نوبت‌کاری {currentWorkshop.name} — {MONTH_NAMES_FA[selectedMonth - 1]} {toPersianDigits(selectedYear)}
-              </span>
-              <button
-                onClick={handlePrevMonth}
-                className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition cursor-pointer"
-                title="ماه قبل"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 shadow-sm space-y-3">
+            <div className="flex flex-col md:flex-row items-center justify-between gap-3">
+              <div className="flex items-center gap-2 flex-wrap justify-center sm:justify-start">
+                <button
+                  onClick={handleNextMonth}
+                  className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition cursor-pointer"
+                  title="ماه بعد"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+
+                {/* Direct Month & Year Pickers */}
+                <div className="flex items-center gap-1.5">
+                  <select
+                    value={selectedMonth}
+                    onChange={(e) => setSelectedMonth(Number(e.target.value))}
+                    className="bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-xs font-black text-slate-900 dark:text-white cursor-pointer"
+                  >
+                    {MONTH_NAMES_FA.map((mName, idx) => (
+                      <option key={idx + 1} value={idx + 1}>
+                        {mName}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={selectedYear}
+                    onChange={(e) => setSelectedYear(Number(e.target.value))}
+                    className="bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-xs font-black text-slate-900 dark:text-white cursor-pointer"
+                  >
+                    {[1403, 1404, 1405, 1406, 1407, 1408].map((yr) => (
+                      <option key={yr} value={yr}>
+                        {toPersianDigits(yr)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <button
+                  onClick={handlePrevMonth}
+                  className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition cursor-pointer"
+                  title="ماه قبل"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+
+                {/* Quick month jumps */}
+                <div className="flex items-center gap-1 mr-2 flex-wrap">
+                  <button
+                    onClick={() => {
+                      const today = getTodayJalali();
+                      setSelectedYear(today.year);
+                      setSelectedMonth(today.month);
+                    }}
+                    className="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300 transition cursor-pointer"
+                  >
+                    امروز
+                  </button>
+                  <button
+                    onClick={() => {
+                      setSelectedYear(1405);
+                      setSelectedMonth(5); // Mordad 1405
+                    }}
+                    className="px-2.5 py-1 rounded-xl text-[11px] font-black bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-300 hover:bg-amber-200 transition cursor-pointer"
+                    title="ماه مطابق فرم عکس سند مجتمع اصفهان"
+                  >
+                    مرداد ۱۴۰۵ (عکس شرکت)
+                  </button>
+                  <button
+                    onClick={handleNextMonth}
+                    className="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-blue-50 dark:bg-blue-950 text-blue-900 dark:text-sky-300 hover:bg-blue-100 transition cursor-pointer"
+                  >
+                    برنامه‌ریزی ماه بعد ➔
+                  </button>
+                </div>
+              </div>
+
+              {/* Action Buttons: Quick Action Modal & Quorum Alert */}
+              <div className="flex items-center gap-2 flex-wrap justify-end">
+                <button
+                  onClick={() => {
+                    setActionStaffMember(null);
+                    setActionSelectedDay(1);
+                    setActionSelectedStaffId(currentWorkshopStaff[0]?.id || '');
+                    setActiveDayDetail(1);
+                    setIsActionModalOpen(true);
+                  }}
+                  className="flex items-center gap-1.5 px-3.5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black rounded-xl shadow-sm transition cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>+ ثبت مرخصی / جابجایی / اضافه‌کار</span>
+                </button>
+
+                <button
+                  onClick={() => setActiveViewTab('report')}
+                  className="flex items-center gap-1.5 px-3 py-2 bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold rounded-xl transition cursor-pointer"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-amber-400" />
+                  <span>گزارش رسمی ماهانه</span>
+                </button>
+              </div>
             </div>
 
             {/* Quorum alert setting & Shortage toggle */}
-            <div className="flex items-center gap-3 flex-wrap">
-              <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 font-bold">
-                <span>حدنصاب هر شیفت:</span>
-                <select
-                  value={minQuorumPerShift}
-                  onChange={(e) => {
-                    const val = parseInt(e.target.value, 10);
-                    setMinQuorumPerShift(val);
-                    localStorage.setItem('shiftyar_workshop_min_quorum', val.toString());
-                  }}
-                  className="bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-2 py-1 text-xs font-black cursor-pointer"
-                >
-                  <option value={1}>۱ نفر</option>
-                  <option value={2}>۲ نفر</option>
-                  <option value={3}>۳ نفر</option>
-                  <option value={4}>۴ نفر</option>
-                  <option value={5}>۵ نفر</option>
-                </select>
-              </label>
+            <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800 flex-wrap gap-2">
+              <span className="text-xs font-black text-slate-700 dark:text-slate-300">
+                تقویم نوبت‌کاری {currentWorkshop.name} — {MONTH_NAMES_FA[selectedMonth - 1]} {toPersianDigits(selectedYear)}
+              </span>
 
-              <button
-                onClick={() => setShowShortageOnly((prev) => !prev)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
-                  showShortageOnly
-                    ? 'bg-rose-600 text-white shadow-xs'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200'
-                }`}
-              >
-                <AlertTriangle className="w-3.5 h-3.5 text-rose-500" />
-                <span>فقط روزهای کمبود نیرو ({toPersianDigits(totalShortages)})</span>
-              </button>
+              <div className="flex items-center gap-3 flex-wrap">
+                <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 font-bold">
+                  <span>حدنصاب هر شیفت:</span>
+                  <select
+                    value={minQuorumPerShift}
+                    onChange={(e) => {
+                      const val = parseInt(e.target.value, 10);
+                      setMinQuorumPerShift(val);
+                      localStorage.setItem('shiftyar_workshop_min_quorum', val.toString());
+                    }}
+                    className="bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-2 py-1 text-xs font-black cursor-pointer"
+                  >
+                    <option value={1}>۱ نفر</option>
+                    <option value={2}>۲ نفر</option>
+                    <option value={3}>۳ نفر</option>
+                    <option value={4}>۴ نفر</option>
+                    <option value={5}>۵ نفر</option>
+                  </select>
+                </label>
+
+                <button
+                  onClick={() => setShowShortageOnly((prev) => !prev)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
+                    showShortageOnly
+                      ? 'bg-rose-600 text-white shadow-xs'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200'
+                  }`}
+                >
+                  <AlertTriangle className="w-3.5 h-3.5 text-rose-500" />
+                  <span>فقط روزهای کمبود نیرو ({toPersianDigits(totalShortages)})</span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -1086,38 +1230,99 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
                       )}
                     </div>
 
-                    {/* Staff badges in cell */}
+                    {/* Staff and Overrides badges in cell */}
                     <div className="space-y-1 my-1">
-                      {dayData?.dayStaff.slice(0, 2).map((s, sIdx) => (
+                      {/* Priority 1: Registered Leaves */}
+                      {dayData?.leaveStaff.map((s, sIdx) => (
                         <div
-                          key={sIdx}
+                          key={`leave-${sIdx}`}
+                          className="text-[9px] font-black px-1 py-0.5 rounded bg-pink-100 dark:bg-pink-950 text-pink-700 dark:text-pink-300 truncate flex items-center gap-1 border border-pink-200 dark:border-pink-800"
+                          title={`${s.staff.name}: ${s.shift.title}`}
+                        >
+                          <span>🏖️</span>
+                          <span className="truncate">{s.staff.name}</span>
+                        </div>
+                      ))}
+
+                      {/* Priority 2: Registered Swaps */}
+                      {dayData?.swapStaff.map((s, sIdx) => (
+                        <div
+                          key={`swap-${sIdx}`}
+                          className="text-[9px] font-black px-1 py-0.5 rounded bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 truncate flex items-center gap-1 border border-amber-200 dark:border-amber-800"
+                          title={`${s.staff.name}: ${s.shift.title}`}
+                        >
+                          <span>🔄</span>
+                          <span className="truncate">{s.staff.name}</span>
+                        </div>
+                      ))}
+
+                      {/* Priority 3: Registered Overtime */}
+                      {dayData?.overtimeStaff.map((s, sIdx) => (
+                        <div
+                          key={`ot-${sIdx}`}
+                          className="text-[9px] font-black px-1 py-0.5 rounded bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 truncate flex items-center gap-1 border border-purple-200 dark:border-purple-800"
+                          title={`${s.staff.name}: ${s.shift.title}`}
+                        >
+                          <span>⏱️</span>
+                          <span className="truncate">{s.staff.name}</span>
+                        </div>
+                      ))}
+
+                      {/* Scheduled Working Staff */}
+                      {dayData?.dayStaff.filter(s => !s.shift.isSwap && !s.shift.isOvertime).slice(0, 2).map((s, sIdx) => (
+                        <div
+                          key={`day-${sIdx}`}
                           className="text-[9px] font-bold px-1 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-300 truncate"
                         >
                           ☀️ {s.staff.name}
                         </div>
                       ))}
-                      {dayData?.nightStaff.slice(0, 1).map((s, sIdx) => (
+
+                      {dayData?.nightStaff.filter(s => !s.shift.isSwap && !s.shift.isOvertime).slice(0, 1).map((s, sIdx) => (
                         <div
-                          key={sIdx}
+                          key={`night-${sIdx}`}
                           className="text-[9px] font-bold px-1 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950/60 text-indigo-900 dark:text-indigo-300 truncate"
                         >
                           🌙 {s.staff.name}
                         </div>
                       ))}
-                      {dayData && (dayData.dayStaff.length + dayData.nightStaff.length > 3) && (
+
+                      {dayData && (dayData.dayStaff.length + dayData.nightStaff.length + dayData.leaveStaff.length > 4) && (
                         <span className="text-[8px] text-slate-400 font-bold block">
-                          +{toPersianDigits(dayData.dayStaff.length + dayData.nightStaff.length - 3)} نفر دیگر
+                          +{toPersianDigits(dayData.dayStaff.length + dayData.nightStaff.length + dayData.leaveStaff.length - 4)} نفر دیگر
                         </span>
                       )}
                     </div>
 
-                    {/* Footer micro badges */}
-                    <div className="flex items-center gap-1 justify-end">
-                      {dayData?.leaveStaff.length ? (
-                        <span className="text-[8px] font-bold bg-pink-100 dark:bg-pink-950 text-pink-700 dark:text-pink-300 px-1 rounded">
-                          🏖️ {toPersianDigits(dayData.leaveStaff.length)}
-                        </span>
-                      ) : null}
+                    {/* Footer micro actions & badges */}
+                    <div className="flex items-center justify-between pt-1 border-t border-slate-200/60 dark:border-slate-800/60">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setActionStaffMember(null);
+                          setActiveDayDetail(day);
+                          setActionSelectedDay(day);
+                          setActionSelectedStaffId(currentWorkshopStaff[0]?.id || '');
+                          setIsActionModalOpen(true);
+                        }}
+                        className="text-[9px] font-bold text-amber-700 dark:text-amber-400 hover:text-amber-800 bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.5 rounded-md hover:bg-amber-100 transition"
+                      >
+                        + اقدام
+                      </button>
+
+                      <div className="flex items-center gap-1">
+                        {dayData?.leaveStaff.length ? (
+                          <span className="text-[8px] font-bold bg-pink-100 dark:bg-pink-950 text-pink-700 dark:text-pink-300 px-1 rounded">
+                            🏖️ {toPersianDigits(dayData.leaveStaff.length)}
+                          </span>
+                        ) : null}
+                        {dayData?.swapStaff.length ? (
+                          <span className="text-[8px] font-bold bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 px-1 rounded">
+                            🔄 {toPersianDigits(dayData.swapStaff.length)}
+                          </span>
+                        ) : null}
+                      </div>
                     </div>
                   </div>
                 );
@@ -1264,12 +1469,17 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
       )}
 
       {/* MODAL: ACTION FORM (LEAVE / SWAP / OVERTIME) FOR STAFF */}
-      {isActionModalOpen && actionStaffMember && activeDayDetail !== null && (
+      {isActionModalOpen && (
         <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs animate-in fade-in">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 w-full max-w-md border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4 text-right">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 w-full max-w-lg border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4 text-right">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-              <h4 className="text-sm font-black text-slate-900 dark:text-white">
-                ثبت دستور سرپرست برای «{actionStaffMember.name}»
+              <h4 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-amber-500" />
+                <span>
+                  {actionStaffMember
+                    ? `ثبت دستور سرپرست برای «${actionStaffMember.name}»`
+                    : 'ثبت دستور سرپرست در تقویم نوبت‌کاری'}
+                </span>
               </h4>
               <button
                 onClick={() => setIsActionModalOpen(false)}
@@ -1280,6 +1490,65 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
             </div>
 
             <form onSubmit={handleSaveSupervisorAction} className="space-y-4">
+              {/* Day & Staff Pickers */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 dark:bg-slate-850 p-3 rounded-2xl border border-slate-200/80 dark:border-slate-800">
+                <div>
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                    روز مورد نظر:
+                  </label>
+                  <select
+                    value={activeDayDetail !== null ? activeDayDetail : actionSelectedDay}
+                    onChange={(e) => {
+                      const d = parseInt(e.target.value, 10);
+                      setActionSelectedDay(d);
+                      if (activeDayDetail !== null) setActiveDayDetail(d);
+                    }}
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-900 dark:text-white cursor-pointer"
+                  >
+                    {Array.from({ length: daysInMonth }).map((_, idx) => (
+                      <option key={idx + 1} value={idx + 1}>
+                        روز {toPersianDigits(idx + 1)} {MONTH_NAMES_FA[selectedMonth - 1]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                    پرسنل نوبت‌کار:
+                  </label>
+                  {actionStaffMember ? (
+                    <div className="px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-black text-slate-900 dark:text-white flex items-center justify-between">
+                      <span className="truncate">{actionStaffMember.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActionSelectedStaffId(actionStaffMember.id);
+                          setActionStaffMember(null);
+                        }}
+                        className="text-[10px] text-blue-600 dark:text-sky-400 hover:underline font-bold"
+                      >
+                        تغییر
+                      </button>
+                    </div>
+                  ) : (
+                    <select
+                      value={actionSelectedStaffId}
+                      onChange={(e) => setActionSelectedStaffId(e.target.value)}
+                      required
+                      className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-900 dark:text-white cursor-pointer"
+                    >
+                      <option value="">-- انتخاب پرسنل --</option>
+                      {currentWorkshopStaff.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name} ({s.role} - گروه {s.groupId})
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              </div>
+
               {/* Type Switcher */}
               <div className="grid grid-cols-3 gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl">
                 <button
@@ -1311,6 +1580,7 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
                 </button>
               </div>
 
+              {/* LEAVE OPTIONS */}
               {actionType === 'leave' && (
                 <div className="space-y-2">
                   <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">نوع مرخصی:</label>
@@ -1343,48 +1613,88 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
                 </div>
               )}
 
+              {/* SWAP OPTIONS */}
               {actionType === 'swap' && (
-                <div className="space-y-2">
-                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                    انتخاب همکار جهت جابجایی دوطرفه:
-                  </label>
-                  <select
-                    value={swapTargetStaffId}
-                    onChange={(e) => setSwapTargetStaffId(e.target.value)}
-                    required
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-900 dark:text-white"
-                  >
-                    <option value="">-- انتخاب پرسنل همکار --</option>
-                    {currentWorkshopStaff
-                      .filter((s) => s.id !== actionStaffMember.id)
-                      .map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name} ({s.role} - گروه {s.groupId})
-                        </option>
-                      ))}
-                  </select>
-                  <p className="text-[11px] text-amber-700 dark:text-amber-400">
-                    💡 با تایید جابجایی، شیفت این دو همکار در این تاریخ به صورت دوطرفه تعویض خواهد شد.
+                <div className="space-y-3">
+                  <div>
+                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                      انتخاب همکار جهت جابجایی دوطرفه شیفت:
+                    </label>
+                    <select
+                      value={swapTargetStaffId}
+                      onChange={(e) => setSwapTargetStaffId(e.target.value)}
+                      required
+                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-900 dark:text-white cursor-pointer"
+                    >
+                      <option value="">-- انتخاب پرسنل همکار --</option>
+                      {currentWorkshopStaff
+                        .filter(
+                          (s) =>
+                            s.id !==
+                            (actionStaffMember ? actionStaffMember.id : actionSelectedStaffId)
+                        )
+                        .map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name} ({s.role} - گروه {s.groupId})
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                      نوبت کاری محول‌شده به این فرد در این روز:
+                    </label>
+                    <select
+                      value={swapShiftKind}
+                      onChange={(e) => setSwapShiftKind(e.target.value as any)}
+                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-900 dark:text-white cursor-pointer"
+                    >
+                      <option value="DAY_12H">☀️ روزکار (شیفت ۱۲ ساعته روز)</option>
+                      <option value="NIGHT_12H">🌙 شب‌کار (شیفت ۱۲ ساعته شب)</option>
+                      <option value="OFF">🏖️ استراحت / آف (تبادل آف)</option>
+                    </select>
+                  </div>
+
+                  <p className="text-[11px] text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 p-2 rounded-xl border border-amber-200 dark:border-amber-800">
+                    💡 با تایید جابجایی، شیفت این دو همکار در این تاریخ به صورت دوطرفه و خودکار جابجا شده و در جدول ماهانه درج می‌شود.
                   </p>
                 </div>
               )}
 
+              {/* OVERTIME OPTIONS */}
               {actionType === 'overtime' && (
-                <div className="space-y-2">
-                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                    میزان ساعت اضافه‌کاری:
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={24}
-                    value={overtimeHoursInput}
-                    onChange={(e) => setOvertimeHoursInput(parseInt(e.target.value, 10))}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-900 dark:text-white"
-                  />
-                  <p className="text-[11px] text-slate-500">
-                    جهت پوشش شیفت در روز استراحت یا تمدید شیفت کاری توسط سرپرست
-                  </p>
+                <div className="space-y-3">
+                  <div>
+                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                      شیفت اختصاص‌یافته برای اضافه‌کاری:
+                    </label>
+                    <select
+                      value={overtimeShiftKind}
+                      onChange={(e) => setOvertimeShiftKind(e.target.value as any)}
+                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-900 dark:text-white cursor-pointer"
+                    >
+                      <option value="DAY_12H">☀️ نوبت روزکار (شیفت روز ۱۲ ساعته)</option>
+                      <option value="NIGHT_12H">🌙 نوبت شب‌کار (شیفت شب ۱۲ ساعته)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                      میزان ساعت اضافه‌کاری:
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={24}
+                      value={overtimeHoursInput}
+                      onChange={(e) => setOvertimeHoursInput(parseInt(e.target.value, 10))}
+                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-900 dark:text-white"
+                    />
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      جهت پوشش کسری شیفت در روز استراحت پرسنل یا تمدید شیفت توسط سرپرست
+                    </p>
+                  </div>
                 </div>
               )}
 
@@ -1405,7 +1715,7 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
                 <button
                   type="button"
                   onClick={() => setIsActionModalOpen(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                  className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-pointer"
                 >
                   انصراف
                 </button>

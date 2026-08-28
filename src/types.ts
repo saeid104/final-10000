@@ -134,9 +134,38 @@ export interface WorkshopDayOverride {
   swapWithStaffId?: string;
   swapWithStaffName?: string;
   swapTargetGroup?: string;
+  swapShiftKind?: 'DAY_12H' | 'NIGHT_12H' | 'OFF';
   overtimeHours?: number;
+  overtimeShiftKind?: 'DAY_12H' | 'NIGHT_12H';
   notes?: string;
   createdAt: string;
+}
+
+export interface StationPersonnelGroup {
+  stationName: string;
+  shiftA: string[];
+  shiftB: string[];
+  shiftC: string[];
+  shiftD: string[];
+}
+
+export interface DriverContactItem {
+  id: string;
+  name: string;
+  role: string;
+  phone: string;
+}
+
+export interface OfficialMonthlyReportData {
+  reportTitle: string;
+  startYear: number;
+  startMonth: number;
+  stations: StationPersonnelGroup[];
+  manualDailyShifts: Record<number, { A: string; B: string; C: string; D: string }>;
+  drivers: string[];
+  driverContacts: DriverContactItem[];
+  notes?: string;
+  supervisorName?: string;
 }
 
 export type CustomItemType = 'addition' | 'deduction';

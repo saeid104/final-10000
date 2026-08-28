@@ -29,6 +29,7 @@ import {
   PhoneCall,
   ShieldCheck,
   Palmtree,
+  RefreshCw,
 } from 'lucide-react';
 import {
   ShiftProfile,
@@ -49,6 +50,7 @@ import {
 import { getHolidayForDay } from '../utils/holidays';
 import { getGroupShiftForDate, getShiftKindMeta, DEFAULT_ROSTER_CONFIG } from '../utils/rosterCalculator';
 import { OfficialMonthlyShiftReport } from './OfficialMonthlyShiftReport';
+import { pushBackHandler } from '../utils/backButtonManager';
 
 interface SupervisorPlanningCalendarProps {
   profiles?: ShiftProfile[];
@@ -198,6 +200,66 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3000);
   };
+
+  // Android Back button handler for open modals in supervisor workspace
+  useEffect(() => {
+    if (isActionModalOpen) {
+      return pushBackHandler(() => {
+        setIsActionModalOpen(false);
+        return true;
+      });
+    }
+    if (activeDayDetail !== null) {
+      return pushBackHandler(() => {
+        setActiveDayDetail(null);
+        return true;
+      });
+    }
+    if (isAddStaffOpen) {
+      return pushBackHandler(() => {
+        setIsAddStaffOpen(false);
+        return true;
+      });
+    }
+    if (isAddWorkshopOpen) {
+      return pushBackHandler(() => {
+        setIsAddWorkshopOpen(false);
+        return true;
+      });
+    }
+  }, [isActionModalOpen, activeDayDetail, isAddStaffOpen, isAddWorkshopOpen]);
+
+  // Sync listener from other tabs / backup restore
+  const handleSyncAndRefresh = () => {
+    try {
+      const ws = localStorage.getItem('shiftyar_workshops_list');
+      if (ws) setWorkshops(JSON.parse(ws));
+      const st = localStorage.getItem('shiftyar_workshop_staff_list');
+      if (st) setStaffList(JSON.parse(st));
+      const ov = localStorage.getItem('shiftyar_workshop_overrides_v2');
+      if (ov) setWorkshopOverrides(JSON.parse(ov));
+      const q = localStorage.getItem('shiftyar_workshop_min_quorum');
+      if (q) setMinQuorumPerShift(parseInt(q, 10));
+      showToast('اطلاعات با موفقیت به‌روزرسانی و همگام شدند 🔄');
+    } catch {
+      showToast('خطا در همگام‌سازی اطلاعات.');
+    }
+  };
+
+  useEffect(() => {
+    const onSync = () => {
+      try {
+        const ws = localStorage.getItem('shiftyar_workshops_list');
+        if (ws) setWorkshops(JSON.parse(ws));
+        const st = localStorage.getItem('shiftyar_workshop_staff_list');
+        if (st) setStaffList(JSON.parse(st));
+        const ov = localStorage.getItem('shiftyar_workshop_overrides_v2');
+        if (ov) setWorkshopOverrides(JSON.parse(ov));
+      } catch {}
+    };
+    window.addEventListener('shiftyar_data_sync', onSync);
+    return () => window.removeEventListener('shiftyar_data_sync', onSync);
+  }, []);
 
   // Currently selected workshop
   const currentWorkshop = useMemo(() => {
@@ -954,7 +1016,11 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
       {/* VIEW 4: OFFICIAL MONTHLY SHIFT REPORT (ESFAHAN TEMPLATE) */}
       {activeViewTab === 'report' && (
         <div className="space-y-4">
-          <OfficialMonthlyShiftReport rosterConfig={rosterConfig} />
+          <OfficialMonthlyShiftReport
+            rosterConfig={rosterConfig}
+            initialYear={selectedYear}
+            initialMonth={selectedMonth}
+          />
         </div>
       )}
 

@@ -18,6 +18,7 @@ import {
   Users,
   Phone,
   HelpCircle,
+  RefreshCw,
 } from 'lucide-react';
 import {
   StationPersonnelGroup,
@@ -34,6 +35,7 @@ import {
   getTodayJalali,
 } from '../utils/jalali';
 import { getGroupShiftForDate, DEFAULT_ROSTER_CONFIG } from '../utils/rosterCalculator';
+import { pushBackHandler } from '../utils/backButtonManager';
 
 // Default station personnel taken exactly from the company's uploaded document (سشرکت.png)
 export const DEFAULT_STATIONS_DATA: StationPersonnelGroup[] = [
@@ -82,24 +84,43 @@ export const DEFAULT_DRIVER_CONTACTS: DriverContactItem[] = [
 interface OfficialMonthlyShiftReportProps {
   rosterConfig?: GroupRosterConfig;
   onClose?: () => void;
+  initialYear?: number;
+  initialMonth?: number;
 }
 
 export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProps> = ({
   rosterConfig = DEFAULT_ROSTER_CONFIG,
   onClose,
+  initialYear,
+  initialMonth,
 }) => {
   const today = getTodayJalali();
 
-  // Selected Year & Month (Defaults to 1405 Mordad from the user's uploaded paper, or current year)
+  // Selected Year & Month (Defaults to initial props, or 1405 Mordad from the user's uploaded paper, or current year)
   const [selectedYear, setSelectedYear] = useState<number>(() => {
+    if (initialYear) return initialYear;
     const saved = localStorage.getItem('shiftyar_official_report_year');
     return saved ? parseInt(saved, 10) : 1405; // 1405 from the photo!
   });
 
   const [selectedMonth, setSelectedMonth] = useState<number>(() => {
+    if (initialMonth) return initialMonth;
     const saved = localStorage.getItem('shiftyar_official_report_month');
     return saved ? parseInt(saved, 10) : 5; // Mordad from the photo!
   });
+
+  // Sync with initialYear/Month when parent changes
+  useEffect(() => {
+    if (initialYear && initialYear !== selectedYear) {
+      setSelectedYear(initialYear);
+    }
+  }, [initialYear]);
+
+  useEffect(() => {
+    if (initialMonth && initialMonth !== selectedMonth) {
+      setSelectedMonth(initialMonth);
+    }
+  }, [initialMonth]);
 
   const [reportTitle, setReportTitle] = useState<string>(() => {
     const saved = localStorage.getItem('shiftyar_official_report_title');
@@ -182,6 +203,46 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
   useEffect(() => {
     localStorage.setItem('shiftyar_official_report_manual_shifts', JSON.stringify(manualCellShifts));
   }, [manualCellShifts]);
+
+  // Android Back button handler for open modals in official report
+  useEffect(() => {
+    if (isEditingStationsOpen) {
+      return pushBackHandler(() => {
+        setIsEditingStationsOpen(false);
+        return true;
+      });
+    }
+    if (isEditingDriversOpen) {
+      return pushBackHandler(() => {
+        setIsEditingDriversOpen(false);
+        return true;
+      });
+    }
+    if (editingCell !== null) {
+      return pushBackHandler(() => {
+        setEditingCell(null);
+        return true;
+      });
+    }
+  }, [isEditingStationsOpen, isEditingDriversOpen, editingCell]);
+
+  // Sync listener from other tabs / backup restore
+  useEffect(() => {
+    const handleSync = () => {
+      try {
+        const savedStations = localStorage.getItem('shiftyar_official_report_stations');
+        if (savedStations) setStations(JSON.parse(savedStations));
+        const savedDrivers = localStorage.getItem('shiftyar_official_report_drivers');
+        if (savedDrivers) setDrivers(JSON.parse(savedDrivers));
+        const savedContacts = localStorage.getItem('shiftyar_official_report_contacts');
+        if (savedContacts) setDriverContacts(JSON.parse(savedContacts));
+        const savedManual = localStorage.getItem('shiftyar_official_report_manual_shifts');
+        if (savedManual) setManualCellShifts(JSON.parse(savedManual));
+      } catch {}
+    };
+    window.addEventListener('shiftyar_data_sync', handleSync);
+    return () => window.removeEventListener('shiftyar_data_sync', handleSync);
+  }, []);
 
   const daysInMonth = getDaysInJalaliMonth(selectedYear, selectedMonth);
 

@@ -44,7 +44,9 @@ interface DayDetailsModalProps {
   activeProfile: ShiftProfile;
   allProfiles: ShiftProfile[];
   currentOverride?: DayOverride;
+  dayOverrides?: DayOverride[];
   onSaveOverride: (override: DayOverride) => void;
+  onSaveMultipleOverrides?: (overrides: DayOverride[]) => void;
   onDeleteOverride: (overrideId: string) => void;
   onSelectProfile: (profileId: string) => void;
 }
@@ -58,7 +60,9 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
   activeProfile,
   allProfiles,
   currentOverride,
+  dayOverrides,
   onSaveOverride,
+  onSaveMultipleOverrides,
   onDeleteOverride,
   onSelectProfile,
 }) => {
@@ -90,9 +94,12 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
   const [swapPerson, setSwapPerson] = useState(
     currentOverride?.swapPerson || ''
   );
+  const [selectedColleagueProfileId, setSelectedColleagueProfileId] = useState<string | null>(
+    currentOverride?.swapPartnerProfileId || null
+  );
   const [swapDirection, setSwapDirection] = useState<
     DayOverride['swapDirection']
-  >(currentOverride?.swapDirection || 'take_shift');
+  >(currentOverride?.swapDirection || 'give_and_take');
   const [swapStartTime, setSwapStartTime] = useState(
     currentOverride?.startTime || '07:00'
   );
@@ -173,7 +180,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
     onClose();
   };
 
-  // Other colleagues split into same-pattern (valid for swap) and different-pattern
+  // Other colleagues split into same-pattern (preferred) and other patterns
   const targetPatternLabel = getPatternSummaryLabel(targetProfile.patternSteps);
   const samePatternColleagues = allProfiles.filter(
     (p) => p.id !== targetProfile.id && arePatternsEqual(p.patternSteps, targetProfile.patternSteps)
@@ -190,40 +197,109 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
 
     const enteredName = swapPerson.trim();
     if (!enteredName) {
-      alert('لطفاً نام همکار طرف جابجایی را وارد کنید.');
+      alert('لطفاً نام همکار طرف جابجایی را انتخاب یا وارد فرمایید.');
       return;
     }
 
-    // Validation: Check if the entered colleague belongs to a different pattern
+    // Match profile by selected ID or entered name
     const matchedProfile = allProfiles.find(
       (p) =>
         p.id !== targetProfile.id &&
-        (p.personName.trim().toLowerCase() === enteredName.toLowerCase() ||
+        (p.id === selectedColleagueProfileId ||
+          p.personName.trim().toLowerCase() === enteredName.toLowerCase() ||
           p.name.trim().toLowerCase() === enteredName.toLowerCase())
     );
 
-    if (matchedProfile && !arePatternsEqual(matchedProfile.patternSteps, targetProfile.patternSteps)) {
-      const err = `عدم تطابق الگو: «${matchedProfile.personName}» دارای الگوی کاری متفاوتی است (${getPatternSummaryLabel(matchedProfile.patternSteps)}) و امکان جابجایی مستقیم شیفت با الگوی «${targetProfile.personName}» (${targetPatternLabel}) وجود ندارد. همکاران باید دارای الگوی شیفت یکسان باشند.`;
-      setSwapValidationError(err);
-      alert(err);
-      return;
+    // Current shift of targetProfile on this day
+    const myCurrentShift = resolveShiftForDate(
+      targetProfile,
+      targetDate,
+      dayOverrides || (currentOverride ? [currentOverride] : [])
+    );
+
+    // Current scheduled shift of colleague on this day
+    const colleagueShift = matchedProfile
+      ? resolveShiftForDate(matchedProfile, targetDate, dayOverrides || [])
+      : null;
+
+    if (swapDirection === 'give_and_take') {
+      // 1. Target Profile (me) takes colleague's shift
+      const myTargetShiftTitle = colleagueShift
+        ? colleagueShift.step.title
+        : `${swapStartTime} تا ${swapEndTime}`;
+      const myTargetShiftColor = colleagueShift?.step.color;
+
+      const targetOverride: DayOverride = {
+        id: currentOverride?.id || `override-${targetProfile.id}-${year}-${month}-${day}`,
+        profileId: targetProfile.id,
+        jalaliYear: year,
+        jalaliMonth: month,
+        jalaliDay: day,
+        type: 'swap',
+        swapPerson: matchedProfile ? matchedProfile.personName : enteredName,
+        swapPartnerProfileId: matchedProfile?.id,
+        swapDirection: 'give_and_take',
+        shiftTitle: myTargetShiftTitle,
+        startTime: colleagueShift ? colleagueShift.step.startTime : swapStartTime,
+        endTime: colleagueShift ? colleagueShift.step.endTime : swapEndTime,
+        customColor: myTargetShiftColor,
+        swapTargetShiftTitle: myTargetShiftTitle,
+        swapOriginShiftTitle: myCurrentShift.step.title,
+        noteText: noteText || `تبادل متقابل شیفت با ${matchedProfile?.personName || enteredName}`,
+        createdAt: new Date().toISOString(),
+      };
+
+      // 2. Colleague takes targetProfile's shift
+      if (matchedProfile) {
+        const partnerOverride: DayOverride = {
+          id: `override-${matchedProfile.id}-${year}-${month}-${day}`,
+          profileId: matchedProfile.id,
+          jalaliYear: year,
+          jalaliMonth: month,
+          jalaliDay: day,
+          type: 'swap',
+          swapPerson: targetProfile.personName,
+          swapPartnerProfileId: targetProfile.id,
+          swapDirection: 'give_and_take',
+          shiftTitle: myCurrentShift.step.title,
+          startTime: myCurrentShift.step.startTime,
+          endTime: myCurrentShift.step.endTime,
+          customColor: myCurrentShift.step.color,
+          swapTargetShiftTitle: myCurrentShift.step.title,
+          swapOriginShiftTitle: colleagueShift?.step.title,
+          noteText: `تبادل متقابل شیفت با ${targetProfile.personName}`,
+          createdAt: new Date().toISOString(),
+        };
+
+        if (onSaveMultipleOverrides) {
+          onSaveMultipleOverrides([targetOverride, partnerOverride]);
+        } else {
+          onSaveOverride(targetOverride);
+          onSaveOverride(partnerOverride);
+        }
+      } else {
+        onSaveOverride(targetOverride);
+      }
+    } else {
+      // One-way swap (give_shift or take_shift)
+      const newOverride: DayOverride = {
+        id: currentOverride?.id || `override-${targetProfile.id}-${year}-${month}-${day}`,
+        profileId: targetProfile.id,
+        jalaliYear: year,
+        jalaliMonth: month,
+        jalaliDay: day,
+        type: 'swap',
+        swapPerson: enteredName,
+        swapPartnerProfileId: matchedProfile?.id,
+        swapDirection,
+        startTime: swapStartTime,
+        endTime: swapEndTime,
+        noteText,
+        createdAt: new Date().toISOString(),
+      };
+      onSaveOverride(newOverride);
     }
 
-    const newOverride: DayOverride = {
-      id: currentOverride?.id || `override-${targetProfile.id}-${year}-${month}-${day}`,
-      profileId: targetProfile.id,
-      jalaliYear: year,
-      jalaliMonth: month,
-      jalaliDay: day,
-      type: 'swap',
-      swapPerson: enteredName,
-      swapDirection,
-      startTime: swapStartTime,
-      endTime: swapEndTime,
-      noteText,
-      createdAt: new Date().toISOString(),
-    };
-    onSaveOverride(newOverride);
     onClose();
   };
 
@@ -246,6 +322,10 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
   const handleClearOverride = () => {
     if (currentOverride) {
       onDeleteOverride(currentOverride.id);
+      if (currentOverride.swapPartnerProfileId) {
+        const partnerOverrideId = `override-${currentOverride.swapPartnerProfileId}-${year}-${month}-${day}`;
+        onDeleteOverride(partnerOverrideId);
+      }
     }
     onClose();
   };
@@ -669,112 +749,224 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
             {activeAction === 'swap' && (
               <form
                 onSubmit={handleSaveSwap}
-                className="p-4 rounded-2xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50 space-y-3 animate-in fade-in"
+                className="p-4 rounded-2xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50 space-y-3.5 animate-in fade-in"
               >
+                {/* Notice if current day already has an active swap */}
+                {currentOverride?.type === 'swap' && (
+                  <div className="p-3 rounded-2xl bg-amber-100 dark:bg-amber-900/40 border border-amber-300 dark:border-amber-700 flex items-center justify-between gap-2">
+                    <div>
+                      <span className="text-xs font-black text-amber-950 dark:text-amber-200 block">
+                        جابجایی شیفت در این روز فعال است:
+                      </span>
+                      <span className="text-[11px] text-amber-800 dark:text-amber-300">
+                        طرف جابجایی: <strong>{currentOverride.swapPerson || 'همکار'}</strong>
+                        {currentOverride.swapDirection === 'give_and_take' ? ' (تبادل متقابل دوطرفه)' : ''}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleClearOverride}
+                      className="px-3 py-1.5 bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold rounded-xl shadow-xs transition cursor-pointer flex items-center gap-1 shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>لغو این جابجایی</span>
+                    </button>
+                  </div>
+                )}
+
                 <div>
                   <span className="text-[11px] font-bold text-amber-900 dark:text-amber-300 block mb-1">
-                    جهت جابجایی شیفت:
+                    نوع و جهت جابجایی شیفت:
                   </span>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setSwapDirection('give_and_take')}
+                      className={`p-2.5 rounded-xl border text-center font-bold text-xs transition cursor-pointer flex flex-col items-center justify-center gap-1 ${
+                        swapDirection === 'give_and_take'
+                          ? 'bg-amber-500 text-white border-amber-600 shadow-xs'
+                          : 'bg-white dark:bg-slate-900 border-amber-200 dark:border-amber-800 text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      <span className="flex items-center gap-1 font-black">
+                        <ArrowRightLeft className="w-3.5 h-3.5" />
+                        <span>تبادل متقابل دوطرفه</span>
+                      </span>
+                      <span className="text-[10px] opacity-85 leading-tight">
+                        (من جای او و او جای من)
+                      </span>
+                    </button>
+
                     <button
                       type="button"
                       onClick={() => setSwapDirection('take_shift')}
-                      className={`p-2 rounded-xl border text-center font-bold text-xs cursor-pointer ${
+                      className={`p-2.5 rounded-xl border text-center font-bold text-xs transition cursor-pointer flex flex-col items-center justify-center gap-1 ${
                         swapDirection === 'take_shift'
                           ? 'bg-amber-500 text-white border-amber-600 shadow-xs'
-                          : 'bg-white dark:bg-slate-900 border-amber-200 text-slate-700 dark:text-slate-300'
+                          : 'bg-white dark:bg-slate-900 border-amber-200 dark:border-amber-800 text-slate-700 dark:text-slate-300'
                       }`}
                     >
-                      من بجای همکار می‌روم (اضافه کار)
+                      <span className="flex items-center gap-1 font-black">
+                        <span>➡️ من بجای همکار</span>
+                      </span>
+                      <span className="text-[10px] opacity-85 leading-tight">
+                        (اضافه کاری برای من)
+                      </span>
                     </button>
+
                     <button
                       type="button"
                       onClick={() => setSwapDirection('give_shift')}
-                      className={`p-2 rounded-xl border text-center font-bold text-xs cursor-pointer ${
+                      className={`p-2.5 rounded-xl border text-center font-bold text-xs transition cursor-pointer flex flex-col items-center justify-center gap-1 ${
                         swapDirection === 'give_shift'
                           ? 'bg-amber-500 text-white border-amber-600 shadow-xs'
-                          : 'bg-white dark:bg-slate-900 border-amber-200 text-slate-700 dark:text-slate-300'
+                          : 'bg-white dark:bg-slate-900 border-amber-200 dark:border-amber-800 text-slate-700 dark:text-slate-300'
                       }`}
                     >
-                      همکار بجای من می‌آید (من آف می‌شوم)
+                      <span className="flex items-center gap-1 font-black">
+                        <span>⬅️ همکار بجای من</span>
+                      </span>
+                      <span className="text-[10px] opacity-85 leading-tight">
+                        (من استراحت/آف می‌شوم)
+                      </span>
                     </button>
                   </div>
                 </div>
 
                 {/* Pick from registered colleagues */}
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   <span className="text-[11px] font-bold text-amber-900 dark:text-amber-300 block">
-                    انتخاب همکار جهت جابجایی:
+                    انتخاب همکار جهت جابجایی شیفت در تاریخ {toPersianDigits(day)} {MONTH_NAMES_FA[month - 1]}:
                   </span>
 
+                  {/* Same-pattern colleagues */}
                   {samePatternColleagues.length > 0 && (
-                    <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-800 space-y-1">
-                      <div className="flex items-center justify-between text-[10px] text-emerald-700 dark:text-emerald-300 font-bold">
-                        <span className="flex items-center gap-1">
-                          <CheckCircle2 className="w-3 h-3 text-emerald-500" />
-                          <span>همکاران با الگوی یکسان ({targetPatternLabel}):</span>
+                    <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-800 space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px] text-emerald-800 dark:text-emerald-300 font-bold">
+                        <span className="flex items-center gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                          <span>همکاران با الگوی شیفت یکسان ({targetPatternLabel}):</span>
                         </span>
-                        <span>قابل جابجایی مجاز</span>
+                        <span className="text-[10px] px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 font-bold">
+                          هم‌الگو
+                        </span>
                       </div>
-                      <div className="flex items-center gap-1.5 flex-wrap pt-1">
-                        {samePatternColleagues.map((colleague) => (
-                          <button
-                            key={colleague.id}
-                            type="button"
-                            onClick={() => {
-                              setSwapPerson(colleague.personName);
-                              setSwapValidationError(null);
-                            }}
-                            className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border transition flex items-center gap-1 cursor-pointer ${
-                              swapPerson === colleague.personName
-                                ? 'bg-emerald-600 text-white border-emerald-700 shadow-xs'
-                                : 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 hover:bg-emerald-100'
-                            }`}
-                          >
-                            <span
-                              className="w-2 h-2 rounded-full"
-                              style={{ backgroundColor: colleague.color }}
-                            />
-                            <span>{colleague.personName}</span>
-                            <span className="text-[9px] opacity-75">({colleague.companyName || 'همکار'})</span>
-                          </button>
-                        ))}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1">
+                        {samePatternColleagues.map((colleague) => {
+                          const colShift = resolveShiftForDate(
+                            colleague,
+                            targetDate,
+                            dayOverrides || []
+                          );
+                          const isSelected =
+                            selectedColleagueProfileId === colleague.id ||
+                            swapPerson === colleague.personName;
+                          return (
+                            <button
+                              key={colleague.id}
+                              type="button"
+                              onClick={() => {
+                                setSwapPerson(colleague.personName);
+                                setSelectedColleagueProfileId(colleague.id);
+                                setSwapValidationError(null);
+                                if (colShift.step.startTime && colShift.step.endTime) {
+                                  setSwapStartTime(colShift.step.startTime);
+                                  setSwapEndTime(colShift.step.endTime);
+                                }
+                              }}
+                              className={`p-2 rounded-xl text-right text-xs font-bold border transition flex items-center justify-between gap-2 cursor-pointer ${
+                                isSelected
+                                  ? 'bg-emerald-600 text-white border-emerald-700 shadow-sm ring-2 ring-emerald-400'
+                                  : 'bg-emerald-50/60 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/80 text-emerald-950 dark:text-emerald-200 hover:bg-emerald-100/70'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                  className="w-2.5 h-2.5 rounded-full shrink-0"
+                                  style={{ backgroundColor: colleague.color }}
+                                />
+                                <span className="truncate">{colleague.personName}</span>
+                              </div>
+                              <span
+                                className={`text-[10px] px-2 py-0.5 rounded-md shrink-0 ${
+                                  isSelected
+                                    ? 'bg-white/20 text-white font-black'
+                                    : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                                }`}
+                              >
+                                {colShift.displayTitle}
+                              </span>
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                   )}
 
+                  {/* Different-pattern colleagues (now also selectable without restriction!) */}
                   {differentPatternColleagues.length > 0 && (
-                    <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 space-y-1">
-                      <div className="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400 font-bold">
-                        <span className="flex items-center gap-1">
-                          <AlertTriangle className="w-3 h-3 text-amber-500" />
-                          <span>پرسنل با الگوی متفاوت (غیرهم‌گروه):</span>
+                    <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px] text-slate-700 dark:text-slate-300 font-bold">
+                        <span className="flex items-center gap-1.5">
+                          <Users className="w-3.5 h-3.5 text-blue-500" />
+                          <span>سایر همکاران (الگوهای متفاوت):</span>
                         </span>
-                        <span className="text-[9px]">عدم امکان جابجایی</span>
+                        <span className="text-[10px] text-slate-500">قابل انتخاب و جابجایی</span>
                       </div>
-                      <div className="flex items-center gap-1.5 flex-wrap pt-1 opacity-70">
-                        {differentPatternColleagues.map((colleague) => (
-                          <span
-                            key={colleague.id}
-                            title={`الگوی این شخص: ${getPatternSummaryLabel(colleague.patternSteps)} - جابجایی فقط با هم‌الگوها مجاز است.`}
-                            className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400 border border-slate-300 dark:border-slate-600 flex items-center gap-1 cursor-not-allowed"
-                          >
-                            <span>{colleague.personName}</span>
-                            <span className="text-[8px]">({colleague.companyName || 'متفرقه'})</span>
-                          </span>
-                        ))}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1">
+                        {differentPatternColleagues.map((colleague) => {
+                          const colShift = resolveShiftForDate(
+                            colleague,
+                            targetDate,
+                            dayOverrides || []
+                          );
+                          const isSelected =
+                            selectedColleagueProfileId === colleague.id ||
+                            swapPerson === colleague.personName;
+                          return (
+                            <button
+                              key={colleague.id}
+                              type="button"
+                              onClick={() => {
+                                setSwapPerson(colleague.personName);
+                                setSelectedColleagueProfileId(colleague.id);
+                                setSwapValidationError(null);
+                                if (colShift.step.startTime && colShift.step.endTime) {
+                                  setSwapStartTime(colShift.step.startTime);
+                                  setSwapEndTime(colShift.step.endTime);
+                                }
+                              }}
+                              className={`p-2 rounded-xl text-right text-xs font-bold border transition flex items-center justify-between gap-2 cursor-pointer ${
+                                isSelected
+                                  ? 'bg-blue-600 text-white border-blue-700 shadow-sm ring-2 ring-blue-400'
+                                  : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-100'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                  className="w-2.5 h-2.5 rounded-full shrink-0"
+                                  style={{ backgroundColor: colleague.color }}
+                                />
+                                <span className="truncate">{colleague.personName}</span>
+                              </div>
+                              <span
+                                className={`text-[10px] px-2 py-0.5 rounded-md shrink-0 ${
+                                  isSelected
+                                    ? 'bg-white/20 text-white font-black'
+                                    : 'bg-white dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                                }`}
+                              >
+                                {colShift.displayTitle}
+                              </span>
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                   )}
                 </div>
 
-                {swapValidationError && (
-                  <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300 text-[11px] font-bold flex items-start gap-1.5">
-                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                    <span>{swapValidationError}</span>
-                  </div>
-                )}
-
+                {/* Colleague Input Field */}
                 <div>
                   <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300 block mb-1">
                     نام همکار طرف جابجایی:
@@ -784,17 +976,111 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                     value={swapPerson}
                     onChange={(e) => {
                       setSwapPerson(e.target.value);
+                      setSelectedColleagueProfileId(null);
                       setSwapValidationError(null);
                     }}
-                    placeholder="نام همکار (هم‌الگو)"
+                    placeholder="انتخاب از دکمه‌های بالا یا تایپ نام همکار..."
                     required
-                    className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 rounded-xl font-bold"
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 rounded-xl font-bold text-xs"
                   />
                 </div>
 
+                {/* LIVE SWAP PREVIEW CARD */}
+                {(() => {
+                  const matchedProfile = allProfiles.find(
+                    (p) =>
+                      p.id !== targetProfile.id &&
+                      (p.id === selectedColleagueProfileId ||
+                        p.personName.trim().toLowerCase() === swapPerson.trim().toLowerCase() ||
+                        p.name.trim().toLowerCase() === swapPerson.trim().toLowerCase())
+                  );
+                  const myCurrentShift = resolveShiftForDate(
+                    targetProfile,
+                    targetDate,
+                    dayOverrides || (currentOverride ? [currentOverride] : [])
+                  );
+                  const colShift = matchedProfile
+                    ? resolveShiftForDate(matchedProfile, targetDate, dayOverrides || [])
+                    : null;
+
+                  if (!matchedProfile || !colShift) return null;
+
+                  return (
+                    <div className="p-3.5 rounded-2xl bg-amber-100/90 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 space-y-2 text-xs animate-in fade-in">
+                      <div className="flex items-center justify-between font-black text-amber-950 dark:text-amber-200">
+                        <span className="flex items-center gap-1.5">
+                          <ArrowRightLeft className="w-4 h-4 text-amber-600" />
+                          <span>پیش‌نمایش تغییر شیفت‌ها در تقویم:</span>
+                        </span>
+                        <span className="text-[10px] px-2 py-0.5 rounded-md bg-amber-600 text-white font-black">
+                          {swapDirection === 'give_and_take'
+                            ? 'تبادل متقابل دوطرفه'
+                            : swapDirection === 'take_shift'
+                            ? 'من بجای همکار'
+                            : 'همکار بجای من'}
+                        </span>
+                      </div>
+
+                      {swapDirection === 'give_and_take' ? (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-[11px]">
+                          {/* My Shift Box */}
+                          <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800">
+                            <div className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1 mb-1">
+                              <User className="w-3.5 h-3.5 text-blue-600" />
+                              <span>شما ({targetProfile.personName}):</span>
+                            </div>
+                            <div className="text-[10px] text-slate-400 line-through">
+                              قبلی: {myCurrentShift.displayTitle}
+                            </div>
+                            <div className="mt-1 font-black text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
+                              <span>تبدیل به: {colShift.displayTitle}</span>
+                            </div>
+                            <div className="text-[10px] text-slate-500 mt-0.5">
+                              ساعت: {colShift.displayTime}
+                            </div>
+                          </div>
+
+                          {/* Colleague Shift Box */}
+                          <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800">
+                            <div className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1 mb-1">
+                              <Users className="w-3.5 h-3.5 text-amber-600" />
+                              <span>همکار ({matchedProfile.personName}):</span>
+                            </div>
+                            <div className="text-[10px] text-slate-400 line-through">
+                              قبلی: {colShift.displayTitle}
+                            </div>
+                            <div className="mt-1 font-black text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
+                              <span>تبدیل به: {myCurrentShift.displayTitle}</span>
+                            </div>
+                            <div className="text-[10px] text-slate-500 mt-0.5">
+                              ساعت: {myCurrentShift.displayTime}
+                            </div>
+                          </div>
+                        </div>
+                      ) : swapDirection === 'take_shift' ? (
+                        <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 text-[11px] space-y-1">
+                          <p className="text-slate-800 dark:text-slate-200">
+                            شما در این تاریخ بجای <strong>{matchedProfile.personName}</strong> سر شیفت می‌روید (اضافه‌کاری).
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 text-[11px] space-y-1">
+                          <p className="text-slate-800 dark:text-slate-200">
+                            <strong>{matchedProfile.personName}</strong> در این تاریخ بجای شما شیفت می‌دهد و شما استراحت خواهید کرد.
+                          </p>
+                        </div>
+                      )}
+
+                      <p className="text-[10px] text-amber-900 dark:text-amber-300 font-bold">
+                        ⚡ با ثبت، تقویم کاری <strong>هر دو همکار</strong> به صورت خودکار و هماهنگ به‌روزرسانی می‌شود.
+                      </p>
+                    </div>
+                  );
+                })()}
+
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <span className="text-[10px] text-slate-500 block mb-1">از ساعت:</span>
+                    <span className="text-[10px] text-slate-500 block mb-1">ساعت شروع شیفت جابجا شده:</span>
                     <input
                       type="time"
                       value={swapStartTime}
@@ -803,7 +1089,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                     />
                   </div>
                   <div>
-                    <span className="text-[10px] text-slate-500 block mb-1">تا ساعت:</span>
+                    <span className="text-[10px] text-slate-500 block mb-1">ساعت پایان شیفت:</span>
                     <input
                       type="time"
                       value={swapEndTime}
@@ -813,12 +1099,24 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                   </div>
                 </div>
 
+                <div>
+                  <span className="text-[10px] text-slate-500 block mb-1">توضیحات تکمیلی (اختیاری):</span>
+                  <input
+                    type="text"
+                    value={noteText}
+                    onChange={(e) => setNoteText(e.target.value)}
+                    placeholder="مثلاً: هماهنگ شده با سرپرست شیفت..."
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 rounded-xl text-xs"
+                  />
+                </div>
+
                 <div className="flex justify-end pt-1">
                   <button
                     type="submit"
-                    className="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-xl shadow-xs cursor-pointer"
+                    className="px-5 py-2.5 bg-amber-600 hover:bg-amber-500 text-white font-black text-xs rounded-xl shadow-md transition-all active:scale-95 cursor-pointer flex items-center gap-1.5"
                   >
-                    ثبت جابجایی شیفت
+                    <ArrowRightLeft className="w-4 h-4" />
+                    <span>ثبت جابجایی شیفت در تقویم هر دو نفر</span>
                   </button>
                 </div>
               </form>

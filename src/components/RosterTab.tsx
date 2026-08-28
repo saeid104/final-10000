@@ -178,6 +178,75 @@ export const RosterTab: React.FC<RosterTabProps> = ({
 
   return (
     <div className="space-y-4 pb-24 text-right animate-in fade-in duration-200">
+      {/* 1. Primary Role Selection Tabs: Normal User vs Supervisor */}
+      <div className="bg-white dark:bg-slate-900 border-2 border-blue-200 dark:border-blue-900 rounded-3xl p-2 shadow-sm">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveSubTab('matrix')}
+            className={`p-3.5 rounded-2xl font-black text-xs sm:text-sm transition-all flex items-center gap-3 cursor-pointer text-right ${
+              activeSubTab === 'matrix'
+                ? 'bg-blue-900 text-white shadow-md ring-2 ring-blue-500/50'
+                : 'bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <div
+              className={`p-2.5 rounded-xl shrink-0 ${
+                activeSubTab === 'matrix'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-blue-100 dark:bg-blue-950 text-blue-900 dark:text-sky-300'
+              }`}
+            >
+              <Users className="w-5 h-5" />
+            </div>
+            <div>
+              <span className="block font-black text-sm">👤 ورود به عنوان کاربر عادی</span>
+              <span
+                className={`block text-[11px] font-normal mt-0.5 leading-tight ${
+                  activeSubTab === 'matrix'
+                    ? 'text-blue-100'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                مشاهده تقویم ماتریسی کل ماه و پرسنل رسمی گروه‌های کاری
+              </span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveSubTab('supervisor')}
+            className={`p-3.5 rounded-2xl font-black text-xs sm:text-sm transition-all flex items-center gap-3 cursor-pointer text-right ${
+              activeSubTab === 'supervisor'
+                ? 'bg-amber-500 text-slate-950 shadow-md ring-2 ring-amber-400/80'
+                : 'bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <div
+              className={`p-2.5 rounded-xl shrink-0 ${
+                activeSubTab === 'supervisor'
+                  ? 'bg-black/20 text-slate-950'
+                  : 'bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-300'
+              }`}
+            >
+              <UserCheck className="w-5 h-5" />
+            </div>
+            <div>
+              <span className="block font-black text-sm">🛡️ ورود به عنوان مسئول / سرپرست شیفت</span>
+              <span
+                className={`block text-[11px] font-normal mt-0.5 leading-tight ${
+                  activeSubTab === 'supervisor'
+                    ? 'text-slate-900 font-bold'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                تعیین مرخصی، جابجایی و اضافه کار پرسنل کارگاه (مستقل از دوستان شخصی)
+              </span>
+            </div>
+          </button>
+        </div>
+      </div>
+
       {/* Top Header & Overview Banner */}
       <div className="bg-gradient-to-l from-blue-950 via-slate-900 to-blue-900 text-white rounded-3xl p-5 shadow-md border border-slate-800">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
@@ -442,6 +511,92 @@ export const RosterTab: React.FC<RosterTabProps> = ({
                   })}
                 </tbody>
               </table>
+            </div>
+          </div>
+
+          {/* Official Workshop Groups Personnel List (Decoupled from Personal Friend Profiles) */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 shadow-sm space-y-4">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-blue-100 dark:bg-blue-950 text-blue-900 dark:text-sky-300 flex items-center justify-center">
+                  <Users className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                    لیست پرسنل رسمی ثبت‌شده در گروه‌های کاری کارگاه
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    تفکیک کامل پرسنل نوبت‌کار کارگاه از پروفایل‌های تقویم شخصی شما
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setIsConfigModalOpen(true)}
+                  className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-slate-200 transition cursor-pointer"
+                >
+                  ویرایش اعضای گروه‌ها
+                </button>
+                <button
+                  onClick={() => setActiveSubTab('supervisor')}
+                  className="px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-black hover:bg-amber-400 shadow-xs transition flex items-center gap-1 cursor-pointer"
+                >
+                  <UserCheck className="w-3.5 h-3.5" />
+                  <span>ثبت مرخصی / جابجایی در پنل سرپرست</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Informational Decoupling Notice */}
+            <div className="bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800/60 rounded-2xl p-3.5 flex items-start gap-3 text-xs text-sky-900 dark:text-sky-200">
+              <Info className="w-4 h-4 shrink-0 text-sky-600 dark:text-sky-400 mt-0.5" />
+              <p className="leading-relaxed">
+                <strong>تفکیک پرسنل کارگاه از دوستان شخصی:</strong> اسامی نمایش‌داده‌شده در این بخش منحصراً اعضای رسمی شیفت‌های کارگاه هستند. افرادی که در بخش تقویم شخصی (مانند دوست شما در راه‌آهن یا سایر الگوهای انفرادی) ذخیره کرده‌اید، در این لیست گروهی نمایش داده نمی‌شوند و حریم تقویم شخصی شما کاملاً مستقل و محفوظ است.
+              </p>
+            </div>
+
+            {/* Groups and Members Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {config.groups.map((group) => (
+                <div
+                  key={group.id}
+                  className="bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="w-3 h-3 rounded-full shrink-0 ring-2 ring-white dark:ring-slate-900"
+                        style={{ backgroundColor: group.color }}
+                      />
+                      <h4 className="text-xs font-black text-slate-900 dark:text-white">
+                        {group.name}
+                      </h4>
+                    </div>
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
+                      {toPersianDigits(group.members.length)} نفر
+                    </span>
+                  </div>
+
+                  <div className="space-y-1 pt-1 border-t border-slate-200/60 dark:border-slate-700/50">
+                    {group.members.length > 0 ? (
+                      group.members.map((member, idx) => (
+                        <div
+                          key={idx}
+                          className="flex items-center justify-between text-xs py-1.5 px-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 text-slate-800 dark:text-slate-200 font-medium"
+                        >
+                          <span>{member}</span>
+                          <span className="text-[10px] text-slate-400">عضو نوبت‌کار</span>
+                        </div>
+                      ))
+                    ) : (
+                      <p className="text-[11px] text-slate-400 italic py-1">
+                        عضوی ثبت نشده است
+                      </p>
+                    )}
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </div>

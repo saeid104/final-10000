@@ -22,6 +22,7 @@ import {
 import { resolveShiftForDate, calculateProfileMonthStats } from '../utils/patternEngine';
 import { getHolidayForDay } from '../utils/holidays';
 import { downloadIcsFile } from '../utils/icsExport';
+import { generateScheduleDirectCanvas } from '../utils/scheduleCanvasRenderer';
 
 interface ExportCalendarModalProps {
   isOpen: boolean;
@@ -59,15 +60,37 @@ export const ExportCalendarModal: React.FC<ExportCalendarModalProps> = ({
   const stats = calculateProfileMonthStats(activeProfile, year, month, dayOverrides);
 
   const handleCaptureImage = async (): Promise<string | null> => {
-    if (!posterRef.current) return null;
     setIsGenerating(true);
     try {
-      const canvas = await html2canvas(posterRef.current, {
-        scale: 2.5, // High resolution for crisp mobile messaging
-        useCORS: true,
-        backgroundColor: '#0f172a',
-      });
-      const dataUrl = canvas.toDataURL('image/png');
+      if (posterRef.current) {
+        try {
+          const canvas = await html2canvas(posterRef.current, {
+            scale: 2,
+            useCORS: true,
+            allowTaint: true,
+            logging: false,
+            backgroundColor: '#0f172a',
+          });
+          if (canvas) {
+            const dataUrl = canvas.toDataURL('image/png');
+            setGeneratedImgUrl(dataUrl);
+            setIsGenerating(false);
+            return dataUrl;
+          }
+        } catch (domErr) {
+          console.warn('html2canvas error, using direct 2D canvas engine:', domErr);
+        }
+      }
+
+      // Guaranteed pure 2D Canvas fallback
+      const directCanvas = generateScheduleDirectCanvas(
+        activeProfile,
+        year,
+        month,
+        dayOverrides,
+        { theme: selectedTheme }
+      );
+      const dataUrl = directCanvas.toDataURL('image/png');
       setGeneratedImgUrl(dataUrl);
       setIsGenerating(false);
       return dataUrl;

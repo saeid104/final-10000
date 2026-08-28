@@ -85,7 +85,10 @@ export interface DayOverride {
   leaveType?: 'annual' | 'sick' | 'unpaid' | 'hourly'; // مرخصی استحقاقی، استعلاجی، بدون حقوق، ساعتی
   hourlyLeaveHours?: number; // تعداد ساعت مرخصی ساعتی
   swapPerson?: string; // نام همکار جابجاشونده
-  swapDirection?: 'give_shift' | 'take_shift'; // من بجای همکار رفتم یا همکار بجای من
+  swapPartnerProfileId?: string; // آیدی پروفایل همکار در صورت انتخاب از لیست
+  swapDirection?: 'give_shift' | 'take_shift' | 'give_and_take'; // من بجای همکار رفتم یا همکار بجای من یا تبادل دوطرفه
+  swapTargetShiftTitle?: string; // شیفت جدیدی که دریافت شده (مثلا شب‌کار)
+  swapOriginShiftTitle?: string; // شیفت اولیه قبل از جابجایی (مثلا روزکار)
   targetWorkshop?: string; // کارگاه مقصد در جابجایی بین کارگاهی
   sourceWorkshop?: string; // کارگاه مبدا
   shiftTitle?: string;
@@ -96,6 +99,43 @@ export interface DayOverride {
   hourlyWorkReason?: string; // دلیل کارکرد ساعتی (پاس اداری، ماموریت، کارگاه)
   noteText?: string;
   customColor?: string;
+  createdAt: string;
+}
+
+export interface Workshop {
+  id: string;
+  name: string;
+  description?: string;
+  managerName?: string;
+  color?: string;
+}
+
+export interface WorkshopStaffMember {
+  id: string;
+  workshopId: string;
+  name: string;
+  role: string; // مثلا: سرشیفت، اپراتور، تکنسین، مهندس
+  groupId: string; // گروه نوبت کاری منتسب مثلا: group-a, group-b
+  phone?: string;
+  nationalCode?: string;
+}
+
+export interface WorkshopDayOverride {
+  id: string;
+  workshopId: string;
+  staffId: string;
+  staffName: string;
+  jalaliYear: number;
+  jalaliMonth: number;
+  jalaliDay: number;
+  type: 'leave' | 'swap' | 'overtime';
+  leaveType?: 'annual' | 'sick' | 'unpaid' | 'hourly';
+  hourlyLeaveHours?: number;
+  swapWithStaffId?: string;
+  swapWithStaffName?: string;
+  swapTargetGroup?: string;
+  overtimeHours?: number;
+  notes?: string;
   createdAt: string;
 }
 

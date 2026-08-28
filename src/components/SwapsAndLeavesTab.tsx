@@ -34,13 +34,16 @@ import {
 import { getHolidayForDay } from '../utils/holidays';
 import { DayDetailsModal } from './DayDetailsModal';
 import { LeaveBalanceTracker } from './LeaveBalanceTracker';
-import { getPatternSummaryLabel, arePatternsEqual } from '../utils/patternEngine';
+import { getPatternSummaryLabel, arePatternsEqual, resolveShiftForDate } from '../utils/patternEngine';
 
 interface SwapsAndLeavesTabProps {
   profiles: ShiftProfile[];
   activeProfileId: string;
   dayOverrides: DayOverride[];
+  initialTargetDay?: number | null;
+  onClearInitialTarget?: () => void;
   onSaveOverride: (override: DayOverride) => void;
+  onSaveMultipleOverrides?: (overrides: DayOverride[]) => void;
   onDeleteOverride: (id: string) => void;
   onSelectProfile: (id: string) => void;
 }
@@ -49,7 +52,10 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
   profiles,
   activeProfileId,
   dayOverrides,
+  initialTargetDay,
+  onClearInitialTarget,
   onSaveOverride,
+  onSaveMultipleOverrides,
   onDeleteOverride,
   onSelectProfile,
 }) => {
@@ -67,6 +73,25 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
 
   const activeProfile =
     profiles.find((p) => p.id === activeProfileId) || profiles[0];
+
+  // Auto open day details if initialTargetDay is passed
+  React.useEffect(() => {
+    if (initialTargetDay && initialTargetDay >= 1 && initialTargetDay <= 31) {
+      setSelectedDay(initialTargetDay);
+      const existing = dayOverrides.find(
+        (o) =>
+          o.profileId === activeProfile.id &&
+          o.jalaliYear === selectedYear &&
+          o.jalaliMonth === selectedMonth &&
+          o.jalaliDay === initialTargetDay
+      );
+      setEditingOverride(existing);
+      setIsModalOpen(true);
+      if (onClearInitialTarget) {
+        onClearInitialTarget();
+      }
+    }
+  }, [initialTargetDay, activeProfile.id, selectedYear, selectedMonth]);
 
   // Month navigation
   const handlePrevMonth = () => {
@@ -326,19 +351,28 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
                   o.jalaliDay === day
               );
 
+              // Calculate resolved shift for this specific day
+              const resolvedShift = resolveShiftForDate(
+                activeProfile,
+                { year: selectedYear, month: selectedMonth, day },
+                dayOverrides
+              );
+
               return (
                 <div
                   key={day}
                   onClick={() => handleOpenAddForDate(day)}
-                  className={`min-h-[75px] p-2 rounded-2xl border flex flex-col justify-between transition cursor-pointer hover:border-blue-500 hover:shadow-md ${
+                  className={`min-h-[85px] p-2 rounded-2xl border flex flex-col justify-between transition cursor-pointer hover:border-blue-500 hover:shadow-md ${
                     dayOverride?.type === 'leave'
-                      ? 'bg-pink-50 dark:bg-pink-950/40 border-pink-300 dark:border-pink-800 ring-1 ring-pink-400/50'
+                      ? 'bg-pink-50/80 dark:bg-pink-950/40 border-pink-300 dark:border-pink-800 ring-1 ring-pink-400/50'
                       : dayOverride?.type === 'swap'
-                      ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800 ring-1 ring-amber-400/50'
+                      ? 'bg-amber-50/90 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700 ring-2 ring-amber-400/60 shadow-xs'
+                      : dayOverride?.type === 'overtime'
+                      ? 'bg-orange-50/80 dark:bg-orange-950/40 border-orange-300 dark:border-orange-800'
                       : dayOverride?.type === 'note'
                       ? 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-300 dark:border-indigo-800'
                       : isToday
-                      ? 'bg-blue-50/50 dark:bg-blue-950/30 border-blue-400 dark:border-blue-700'
+                      ? 'bg-blue-50/50 dark:bg-blue-950/30 border-blue-400 dark:border-blue-700 shadow-xs'
                       : holiday
                       ? 'bg-rose-50/40 dark:bg-rose-950/20 border-rose-200 dark:border-rose-900/40'
                       : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800'
@@ -358,33 +392,55 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
                     </span>
 
                     {isToday && (
-                      <span className="text-[8px] bg-blue-900 text-white px-1 py-0.2 rounded-md">
+                      <span className="text-[8px] bg-blue-900 text-white px-1 py-0.2 rounded-md font-bold">
                         امروز
                       </span>
                     )}
                   </div>
 
-                  {/* Override tag if exists */}
+                  {/* Override tag or scheduled shift */}
                   {dayOverride ? (
-                    <div
-                      className={`text-[9px] font-black px-1.5 py-0.5 rounded-lg leading-tight truncate text-center ${
-                        dayOverride.type === 'leave'
-                          ? 'bg-pink-600 text-white'
+                    <div className="space-y-1">
+                      <div
+                        className={`text-[9px] font-black px-1.5 py-0.5 rounded-lg leading-tight truncate text-center shadow-2xs ${
+                          dayOverride.type === 'leave'
+                            ? 'bg-pink-600 text-white'
+                            : dayOverride.type === 'swap'
+                            ? 'bg-amber-500 text-slate-950'
+                            : dayOverride.type === 'overtime'
+                            ? 'bg-orange-600 text-white'
+                            : 'bg-indigo-600 text-white'
+                        }`}
+                      >
+                        {dayOverride.type === 'leave'
+                          ? `✈️ مرخصی ${dayOverride.leaveType === 'sick' ? 'استعلاجی' : 'استحقاقی'}`
                           : dayOverride.type === 'swap'
-                          ? 'bg-amber-500 text-slate-950'
-                          : 'bg-indigo-600 text-white'
-                      }`}
-                    >
-                      {dayOverride.type === 'leave'
-                        ? '✈️ مرخصی'
-                        : dayOverride.type === 'swap'
-                        ? `🔄 ${dayOverride.swapPerson || 'جابجایی'}`
-                        : '📝 یادداشت'}
+                          ? `🔄 تبادل: ${dayOverride.swapPerson || 'همکار'}`
+                          : dayOverride.type === 'overtime'
+                          ? `⚡ اضافه‌کاری (${toPersianDigits(dayOverride.overtimeHours || 0)}س)`
+                          : '📝 یادداشت'}
+                      </div>
+
+                      {/* Display current active shift under the swap */}
+                      <div
+                        className="text-[8px] font-bold px-1 py-0.5 rounded-md text-white truncate text-center shadow-2xs"
+                        style={{ backgroundColor: resolvedShift.displayColor }}
+                      >
+                        {resolvedShift.displayTitle}
+                      </div>
                     </div>
                   ) : (
-                    <span className="text-[9px] text-slate-300 dark:text-slate-600 self-center font-bold">
-                      + ثبت
-                    </span>
+                    <div className="space-y-0.5 text-center">
+                      <span
+                        className="text-[9px] font-bold px-1.5 py-0.5 rounded-md text-white truncate block text-center shadow-2xs"
+                        style={{ backgroundColor: resolvedShift.displayColor }}
+                      >
+                        {resolvedShift.displayTitle}
+                      </span>
+                      <span className="text-[8px] text-slate-400 dark:text-slate-500 block font-normal group-hover:text-blue-600">
+                        کلیک برای جابجایی
+                      </span>
+                    </div>
                   )}
                 </div>
               );
@@ -510,8 +566,18 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
           activeProfile={activeProfile}
           allProfiles={profiles}
           currentOverride={editingOverride}
+          dayOverrides={dayOverrides}
           onSaveOverride={(newOverride) => {
             onSaveOverride(newOverride);
+            setIsModalOpen(false);
+            setEditingOverride(undefined);
+          }}
+          onSaveMultipleOverrides={(newOverrides) => {
+            if (onSaveMultipleOverrides) {
+              onSaveMultipleOverrides(newOverrides);
+            } else {
+              newOverrides.forEach((o) => onSaveOverride(o));
+            }
             setIsModalOpen(false);
             setEditingOverride(undefined);
           }}

@@ -110,6 +110,7 @@ export default function App() {
   const [isCompareModalOpen, setIsCompareModalOpen] = useState(false);
   const [isBackupRestoreOpen, setIsBackupRestoreOpen] = useState(false);
   const [isSleepEnergyOpen, setIsSleepEnergyOpen] = useState(false);
+  const [swapsInitialDay, setSwapsInitialDay] = useState<number | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -292,6 +293,31 @@ export default function App() {
       console.error('Failed to save override:', e);
     }
     showToast('تغییر روز / جابجایی با موفقیت ثبت شد.');
+  };
+
+  const handleSaveMultipleOverrides = (newOverrides: DayOverride[]) => {
+    let updated = [...dayOverrides];
+    for (const ov of newOverrides) {
+      const existingIndex = updated.findIndex(
+        (o) =>
+          o.profileId === ov.profileId &&
+          o.jalaliYear === ov.jalaliYear &&
+          o.jalaliMonth === ov.jalaliMonth &&
+          o.jalaliDay === ov.jalaliDay
+      );
+      if (existingIndex >= 0) {
+        updated[existingIndex] = ov;
+      } else {
+        updated.push(ov);
+      }
+    }
+    setDayOverrides(updated);
+    try {
+      localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(updated));
+    } catch (e) {
+      console.error('Failed to save multiple overrides:', e);
+    }
+    showToast('تبادل متقابل شیفت برای هر دو همکار در تقویم ثبت گردید.');
   };
 
   const handleDeleteOverride = (id: string) => {
@@ -641,6 +667,9 @@ export default function App() {
                   setActiveProfileId(pId);
                   handleUpdateSettings({ activeProfileId: pId });
                 }
+                if (targetDay) {
+                  setSwapsInitialDay(targetDay);
+                }
                 setActiveTab('swaps_leaves');
               }}
             />
@@ -651,7 +680,10 @@ export default function App() {
               profiles={profiles}
               activeProfileId={activeProfileId}
               dayOverrides={dayOverrides}
+              initialTargetDay={swapsInitialDay}
+              onClearInitialTarget={() => setSwapsInitialDay(null)}
               onSaveOverride={handleSaveOverride}
+              onSaveMultipleOverrides={handleSaveMultipleOverrides}
               onDeleteOverride={handleDeleteOverride}
               onSelectProfile={(pId) => {
                 setActiveProfileId(pId);

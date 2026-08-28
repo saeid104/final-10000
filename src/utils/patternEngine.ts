@@ -497,16 +497,33 @@ export function resolveShiftForDate(
       displayTime = 'مرخصی ثبت‌شده';
     } else if (override.type === 'swap') {
       isSwap = true;
-      isWorkDay = override.swapDirection === 'take_shift';
-      isOff = override.swapDirection === 'give_shift';
-      displayTitle =
-        override.swapDirection === 'take_shift'
-          ? `شیفت جابجایی (بجای ${override.swapPerson || 'همکار'})`
-          : `جابجایی و آف (توسط ${override.swapPerson || 'همکار'})`;
-      displayColor = '#eab308'; // Gold
+      const hasExplicitTitle = Boolean(override.shiftTitle);
+      const isOffShift =
+        override.shiftTitle?.includes('استراحت') ||
+        override.shiftTitle?.includes('آف') ||
+        override.swapDirection === 'give_shift';
+      isOff = isOffShift;
+      isWorkDay = !isOffShift;
+
+      if (override.swapDirection === 'give_and_take') {
+        displayTitle = override.shiftTitle
+          ? `${override.shiftTitle} (تبادل با ${override.swapPerson || 'همکار'})`
+          : `تبادل متقابل (با ${override.swapPerson || 'همکار'})`;
+      } else if (hasExplicitTitle) {
+        displayTitle = `${override.shiftTitle} (بجای ${override.swapPerson || 'همکار'})`;
+      } else {
+        displayTitle =
+          override.swapDirection === 'take_shift'
+            ? `شیفت جابجایی (بجای ${override.swapPerson || 'همکار'})`
+            : `جابجایی و آف (توسط ${override.swapPerson || 'همکار'})`;
+      }
+
+      displayColor = override.customColor || (isOff ? '#06b6d4' : '#eab308');
       displayTime =
         override.startTime && override.endTime
           ? `${override.startTime} تا ${override.endTime}`
+          : isOff
+          ? 'استراحت / آف (جابجاشده)'
           : 'جابجایی شیفت';
     } else if (override.type === 'overtime') {
       isWorkDay = true;

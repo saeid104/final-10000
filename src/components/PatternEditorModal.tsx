@@ -327,364 +327,222 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
           </button>
         </div>
 
-        {/* 1. Quick Presets Section (Dropdown + Expandable List) */}
-        <div className="p-4 rounded-2xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900/40 space-y-3">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-amber-500" />
-              <div>
-                <span className="text-xs font-black text-blue-950 dark:text-sky-200 block">
-                  انتخاب نوع الگو از لیست کشویی الگوهای سریع
-                </span>
-                <span className="text-[11px] text-blue-800/80 dark:text-sky-400">
-                  جهت اعمال فوری چرخه، الگوی کاری خود را از لیست زیر انتخاب فرمایید:
-                </span>
-              </div>
+        {/* 1. Quick Presets Section (Interactive Dropdown Selector) */}
+        <div className="p-4 rounded-2xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900/40 space-y-2.5">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-amber-500" />
+            <div>
+              <span className="text-xs font-black text-blue-950 dark:text-sky-200 block">
+                انتخاب سریع نوع الگو
+              </span>
+              <span className="text-[11px] text-blue-800/80 dark:text-sky-400">
+                برای اعمال فوری چرخه شیفت، از منوی بازشونده زیر الگوی کاری خود را انتخاب فرمایید:
+              </span>
             </div>
+          </div>
 
+          {/* Primary Quick-Select Dropdown Button */}
+          <div className="relative">
             <button
               type="button"
-              onClick={() => setIsTemplateListOpen(!isTemplateListOpen)}
-              className="px-3 py-1.5 bg-blue-900 hover:bg-blue-800 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+              onClick={() => setIsTemplateDropdownOpen(!isTemplateDropdownOpen)}
+              className="w-full flex items-center justify-between p-3 bg-white dark:bg-slate-900 border-2 border-blue-400 dark:border-blue-700 hover:border-blue-600 rounded-2xl shadow-xs transition-all cursor-pointer text-right"
             >
-              <span>{isTemplateListOpen ? 'بستن کارت‌های الگو' : '📋 نمایش کاتالوگ الگوها'}</span>
-            </button>
-          </div>
-
-          {/* Primary Dropdown Selection (لیست بازشونده تعاملی و کاربردی برای کاربر) */}
-          <div className="space-y-2">
-            <label className="text-[11px] font-black text-blue-950 dark:text-sky-300 flex items-center justify-between">
-              <span>لیست بازشونده انتخاب سریع نوع الگو:</span>
-              <span className="text-[10px] text-blue-800 dark:text-sky-400 font-normal">
-                (روی دکمه زیر کلیک کنید تا منوی بازشونده الگوها نمایش داده شود)
-              </span>
-            </label>
-
-            {/* Custom Interactive Expandable Dropdown Button */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setIsTemplateDropdownOpen(!isTemplateDropdownOpen)}
-                className="w-full flex items-center justify-between p-3 bg-white dark:bg-slate-900 border-2 border-blue-400 dark:border-blue-700 hover:border-blue-600 rounded-2xl shadow-xs transition-all cursor-pointer text-right"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-xl bg-blue-100 dark:bg-blue-950 text-blue-900 dark:text-sky-300 flex items-center justify-center shrink-0">
-                    <Sparkles className="w-4 h-4 text-amber-500" />
-                  </div>
-                  <div className="truncate">
-                    <span className="text-xs font-black text-slate-900 dark:text-white block truncate">
-                      {presetList.find((p) => p.id === selectedPresetId)?.name
-                        ? `الگوی انتخاب‌شده: ${presetList.find((p) => p.id === selectedPresetId)?.name}`
-                        : '▼ برای انتخاب سریع الگو کلیک کنید (لیست بازشونده)...'}
-                    </span>
-                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block truncate">
-                      {presetList.find((p) => p.id === selectedPresetId)?.description ||
-                        'شامل ۲ روز ۲ شب، ۲۴ ساعته، اقماری، بیمارستانی، اداری و...'}
-                    </span>
-                  </div>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-blue-100 dark:bg-blue-950 text-blue-900 dark:text-sky-300 flex items-center justify-center shrink-0">
+                  <Sparkles className="w-4 h-4 text-amber-500" />
                 </div>
-                <ChevronDown
-                  className={`w-5 h-5 text-blue-600 dark:text-sky-400 transition-transform duration-200 shrink-0 ${
-                    isTemplateDropdownOpen ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
-
-              {/* Expandable Open Dropdown List */}
-              {isTemplateDropdownOpen && (
-                <div className="mt-2 p-2.5 bg-white dark:bg-slate-900 border-2 border-blue-300 dark:border-blue-700 rounded-2xl shadow-xl space-y-2 max-h-80 overflow-y-auto z-30 animate-in fade-in zoom-in-95">
-                  <div className="p-1">
-                    <input
-                      type="text"
-                      value={templateSearchQuery}
-                      onChange={(e) => setTemplateSearchQuery(e.target.value)}
-                      placeholder="🔍 جستجو در نام یا نوع الگو (مثلاً: ۲ روز ۲ شب، ۲۴ ساعته، اقماری)..."
-                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    {/* Standard Templates */}
-                    <div className="text-[10px] font-black text-slate-400 px-2 pt-1">
-                      🏭 الگوهای استاندارد صنعتی و اداری:
-                    </div>
-                    {filteredPresets
-                      .filter((p) => !p.isCustom)
-                      .map((preset) => {
-                        const totalDays = preset.steps.reduce(
-                          (acc, s) => acc + (s.durationDays || 1),
-                          0
-                        );
-                        const isSelected = preset.id === selectedPresetId;
-                        return (
-                          <div
-                            key={preset.id}
-                            onClick={() => handleApplyTemplate(preset)}
-                            className={`p-2.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-2 ${
-                              isSelected
-                                ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-500 ring-1 ring-blue-500'
-                                : 'bg-white dark:bg-slate-800/40 border-slate-100 dark:border-slate-800 hover:border-blue-300 hover:bg-slate-50 dark:hover:bg-slate-800'
-                            }`}
-                          >
-                            <div className="space-y-1 text-right flex-1 min-w-0">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <span className="text-xs font-black text-slate-900 dark:text-white">
-                                  {preset.name}
-                                </span>
-                                <span className="text-[10px] px-2 py-0.5 rounded-md bg-blue-100 dark:bg-blue-950 text-blue-900 dark:text-sky-300 font-bold">
-                                  چرخه {toPersianDigits(totalDays)} روزه
-                                </span>
-                              </div>
-                              {preset.description && (
-                                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                                  {preset.description}
-                                </p>
-                              )}
-                              {/* Visual Shift Steps Pills */}
-                              <div className="flex items-center gap-1 flex-wrap pt-0.5">
-                                {preset.steps.map((step, sIdx) => (
-                                  <span
-                                    key={sIdx}
-                                    className="text-[9px] font-bold px-1.5 py-0.5 rounded-md text-white shadow-2xs"
-                                    style={{ backgroundColor: step.color || '#3b82f6' }}
-                                  >
-                                    {step.title} ({toPersianDigits(step.durationDays || 1)} روز)
-                                  </span>
-                                ))}
-                              </div>
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleApplyTemplate(preset);
-                              }}
-                              className="px-3 py-1.5 bg-blue-900 hover:bg-blue-800 text-white rounded-lg text-xs font-black shrink-0 cursor-pointer shadow-xs transition"
-                            >
-                              اعمال این الگو
-                            </button>
-                          </div>
-                        );
-                      })}
-
-                    {/* Custom Templates */}
-                    {filteredPresets.some((p) => p.isCustom) && (
-                      <>
-                        <div className="text-[10px] font-black text-slate-400 px-2 pt-2">
-                          👤 الگوهای شخصی و سفارشی شما:
-                        </div>
-                        {filteredPresets
-                          .filter((p) => p.isCustom)
-                          .map((preset) => {
-                            const totalDays = preset.steps.reduce(
-                              (acc, s) => acc + (s.durationDays || 1),
-                              0
-                            );
-                            const isSelected = preset.id === selectedPresetId;
-                            return (
-                              <div
-                                key={preset.id}
-                                onClick={() => handleApplyTemplate(preset)}
-                                className={`p-2.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-2 ${
-                                  isSelected
-                                    ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-500 ring-1 ring-amber-500'
-                                    : 'bg-white dark:bg-slate-800/40 border-slate-100 dark:border-slate-800 hover:border-amber-300 hover:bg-slate-50 dark:hover:bg-slate-800'
-                                }`}
-                              >
-                                <div className="space-y-1 text-right flex-1 min-w-0">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-xs font-black text-slate-900 dark:text-white">
-                                      ⭐️ {preset.name}
-                                    </span>
-                                    <span className="text-[10px] px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-300 font-bold">
-                                      چرخه {toPersianDigits(totalDays)} روزه
-                                    </span>
-                                  </div>
-                                  {preset.description && (
-                                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                                      {preset.description}
-                                    </p>
-                                  )}
-                                  <div className="flex items-center gap-1 flex-wrap pt-0.5">
-                                    {preset.steps.map((step, sIdx) => (
-                                      <span
-                                        key={sIdx}
-                                        className="text-[9px] font-bold px-1.5 py-0.5 rounded-md text-white shadow-2xs"
-                                        style={{ backgroundColor: step.color || '#eab308' }}
-                                      >
-                                        {step.title} ({toPersianDigits(step.durationDays || 1)} روز)
-                                      </span>
-                                    ))}
-                                  </div>
-                                </div>
-
-                                <div className="flex items-center gap-1">
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      if (window.confirm(`آیا از حذف الگوی «${preset.name}» اطمینان دارید؟`)) {
-                                        deleteCustomPresetTemplate(preset.id);
-                                        setPresetList(getAllPresetTemplates());
-                                      }
-                                    }}
-                                    className="p-1 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition text-xs cursor-pointer"
-                                    title="حذف این الگو"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleApplyTemplate(preset);
-                                    }}
-                                    className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-lg text-xs font-black shrink-0 cursor-pointer shadow-xs transition"
-                                  >
-                                    اعمال این الگو
-                                  </button>
-                                </div>
-                              </div>
-                            );
-                          })}
-                      </>
-                    )}
-                  </div>
+                <div className="truncate">
+                  <span className="text-xs font-black text-slate-900 dark:text-white block truncate">
+                    {presetList.find((p) => p.id === selectedPresetId)?.name
+                      ? `الگوی انتخاب‌شده: ${presetList.find((p) => p.id === selectedPresetId)?.name}`
+                      : '▼ برای انتخاب سریع الگو کلیک کنید...'}
+                  </span>
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block truncate">
+                    {presetList.find((p) => p.id === selectedPresetId)?.description ||
+                      'شامل ۲ روز ۲ شب، ۲۴ ساعته، اقماری، بیمارستانی، اداری و...'}
+                  </span>
                 </div>
-              )}
-            </div>
-
-            {/* Native Select fallback & companion */}
-            <div className="pt-1">
-              <select
-                aria-label="انتخاب نوع الگوی شیفت"
-                value={selectedPresetId}
-                onChange={(e) => {
-                  const found = presetList.find((p) => p.id === e.target.value);
-                  if (found) {
-                    handleApplyTemplate(found);
-                  }
-                }}
-                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-800 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 shadow-xs focus:ring-2 focus:ring-blue-500 focus:border-blue-500 cursor-pointer"
-              >
-                <option value="" disabled>
-                  ▼ یا از این منوی گزینه‌ها انتخاب نمایید...
-                </option>
-                {presetList.filter((p) => !p.isCustom).length > 0 && (
-                  <optgroup label="🏭 الگوهای استاندارد صنعتی و اداری">
-                    {presetList
-                      .filter((p) => !p.isCustom)
-                      .map((preset) => {
-                        const totalDays = preset.steps.reduce(
-                          (acc, s) => acc + (s.durationDays || 1),
-                          0
-                        );
-                        return (
-                          <option key={preset.id} value={preset.id}>
-                            {preset.name} — ({toPersianDigits(totalDays)} روزه: {preset.description})
-                          </option>
-                        );
-                      })}
-                  </optgroup>
-                )}
-                {presetList.filter((p) => p.isCustom).length > 0 && (
-                  <optgroup label="👤 الگوهای شخصی و سفارشی شما">
-                    {presetList
-                      .filter((p) => p.isCustom)
-                      .map((preset) => {
-                        const totalDays = preset.steps.reduce(
-                          (acc, s) => acc + (s.durationDays || 1),
-                          0
-                        );
-                        return (
-                          <option key={preset.id} value={preset.id}>
-                            ⭐️ {preset.name} — ({toPersianDigits(totalDays)} روزه)
-                          </option>
-                        );
-                      })}
-                  </optgroup>
-                )}
-              </select>
-            </div>
-          </div>
-
-          {/* Expandable Catalog / Search View if user clicks "نمایش کاتالوگ الگوها" */}
-          {isTemplateListOpen && (
-            <div className="space-y-2.5 pt-2 border-t border-blue-200 dark:border-blue-900/50 animate-in fade-in">
-              <input
-                type="text"
-                value={templateSearchQuery}
-                onChange={(e) => setTemplateSearchQuery(e.target.value)}
-                placeholder="🔍 جستجو در الگوهای آماده (مثلاً: ۲ روز ۲ شب، ۲۴ ساعته، ۸ ساعته)..."
-                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-800 rounded-xl text-xs font-bold"
+              </div>
+              <ChevronDown
+                className={`w-5 h-5 text-blue-600 dark:text-sky-400 transition-transform duration-200 shrink-0 ${
+                  isTemplateDropdownOpen ? 'rotate-180' : ''
+                }`}
               />
+            </button>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-60 overflow-y-auto p-1">
-                {filteredPresets.map((preset) => {
-                  const totalDays = preset.steps.reduce((acc, s) => acc + (s.durationDays || 1), 0);
-                  return (
-                    <div
-                      key={preset.id}
-                      className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-800/70 hover:border-blue-500 dark:hover:border-sky-400 transition shadow-xs flex flex-col justify-between gap-2"
-                    >
-                      <div>
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="text-xs font-black text-slate-900 dark:text-white">
-                            {preset.name}
-                          </span>
-                          {preset.isCustom ? (
-                            <span className="text-[10px] bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 font-bold px-1.5 py-0.5 rounded-md">
-                              الگوی شخصی
-                            </span>
-                          ) : (
-                            <span className="text-[10px] bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-sky-300 font-bold px-1.5 py-0.5 rounded-md">
-                              استاندارد
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">
-                          {preset.description}
-                        </p>
-                      </div>
+            {/* Expandable Open Dropdown List */}
+            {isTemplateDropdownOpen && (
+              <div className="mt-2 p-2.5 bg-white dark:bg-slate-900 border-2 border-blue-300 dark:border-blue-700 rounded-2xl shadow-xl space-y-2 max-h-80 overflow-y-auto z-30 animate-in fade-in zoom-in-95">
+                <div className="p-1">
+                  <input
+                    type="text"
+                    value={templateSearchQuery}
+                    onChange={(e) => setTemplateSearchQuery(e.target.value)}
+                    placeholder="🔍 جستجو در نام یا نوع الگو (مثلاً: ۲ روز ۲ شب، ۲۴ ساعته، اقماری)..."
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200"
+                  />
+                </div>
 
-                      <div className="flex items-center justify-between pt-1 border-t border-slate-100 dark:border-slate-800">
-                        <span className="text-[10px] font-bold text-slate-400">
-                          چرخه: {toPersianDigits(totalDays)} روزه ({toPersianDigits(preset.steps.length)} گام)
-                        </span>
-
-                        <div className="flex items-center gap-1">
-                          {preset.isCustom && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (window.confirm(`آیا از حذف الگوی «${preset.name}» اطمینان دارید؟`)) {
-                                  deleteCustomPresetTemplate(preset.id);
-                                  setPresetList(getAllPresetTemplates());
-                                }
-                              }}
-                              className="p-1 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition text-xs cursor-pointer"
-                              title="حذف این الگو"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
+                <div className="space-y-1">
+                  {/* Standard Templates */}
+                  <div className="text-[10px] font-black text-slate-400 px-2 pt-1">
+                    🏭 الگوهای استاندارد صنعتی و اداری:
+                  </div>
+                  {filteredPresets
+                    .filter((p) => !p.isCustom)
+                    .map((preset) => {
+                      const totalDays = preset.steps.reduce(
+                        (acc, s) => acc + (s.durationDays || 1),
+                        0
+                      );
+                      const isSelected = preset.id === selectedPresetId;
+                      return (
+                        <div
+                          key={preset.id}
+                          onClick={() => {
+                            handleApplyTemplate(preset);
+                            setIsTemplateDropdownOpen(false);
+                          }}
+                          className={`p-2.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                            isSelected
+                              ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-500 ring-1 ring-blue-500'
+                              : 'bg-white dark:bg-slate-800/40 border-slate-100 dark:border-slate-800 hover:border-blue-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                          }`}
+                        >
+                          <div className="space-y-1 text-right flex-1 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-xs font-black text-slate-900 dark:text-white">
+                                {preset.name}
+                              </span>
+                              <span className="text-[10px] px-2 py-0.5 rounded-md bg-blue-100 dark:bg-blue-950 text-blue-900 dark:text-sky-300 font-bold">
+                                چرخه {toPersianDigits(totalDays)} روزه
+                              </span>
+                            </div>
+                            {preset.description && (
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                {preset.description}
+                              </p>
+                            )}
+                            {/* Visual Shift Steps Pills */}
+                            <div className="flex items-center gap-1 flex-wrap pt-0.5">
+                              {preset.steps.map((step, sIdx) => (
+                                <span
+                                  key={sIdx}
+                                  className="text-[9px] font-bold px-1.5 py-0.5 rounded-md text-white shadow-2xs"
+                                  style={{ backgroundColor: step.color || '#3b82f6' }}
+                                >
+                                  {step.title} ({toPersianDigits(step.durationDays || 1)} روز)
+                                </span>
+                              ))}
+                            </div>
+                          </div>
 
                           <button
                             type="button"
-                            onClick={() => handleApplyTemplate(preset)}
-                            className="px-3 py-1 bg-blue-900 hover:bg-blue-800 text-white rounded-lg font-black text-xs transition cursor-pointer"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleApplyTemplate(preset);
+                              setIsTemplateDropdownOpen(false);
+                            }}
+                            className="px-3 py-1.5 bg-blue-900 hover:bg-blue-800 text-white rounded-lg text-xs font-black shrink-0 cursor-pointer shadow-xs transition"
                           >
-                            اعمال این الگو
+                            اعمال
                           </button>
                         </div>
+                      );
+                    })}
+
+                  {/* Custom Templates */}
+                  {filteredPresets.some((p) => p.isCustom) && (
+                    <>
+                      <div className="text-[10px] font-black text-slate-400 px-2 pt-2">
+                        👤 الگوهای شخصی و سفارشی شما:
                       </div>
-                    </div>
-                  );
-                })}
+                      {filteredPresets
+                        .filter((p) => p.isCustom)
+                        .map((preset) => {
+                          const totalDays = preset.steps.reduce(
+                            (acc, s) => acc + (s.durationDays || 1),
+                            0
+                          );
+                          const isSelected = preset.id === selectedPresetId;
+                          return (
+                            <div
+                              key={preset.id}
+                              onClick={() => {
+                                handleApplyTemplate(preset);
+                                setIsTemplateDropdownOpen(false);
+                              }}
+                              className={`p-2.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                                isSelected
+                                  ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-500 ring-1 ring-amber-500'
+                                  : 'bg-white dark:bg-slate-800/40 border-slate-100 dark:border-slate-800 hover:border-amber-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                              }`}
+                            >
+                              <div className="space-y-1 text-right flex-1 min-w-0">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="text-xs font-black text-slate-900 dark:text-white">
+                                    ⭐️ {preset.name}
+                                  </span>
+                                  <span className="text-[10px] px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-300 font-bold">
+                                    چرخه {toPersianDigits(totalDays)} روزه
+                                  </span>
+                                </div>
+                                {preset.description && (
+                                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                    {preset.description}
+                                  </p>
+                                )}
+                                <div className="flex items-center gap-1 flex-wrap pt-0.5">
+                                  {preset.steps.map((step, sIdx) => (
+                                    <span
+                                      key={sIdx}
+                                      className="text-[9px] font-bold px-1.5 py-0.5 rounded-md text-white shadow-2xs"
+                                      style={{ backgroundColor: step.color || '#eab308' }}
+                                    >
+                                      {step.title} ({toPersianDigits(step.durationDays || 1)} روز)
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (window.confirm(`آیا از حذف الگوی «${preset.name}» اطمینان دارید؟`)) {
+                                      deleteCustomPresetTemplate(preset.id);
+                                      setPresetList(getAllPresetTemplates());
+                                    }
+                                  }}
+                                  className="p-1 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition text-xs cursor-pointer"
+                                  title="حذف این الگو"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleApplyTemplate(preset);
+                                    setIsTemplateDropdownOpen(false);
+                                  }}
+                                  className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-lg text-xs font-black shrink-0 cursor-pointer shadow-xs transition"
+                                >
+                                  اعمال
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                    </>
+                  )}
+                </div>
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -1101,9 +959,6 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
                           }
                           className="w-7 h-7 rounded-lg cursor-pointer border border-slate-200 dark:border-slate-700 p-0.5 bg-transparent"
                         />
-                        <span className="text-[11px] text-slate-500 font-mono">
-                          {step.color}
-                        </span>
                       </div>
                     </div>
                   </div>

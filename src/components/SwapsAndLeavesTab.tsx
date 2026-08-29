@@ -2,24 +2,16 @@ import React, { useState } from 'react';
 import {
   Plus,
   Calendar,
-  ArrowRightLeft,
-  Sun,
-  Moon,
-  Trash2,
-  Filter,
   FileText,
-  Clock,
-  Sparkles,
-  Plane,
   HeartHandshake,
-  CheckCircle2,
   Users,
-  UserCheck,
   ChevronRight,
   ChevronLeft,
-  X,
+  ChevronDown,
   Edit2,
+  Trash2,
   CalendarDays,
+  Check,
 } from 'lucide-react';
 import { ShiftProfile, DayOverride } from '../types';
 import {
@@ -27,7 +19,6 @@ import {
   MONTH_NAMES_FA,
   WEEKDAY_NAMES_FA,
   getTodayJalali,
-  formatJalaliReadable,
   getDaysInJalaliMonth,
   jalaliToGregorian,
 } from '../utils/jalali';
@@ -61,7 +52,8 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
 }) => {
   const today = getTodayJalali();
   const [viewMode, setViewMode] = useState<'calendar' | 'list'>('calendar');
-  const [filterType, setFilterType] = useState<'all' | 'leave' | 'swap' | 'note'>('all');
+  const [filterType, setFilterType] = useState<'all' | 'leave' | 'swap'>('all');
+  const [isColleagueMenuOpen, setIsColleagueMenuOpen] = useState(false);
 
   // Selected date for calendar view and adding
   const [selectedYear, setSelectedYear] = useState(today.year);
@@ -149,86 +141,99 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
 
   return (
     <div className="space-y-4 pb-20 animate-in fade-in duration-300 text-right">
-      {/* Registered Personnel Selector Bar */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 sm:p-5 shadow-sm space-y-3">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-blue-100 dark:bg-blue-950 text-blue-900 dark:text-sky-400 flex items-center justify-center font-bold">
-              <Users className="w-4 h-4" />
+      {/* 1. Sleek Dropdown Colleague Selector Bar */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 shadow-sm relative">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-blue-900 text-white flex items-center justify-center font-bold shadow-xs">
+              <Users className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
-                انتخاب همکار ({toPersianDigits(profiles.length)} نفر ثبت‌شده)
-              </h3>
-              <p className="text-[11px] text-slate-400">
-                جهت مشاهده تقویم، ثبت مرخصی، جابجایی نوبت و بررسی مانده مرخصی
-              </p>
+              <span className="text-[11px] font-bold text-slate-400 block">
+                همکار فعال جهت مدیریت جابجایی و مرخصی:
+              </span>
+              <div className="flex items-center gap-2 mt-0.5">
+                <span
+                  className="w-3 h-3 rounded-full shrink-0"
+                  style={{ backgroundColor: activeProfile.color || '#1e3a8a' }}
+                />
+                <span className="text-sm font-black text-slate-900 dark:text-white">
+                  {activeProfile.personName || activeProfile.name}
+                </span>
+                <span className="text-[10px] px-2 py-0.5 rounded-lg bg-blue-100 dark:bg-blue-950 text-blue-900 dark:text-sky-300 font-bold">
+                  {getPatternSummaryLabel(activeProfile.patternSteps)}
+                </span>
+              </div>
             </div>
           </div>
-        </div>
 
-        {/* Personnel Pills List */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
-          {profiles.map((p) => {
-            const isSelected = p.id === activeProfile.id;
-            const isSamePattern = arePatternsEqual(p.patternSteps, activeProfile.patternSteps);
-            const pOverridesCount = dayOverrides.filter((o) => o.profileId === p.id).length;
-            const pPatternSummary = getPatternSummaryLabel(p.patternSteps);
-            return (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => onSelectProfile(p.id)}
-                className={`px-3.5 py-2 rounded-2xl font-bold flex items-center gap-2 transition-all shrink-0 cursor-pointer border ${
-                  isSelected
-                    ? 'bg-blue-900 text-white shadow-md border-blue-900 ring-2 ring-blue-500/50'
-                    : isSamePattern
-                    ? 'bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-900 dark:text-emerald-200 border-emerald-300 dark:border-emerald-800 hover:bg-emerald-100'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'
-                }`}
-              >
-                <div
-                  className="w-2.5 h-2.5 rounded-full shrink-0"
-                  style={{ backgroundColor: p.color || '#3b82f6' }}
-                />
-                <div className="text-right">
-                  <div className="flex items-center gap-1">
-                    <span>{p.personName || p.name}</span>
-                    <span
-                      className={`text-[9px] px-1 py-0.2 rounded-md ${
-                        isSelected
-                          ? 'bg-white/20 text-white'
-                          : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
-                      }`}
-                    >
-                      {pPatternSummary}
-                    </span>
-                  </div>
+          {/* Colleague Menu Button */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setIsColleagueMenuOpen(!isColleagueMenuOpen)}
+              className="px-3.5 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-2xl text-xs font-bold flex items-center gap-2 cursor-pointer transition border border-slate-200 dark:border-slate-700"
+            >
+              <span>تغییر همکار ({toPersianDigits(profiles.length)} نفر)</span>
+              <ChevronDown className={`w-4 h-4 transition-transform ${isColleagueMenuOpen ? 'rotate-180' : ''}`} />
+            </button>
+
+            {/* Dropdown Menu */}
+            {isColleagueMenuOpen && (
+              <div className="absolute left-0 mt-2 w-72 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl p-2 z-50 space-y-1">
+                <div className="px-3 py-1.5 text-[11px] font-bold text-slate-400 border-b border-slate-100 dark:border-slate-800">
+                  انتخاب همکار:
                 </div>
-                <span
-                  className={`text-[10px] px-1.5 py-0.2 rounded-full ${
-                    isSelected
-                      ? 'bg-white/20 text-white'
-                      : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-400'
-                  }`}
-                  title="تعداد رویدادهای ثبت شده"
-                >
-                  {toPersianDigits(pOverridesCount)}
-                </span>
-              </button>
-            );
-          })}
+                <div className="max-h-60 overflow-y-auto space-y-1">
+                  {profiles.map((p) => {
+                    const isSelected = p.id === activeProfile.id;
+                    const pOverridesCount = dayOverrides.filter((o) => o.profileId === p.id).length;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => {
+                          onSelectProfile(p.id);
+                          setIsColleagueMenuOpen(false);
+                        }}
+                        className={`w-full p-2.5 rounded-xl text-right flex items-center justify-between text-xs font-bold transition cursor-pointer ${
+                          isSelected
+                            ? 'bg-blue-900 text-white shadow-xs'
+                            : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: p.color || '#3b82f6' }}
+                          />
+                          <div>
+                            <div>{p.personName || p.name}</div>
+                            <div className={`text-[9px] ${isSelected ? 'text-blue-200' : 'text-slate-400'}`}>
+                              {getPatternSummaryLabel(p.patternSteps)}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          {pOverridesCount > 0 && (
+                            <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${isSelected ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'}`}>
+                              {toPersianDigits(pOverridesCount)}
+                            </span>
+                          )}
+                          {isSelected && <Check className="w-4 h-4 text-white" />}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Leave Balance Tracker (Iranian Labor Law) */}
-      <LeaveBalanceTracker
-        activeProfile={activeProfile}
-        dayOverrides={dayOverrides}
-        currentYear={today.year}
-      />
-
-      {/* Top Banner & Mode Switcher */}
+      {/* 2. Top Banner & Mode Switcher (Calendar Management & Swaps) */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 sm:p-5 shadow-sm space-y-3">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div>
@@ -301,7 +306,7 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
         </div>
       </div>
 
-      {/* VIEW 1: INTERACTIVE CALENDAR FOR SELECTING ANY DAY */}
+      {/* 3. VIEW 1: INTERACTIVE CALENDAR FOR SELECTING ANY DAY */}
       {viewMode === 'calendar' ? (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 sm:p-5 shadow-sm space-y-3">
           <div className="flex items-center justify-between">
@@ -369,8 +374,6 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
                       ? 'bg-amber-50/90 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700 ring-2 ring-amber-400/60 shadow-xs'
                       : dayOverride?.type === 'overtime'
                       ? 'bg-orange-50/80 dark:bg-orange-950/40 border-orange-300 dark:border-orange-800'
-                      : dayOverride?.type === 'note'
-                      ? 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-300 dark:border-indigo-800'
                       : isToday
                       ? 'bg-blue-50/50 dark:bg-blue-950/30 border-blue-400 dark:border-blue-700 shadow-xs'
                       : holiday
@@ -551,6 +554,13 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
           )}
         </div>
       )}
+
+      {/* 4. Leave Balance Tracker (Iranian Labor Law) — Located below the management section */}
+      <LeaveBalanceTracker
+        activeProfile={activeProfile}
+        dayOverrides={dayOverrides}
+        currentYear={today.year}
+      />
 
       {/* Modal for adding/editing override for the clicked date */}
       {isModalOpen && (

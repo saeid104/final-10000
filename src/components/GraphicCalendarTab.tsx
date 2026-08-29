@@ -3,25 +3,10 @@ import {
   ChevronLeft,
   ChevronRight,
   Plus,
-  Calendar,
-  Layers,
-  Sparkles,
   Users,
   Settings,
-  Clock,
-  Sun,
-  Moon,
-  Coffee,
-  HeartHandshake,
-  FileText,
-  HelpCircle,
-  TrendingUp,
-  AlertCircle,
-  Building2,
-  UserCheck,
   Edit2,
   Trash2,
-  Tag,
 } from 'lucide-react';
 import { ShiftProfile, DayOverride } from '../types';
 import {
@@ -29,21 +14,16 @@ import {
   getTodayJalali,
   MONTH_NAMES_FA,
   WEEKDAY_SHORT_FA,
-  WEEKDAY_NAMES_FA,
   getDaysInJalaliMonth,
   getWeekdayIndex,
-  formatJalaliReadable,
 } from '../utils/jalali';
-import { getEventsForMonth, getHolidayForDay } from '../utils/holidays';
+import { getHolidayForDay } from '../utils/holidays';
 import {
   resolveShiftForDate,
-  calculateProfileMonthStats,
   getPatternSummaryLabel,
 } from '../utils/patternEngine';
 import { PatternEditorModal } from './PatternEditorModal';
 import { DayShiftPreviewModal } from './DayShiftPreviewModal';
-import { HealthAdvisor } from './HealthAdvisor';
-import { LeaveBalanceTracker } from './LeaveBalanceTracker';
 
 interface GraphicCalendarTabProps {
   profiles: ShiftProfile[];
@@ -110,17 +90,6 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
     month: currentMonth,
     day: 1,
   });
-
-  // Calculate monthly stats for the active profile
-  const stats = calculateProfileMonthStats(
-    activeProfile,
-    currentYear,
-    currentMonth,
-    dayOverrides
-  );
-
-  // Month holidays & events
-  const monthEvents = getEventsForMonth(currentMonth);
 
   return (
     <div className="space-y-4 pb-20">
@@ -269,40 +238,6 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
           </div>
         </div>
 
-        {/* Psychology Color Legend Bar */}
-        <div className="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800/80">
-          <div className="flex items-center justify-between gap-2 overflow-x-auto pb-1 text-[11px] font-bold text-slate-600 dark:text-slate-300">
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span className="w-3 h-3 rounded-full bg-emerald-500 shadow-xs" />
-              <span>روزکار</span>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span className="w-3 h-3 rounded-full bg-indigo-600 shadow-xs" />
-              <span>شب‌کار</span>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span className="w-3 h-3 rounded-full bg-amber-500 shadow-xs" />
-              <span>عصرکار</span>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span className="w-3 h-3 rounded-full bg-purple-600 shadow-xs" />
-              <span>۲۴ ساعته</span>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span className="w-3 h-3 rounded-full bg-cyan-500 shadow-xs" />
-              <span>استراحت (آف)</span>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span className="w-3 h-3 rounded-full bg-pink-500 shadow-xs" />
-              <span>مرخصی</span>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span className="w-3 h-3 rounded-full bg-yellow-500 shadow-xs" />
-              <span>جابجایی</span>
-            </div>
-          </div>
-        </div>
-
         {/* Calendar Weekday Names */}
         <div className="grid grid-cols-7 gap-1 sm:gap-2 text-center text-xs font-black text-slate-400 py-1">
           {WEEKDAY_SHORT_FA.map((w, idx) => (
@@ -351,7 +286,7 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
               <button
                 key={`day-${day}`}
                 onClick={() => setSelectedDayDetails(day)}
-                className={`relative min-h-[82px] sm:min-h-[100px] p-2 sm:p-2.5 rounded-2xl text-right transition-all flex flex-col justify-between border cursor-pointer group hover:scale-[1.02] hover:shadow-md ${
+                className={`relative min-h-[86px] sm:min-h-[106px] p-2 sm:p-2.5 rounded-2xl text-right transition-all flex flex-col justify-between border cursor-pointer group hover:scale-[1.02] hover:shadow-md ${
                   isToday
                     ? 'ring-2 ring-blue-500 shadow-md'
                     : ''
@@ -373,12 +308,14 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
                     {toPersianDigits(day)}
                   </span>
 
-                  {/* Holiday Dot */}
+                  {/* Holiday Indicator */}
                   {holiday && (
                     <span
-                      className="w-2 h-2 rounded-full bg-rose-500 shrink-0"
+                      className="px-1 py-0.2 rounded text-[8px] sm:text-[9px] font-black bg-rose-100 dark:bg-rose-950/80 text-rose-600 dark:text-rose-300 truncate max-w-[65px]"
                       title={holiday.title}
-                    />
+                    >
+                      {holiday.title}
+                    </span>
                   )}
                 </div>
 
@@ -416,59 +353,7 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
             );
           })}
         </div>
-
-        {/* 4. Monthly Statistics Summary Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2">
-          <div className="p-3 bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/40 rounded-2xl">
-            <span className="text-[11px] text-emerald-800 dark:text-emerald-300 font-bold block">
-              روزهای کاری این ماه:
-            </span>
-            <span className="text-base sm:text-lg font-black text-emerald-900 dark:text-emerald-200 font-mono">
-              {toPersianDigits(stats.totalWorkDays)} <span className="text-xs font-normal">روز</span>
-            </span>
-          </div>
-
-          <div className="p-3 bg-cyan-50/70 dark:bg-cyan-950/30 border border-cyan-100 dark:border-cyan-900/40 rounded-2xl">
-            <span className="text-[11px] text-cyan-800 dark:text-cyan-300 font-bold block">
-              روزهای استراحت (آف):
-            </span>
-            <span className="text-base sm:text-lg font-black text-cyan-900 dark:text-cyan-200 font-mono">
-              {toPersianDigits(stats.totalOffDays)} <span className="text-xs font-normal">روز</span>
-            </span>
-          </div>
-
-          <div className="p-3 bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/40 rounded-2xl">
-            <span className="text-[11px] text-indigo-800 dark:text-indigo-300 font-bold block">
-              نوبت‌های شب‌کاری:
-            </span>
-            <span className="text-base sm:text-lg font-black text-indigo-900 dark:text-indigo-200 font-mono">
-              {toPersianDigits(stats.nightShiftsCount)} <span className="text-xs font-normal">نوبت</span>
-            </span>
-          </div>
-
-          <div className="p-3 bg-blue-50/70 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/40 rounded-2xl">
-            <span className="text-[11px] text-blue-800 dark:text-sky-300 font-bold block">
-              مجموع ساعت کار برآوردی:
-            </span>
-            <span className="text-base sm:text-lg font-black text-blue-900 dark:text-sky-200 font-mono">
-              {toPersianDigits(stats.totalHours)} <span className="text-xs font-normal">ساعت</span>
-            </span>
-          </div>
-        </div>
       </div>
-
-      {/* 5. Smart Leave Balance Tracker */}
-      <LeaveBalanceTracker
-        activeProfile={activeProfile}
-        dayOverrides={dayOverrides}
-        currentYear={currentYear}
-      />
-
-      {/* 6. Health & Circadian Assistant */}
-      <HealthAdvisor
-        activeProfile={activeProfile}
-        dayOverrides={dayOverrides}
-      />
 
       {/* Modals */}
       {isPatternModalOpen && (

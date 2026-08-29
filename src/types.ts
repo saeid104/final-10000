@@ -304,4 +304,8 @@ export interface AppSettings {
   isPremium?: boolean;
   serviceInfo?: TransitServiceInfo;
   alarmConfig?: ShiftAlarmConfig;
+  laborLawQuota?: {
+    annualEntitlementDays: number;
+    carriedOverDays: number;
+  };
 }

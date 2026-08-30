@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>شیفت‌یار - سامانه هوشمند تقویم و نوبت‌کاری</title>
+    <meta name="description" content="سامانه هوشمند تقویم، الگوهای نوبت‌کاری، مدیریت سرویس ایاب و ذهاب، گزارش کارکرد، اضافه‌کاری و مرخصی قانون کار" />
+    <meta name="theme-color" content="#1e3a8a" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="شیفت‌یار" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon-512.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <script type="module" crossorigin src="/assets/index-Bnj8fOSq.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-CQL0EKTJ.css">
+  </head>
+  <body class="bg-slate-100 dark:bg-slate-950">
+    <div id="root"></div>
+    <script>
+      // Service worker registration for seamless instant updates
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('/sw.js').then((registration) => {
+            // Check for updates on page load
+            registration.update();
+          }).catch(() => {});
+        });
+      }
+    </script>
+  </body>
+</html>

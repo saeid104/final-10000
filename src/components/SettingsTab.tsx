@@ -350,7 +350,27 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
         <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-400">
           <span>نسخه برنامه: {toPersianDigits(settings.appVersion)}</span>
-          <span>طراحی‌شده برای نوبت‌کاران ایران</span>
+          <button
+            type="button"
+            onClick={() => {
+              if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.getRegistrations().then((registrations) => {
+                  for (let registration of registrations) {
+                    registration.unregister();
+                  }
+                });
+              }
+              if ('caches' in window) {
+                caches.keys().then((names) => {
+                  for (let name of names) caches.delete(name);
+                });
+              }
+              window.location.reload();
+            }}
+            className="text-[11px] font-bold text-blue-800 dark:text-sky-400 hover:underline cursor-pointer flex items-center gap-1"
+          >
+            <span>🔄 تازه‌سازی و دریافت آخرین نسخه</span>
+          </button>
         </div>
       </div>
 

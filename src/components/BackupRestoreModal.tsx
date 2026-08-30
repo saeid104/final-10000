@@ -22,6 +22,7 @@ import {
 } from '../types';
 import { getTodayJalali, toPersianDigits } from '../utils/jalali';
 import { pushBackHandler } from '../utils/backButtonManager';
+import { downloadTextFile, shareOrDownloadFile } from '../utils/fileDownloader';
 
 interface BackupRestoreModalProps {
   isOpen: boolean;
@@ -160,18 +161,35 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
       ...extraData,
     };
 
-    const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(backupData, null, 2));
-    const downloadAnchor = document.createElement('a');
-    downloadAnchor.setAttribute('href', dataStr);
-    downloadAnchor.setAttribute('download', `shiftyar_backup_${today.year}_${today.month}_${today.day}.json`);
-    document.body.appendChild(downloadAnchor);
-    downloadAnchor.click();
-    downloadAnchor.remove();
+    const jsonContent = JSON.stringify(backupData, null, 2);
+    const fileName = `shiftyar_backup_${today.year}_${today.month}_${today.day}.json`;
 
-    setMessage({
-      text: 'فایل پشتیبان کامل با موفقیت دانلود شد. آن را در محلی امن نگهداری کنید.',
-      type: 'success',
-    });
+    // Download using Blob with UTF-8 support
+    const success = downloadTextFile(jsonContent, fileName, 'application/json;charset=utf-8');
+
+    if (success) {
+      setMessage({
+        text: `فایل پشتیبان کامل (${fileName}) با موفقیت دانلود شد. آن را در محلی امن نگهداری کنید.`,
+        type: 'success',
+      });
+    } else {
+      // Fallback
+      const blob = new Blob([jsonContent], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }, 1000);
+      setMessage({
+        text: 'فایل پشتیبان تولید و دانلود شد.',
+        type: 'success',
+      });
+    }
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {

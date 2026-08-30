@@ -419,6 +419,12 @@ export default function App() {
     rosterConfig?: GroupRosterConfig;
     settings?: AppSettings;
     transitExpenses?: TransitExpense[];
+    workshops?: any[];
+    workshopStaff?: any[];
+    workshopOverrides?: any[];
+    workshopMinQuorum?: number;
+    officialReport?: any;
+    customPresetPatterns?: any[];
   }) => {
     if (data.shifts) {
       setShifts(data.shifts);
@@ -448,6 +454,49 @@ export default function App() {
       } else {
         document.documentElement.classList.remove('dark');
       }
+    }
+    // Restore supervisor, workshop, and official report extra keys
+    try {
+      if (Array.isArray(data.workshops)) {
+        localStorage.setItem('shiftyar_workshops_list', JSON.stringify(data.workshops));
+      }
+      if (Array.isArray(data.workshopStaff)) {
+        localStorage.setItem('shiftyar_workshop_staff_list', JSON.stringify(data.workshopStaff));
+      }
+      if (Array.isArray(data.workshopOverrides)) {
+        localStorage.setItem('shiftyar_workshop_overrides_v2', JSON.stringify(data.workshopOverrides));
+      }
+      if (typeof data.workshopMinQuorum === 'number') {
+        localStorage.setItem('shiftyar_workshop_min_quorum', data.workshopMinQuorum.toString());
+      }
+      if (data.officialReport) {
+        if (data.officialReport.stations) {
+          localStorage.setItem('shiftyar_official_report_stations', JSON.stringify(data.officialReport.stations));
+        }
+        if (data.officialReport.drivers) {
+          localStorage.setItem('shiftyar_official_report_drivers', JSON.stringify(data.officialReport.drivers));
+        }
+        if (data.officialReport.contacts) {
+          localStorage.setItem('shiftyar_official_report_contacts', JSON.stringify(data.officialReport.contacts));
+        }
+        if (data.officialReport.manualShifts) {
+          localStorage.setItem('shiftyar_official_report_manual_shifts', JSON.stringify(data.officialReport.manualShifts));
+        }
+        if (data.officialReport.year) {
+          localStorage.setItem('shiftyar_official_report_year', data.officialReport.year.toString());
+        }
+        if (data.officialReport.month) {
+          localStorage.setItem('shiftyar_official_report_month', data.officialReport.month.toString());
+        }
+        if (data.officialReport.title) {
+          localStorage.setItem('shiftyar_official_report_title', data.officialReport.title);
+        }
+      }
+      if (Array.isArray(data.customPresetPatterns)) {
+        localStorage.setItem('shiftyar_custom_preset_patterns', JSON.stringify(data.customPresetPatterns));
+      }
+    } catch (e) {
+      console.warn('Error saving restored extra supervisor keys:', e);
     }
     showToast('تمامی اطلاعات با موفقیت بازیابی شدند.');
   };

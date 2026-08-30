@@ -53,7 +53,7 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({
         <div className="space-y-3 text-xs leading-relaxed text-slate-700 dark:text-slate-200">
           <div className="p-3 bg-amber-50 dark:bg-amber-950/40 rounded-2xl border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 space-y-2">
             <p className="font-black text-sm">
-              خوش آمدید! در ۵ دقیقه بر کل امکانات شیفت‌یار مسلط شوید:
+              خوش آمدید! در ۵ مرحله ساده بر کل شیفت‌یار مسلط شوید:
             </p>
             <ol className="list-decimal list-inside space-y-2 text-xs font-medium">
               <li>
@@ -69,9 +69,22 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({
                 <strong>میز کار سرپرست و فرم گزارش رسمی ماهانه:</strong> از تب «میز کار سرپرست» می‌توانید چیدمان پرسنل کارگاه‌ها را مدیریت کنید، کسری شیفت را پایش کنید و در بخش «فرم گزارش رسمی ماه (طرح اصفهان)» جدول ۳۱ روزه آماده چاپ و خروجی اکسل را دریافت کنید.
               </li>
               <li>
-                <strong>کلید بازگشت (Back) در گوشی و نصب برنامه:</strong> هنگام زدن دکمه Back گوشی، پنجره‌ها یک مرحله به عقب برمی‌گردند تا ناخواسته از برنامه خارج نشوید. برای خروج کامل کافیست دوبار سریع دکمه بازگشت را بزنید.
+                <strong>کلید بازگشت (Back) در گوشی:</strong> هنگام زدن دکمه Back گوشی، پنجره‌ها یک مرحله به عقب برمی‌گردند تا ناخواسته از برنامه خارج نشوید.
               </li>
             </ol>
+          </div>
+
+          <div className="p-3 bg-blue-50 dark:bg-blue-950/40 rounded-2xl border border-blue-200 dark:border-blue-800 text-blue-900 dark:text-blue-200 space-y-1.5">
+            <p className="font-bold flex items-center gap-1.5">
+              <Smartphone className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400" />
+              <span>نصب آسان روی صفحه گوشی (آفلاین PWA):</span>
+            </p>
+            <p className="text-[11px]">
+              • <strong>اندروید (Chrome / سامسونگ):</strong> ۳ نقطه بالای مرورگر ➔ «افزودن به صفحه اصلی» (Add to Home screen) یا «نصب برنامه».
+            </p>
+            <p className="text-[11px]">
+              • <strong>آیفون (Safari):</strong> دکمه Share (مربع با فلش رو به بالا) ➔ «Add to Home Screen».
+            </p>
           </div>
         </div>
       ),

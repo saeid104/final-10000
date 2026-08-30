@@ -57,46 +57,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         </p>
       </div>
 
-      {/* PWA & Installation Section */}
-      <div className="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 text-white rounded-3xl p-4 sm:p-5 shadow-lg border border-blue-800/60 space-y-3">
-        <div className="flex items-center justify-between flex-wrap gap-2">
-          <div className="flex items-center gap-3">
-            <img
-              src="/icon-192.png"
-              alt="شیفت‌یار"
-              className="w-12 h-12 rounded-2xl shadow-md border-2 border-white/20 object-cover"
-              onError={(e) => {
-                (e.target as HTMLElement).style.display = 'none';
-              }}
-            />
-            <div>
-              <h3 className="text-sm font-black text-white flex items-center gap-2">
-                <span>نصب اپلیکیشن شیفت‌یار روی گوشی</span>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/30 text-emerald-200 border border-emerald-400/40">
-                  PWA فعال
-                </span>
-              </h3>
-              <p className="text-xs text-blue-200">
-                استفاده آفلاین بدون نیاز به اینترنت، با آیکون اختصاصی و سرعت بالا
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="p-3 bg-white/10 rounded-2xl border border-white/10 text-xs text-blue-100 space-y-1.5 leading-relaxed">
-          <p className="font-bold text-white flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-            <span>راهنمای سریع نصب در گوشی:</span>
-          </p>
-          <p>
-            • <strong>در گوشی‌های اندروید (Chrome / مرورگر سامسونگ):</strong> روی منوی ۳ نقطه بالای مرورگر بزنید و گزینه <strong>«نصب برنامه» (Install App)</strong> یا <strong>«افزودن به صفحه اصلی» (Add to Home screen)</strong> را انتخاب کنید.
-          </p>
-          <p>
-            • <strong>در گوشی‌های آیفون (Safari):</strong> روی دکمه <strong>Share (اشتراک‌گذاری)</strong> در پایین صفحه بزنید و گزینه <strong>«Add to Home Screen»</strong> را لمس کنید.
-          </p>
-        </div>
-      </div>
-
       {/* Quick Action Tools Hub */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 shadow-sm space-y-3">
         <h3 className="text-xs font-black text-blue-900 dark:text-sky-400 uppercase tracking-wider flex items-center gap-1.5">

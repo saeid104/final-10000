@@ -26,7 +26,6 @@ import {
 } from '../utils/patternEngine';
 import { PatternEditorModal } from './PatternEditorModal';
 import { DayShiftPreviewModal } from './DayShiftPreviewModal';
-import { MonthlyStatsPieChart } from './MonthlyStatsPieChart';
 
 interface GraphicCalendarTabProps {
   profiles: ShiftProfile[];
@@ -407,14 +406,6 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
           );
         })()}
       </div>
-
-      {/* 5. Monthly Stats Pie Chart Component (Recharts) */}
-      <MonthlyStatsPieChart
-        activeProfile={activeProfile}
-        currentYear={currentYear}
-        currentMonth={currentMonth}
-        dayOverrides={dayOverrides}
-      />
 
       {/* Modals */}
       {isPatternModalOpen && (

@@ -9,29 +9,54 @@ import {
   AlertTriangle,
   Clock,
   Utensils,
-  Plus
+  Plus,
+  Minus,
+  CheckCircle2,
+  Heart,
+  Eye,
+  Flame,
+  Volume2,
+  RefreshCw,
+  BellRing,
+  Calendar,
+  ShieldAlert,
+  Zap,
+  Info,
+  CalendarCheck2,
 } from 'lucide-react';
-import { ShiftProfile, DayOverride } from '../types';
-import { getTodayJalali, toPersianDigits } from '../utils/jalali';
+import { ShiftProfile, DayOverride, ShiftType } from '../types';
+import {
+  getTodayJalali,
+  toPersianDigits,
+  MONTH_NAMES_FA,
+  WEEKDAY_NAMES_FA,
+  getWeekdayIndex,
+} from '../utils/jalali';
 import { resolveShiftForDate } from '../utils/patternEngine';
+import { getHolidayForDay, getEventForDay, getEventsForMonth } from '../utils/holidays';
 
 interface HealthAdvisorProps {
   activeProfile: ShiftProfile;
   dayOverrides: DayOverride[];
+  onOpenAlarmConfig?: () => void;
 }
 
 export const HealthAdvisor: React.FC<HealthAdvisorProps> = ({
   activeProfile,
   dayOverrides,
+  onOpenAlarmConfig,
 }) => {
   const today = getTodayJalali();
-  const currentShift = resolveShiftForDate(
-    activeProfile,
-    today,
-    dayOverrides
-  );
+  const currentWeekdayIdx = getWeekdayIndex(today);
+  const weekdayName = WEEKDAY_NAMES_FA[currentWeekdayIdx];
+  const todayHoliday = getHolidayForDay(today.month, today.day, today.year);
+  const todayEvent = getEventForDay(today.month, today.day, today.year);
+  const monthEvents = getEventsForMonth(today.month, today.year);
 
-  // Tomorrow's shift to prepare in advance
+  // Current shift resolution
+  const currentShift = resolveShiftForDate(activeProfile, today, dayOverrides);
+
+  // Tomorrow's shift calculation
   let tomorrowYear = today.year;
   let tomorrowMonth = today.month;
   let tomorrowDay = today.day + 1;
@@ -45,24 +70,141 @@ export const HealthAdvisor: React.FC<HealthAdvisorProps> = ({
     dayOverrides
   );
 
-  const [activeNapTimer, setActiveNapTimer] = useState<number | null>(null);
-  const [napSecondsLeft, setNapSecondsLeft] = useState<number>(0);
-  const [isTimerRunning, setIsTimerRunning] = useState(false);
-  const [waterGlasses, setWaterGlasses] = useState<number>(() => {
-    const saved = localStorage.getItem(`water_${today.year}_${today.month}_${today.day}`);
-    return saved ? Number(saved) : 4;
+  // 1. Sleep Calculator States
+  const defaultBedTime = currentShift?.step?.type === 'night' ? '08:30' : '23:00';
+  const [bedTimeInput, setBedTimeInput] = useState<string>(defaultBedTime);
+  const [calculatedWakeCycles, setCalculatedWakeCycles] = useState<
+    { cycles: number; durationHours: number; wakeTime: string; label: string; score: string }[]
+  >([]);
+
+  // 2. Caffeine Intake Log & Live Cut-off Tracker
+  const [caffeineLogs, setCaffeineLogs] = useState<{ id: string; name: string; mg: number; time: string }[]>(() => {
+    const saved = localStorage.getItem(`caffeine_log_${today.year}_${today.month}_${today.day}`);
+    return saved ? JSON.parse(saved) : [];
   });
 
+  // 3. Hydration Log State
+  const [waterGlasses, setWaterGlasses] = useState<number>(() => {
+    const saved = localStorage.getItem(`water_${today.year}_${today.month}_${today.day}`);
+    return saved ? Number(saved) : 3;
+  });
+  const targetWaterGlasses = currentShift?.step?.type === 'night' || currentShift?.step?.type === '24h' ? 10 : 8;
+
+  // 4. Power Nap Live Timer States
+  const [activeNapMinutes, setActiveNapMinutes] = useState<number>(20);
+  const [napSecondsLeft, setNapSecondsLeft] = useState<number>(20 * 60);
+  const [isTimerRunning, setIsTimerRunning] = useState<boolean>(false);
+  const [timerFinished, setTimerFinished] = useState<boolean>(false);
+
+  // 5. Fatigue Quick Assessment States
+  const [fatigueQ1, setFatigueQ1] = useState<number>(2); // sleep quality (1-4)
+  const [fatigueQ2, setFatigueQ2] = useState<number>(2); // eye heaviness (1-4)
+  const [fatigueQ3, setFatigueQ3] = useState<number>(2); // concentration (1-4)
+  const [fatigueQ4, setFatigueQ4] = useState<number>(2); // physical energy (1-4)
+
+  // 6. Tab selection inside Health Advisor
+  const [activeSection, setActiveSection] = useState<'sleep_calc' | 'caffeine' | 'nap_timer' | 'hydration' | 'fatigue_test' | 'holidays'>('sleep_calc');
+
+  // Calculate sleep cycles when bedTimeInput changes
+  useEffect(() => {
+    try {
+      const [hStr, mStr] = bedTimeInput.split(':');
+      const bedH = parseInt(hStr, 10);
+      const bedM = parseInt(mStr, 10);
+      if (isNaN(bedH) || isNaN(bedM)) return;
+
+      const totalBedMinutes = bedH * 60 + bedM;
+      // Normal human takes ~14-15 minutes to fall asleep
+      const fallAsleepDelay = 15;
+
+      const cycles = [
+        { cycles: 3, durationHours: 4.5, label: 'حداقل ریکاوری اضطراری (۳ چرخه)', score: '۶۵٪' },
+        { cycles: 4, durationHours: 6.0, label: 'خواب مناسب و سبک (۴ چرخه)', score: '۸۵٪' },
+        { cycles: 5, durationHours: 7.5, label: 'خواب کامل و ایده‌آل (۵ چرخه)', score: '۱۰۰٪' },
+        { cycles: 6, durationHours: 9.0, label: 'خواب عمیق بازسازی توان (۶ چرخه)', score: '۹۵٪' },
+      ].map((c) => {
+        const totalSleepMinutes = totalBedMinutes + fallAsleepDelay + c.durationHours * 60;
+        const wakeH = Math.floor((totalSleepMinutes / 60) % 24);
+        const wakeM = totalSleepMinutes % 60;
+        const wakeTime = `${wakeH.toString().padStart(2, '0')}:${wakeM.toString().padStart(2, '0')}`;
+        return {
+          ...c,
+          wakeTime,
+        };
+      });
+
+      setCalculatedWakeCycles(cycles);
+    } catch (e) {
+      console.error(e);
+    }
+  }, [bedTimeInput]);
+
+  // Handle Water glasses
   const handleAddWater = () => {
     const next = waterGlasses + 1;
     setWaterGlasses(next);
     localStorage.setItem(`water_${today.year}_${today.month}_${today.day}`, String(next));
   };
 
+  const handleRemoveWater = () => {
+    if (waterGlasses <= 0) return;
+    const next = waterGlasses - 1;
+    setWaterGlasses(next);
+    localStorage.setItem(`water_${today.year}_${today.month}_${today.day}`, String(next));
+  };
+
+  // Handle Caffeine Log
+  const handleAddCaffeine = (name: string, mg: number) => {
+    const now = new Date();
+    const timeStr = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
+    const newLog = {
+      id: `caff-${Date.now()}`,
+      name,
+      mg,
+      time: timeStr,
+    };
+    const updated = [newLog, ...caffeineLogs];
+    setCaffeineLogs(updated);
+    localStorage.setItem(`caffeine_log_${today.year}_${today.month}_${today.day}`, JSON.stringify(updated));
+  };
+
+  const handleClearCaffeine = () => {
+    setCaffeineLogs([]);
+    localStorage.removeItem(`caffeine_log_${today.year}_${today.month}_${today.day}`);
+  };
+
+  const totalCaffeineMg = caffeineLogs.reduce((sum, item) => sum + item.mg, 0);
+
+  // Play Synthesizer Chime
+  const playChimeSound = () => {
+    try {
+      const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(587.33, audioCtx.currentTime); // D5
+      osc.frequency.exponentialRampToValueAtTime(880, audioCtx.currentTime + 0.3); // A5
+
+      gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 1.5);
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      osc.start();
+      osc.stop(audioCtx.currentTime + 1.5);
+    } catch (e) {
+      console.warn('Audio chime failed', e);
+    }
+  };
+
+  // Nap timer effect
   const handleStartNap = (minutes: number) => {
-    setActiveNapTimer(minutes);
+    setActiveNapMinutes(minutes);
     setNapSecondsLeft(minutes * 60);
     setIsTimerRunning(true);
+    setTimerFinished(false);
   };
 
   useEffect(() => {
@@ -72,16 +214,8 @@ export const HealthAdvisor: React.FC<HealthAdvisorProps> = ({
         setNapSecondsLeft((prev) => {
           if (prev <= 1) {
             setIsTimerRunning(false);
-            // Play gentle notification sound
-            try {
-              const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
-              const osc = audioCtx.createOscillator();
-              osc.type = 'sine';
-              osc.frequency.setValueAtTime(800, audioCtx.currentTime);
-              osc.connect(audioCtx.destination);
-              osc.start();
-              osc.stop(audioCtx.currentTime + 1.2);
-            } catch (e) {}
+            setTimerFinished(true);
+            playChimeSound();
             return 0;
           }
           return prev - 1;
@@ -91,209 +225,767 @@ export const HealthAdvisor: React.FC<HealthAdvisorProps> = ({
     return () => clearInterval(interval);
   }, [isTimerRunning, napSecondsLeft]);
 
-  const isNightShift = currentShift?.step?.type === 'night' || tomorrowShift?.step?.type === 'night';
-  const is24hShift = currentShift?.step?.type === '24h' || tomorrowShift?.step?.type === '24h';
+  // Fatigue score calculation (0 - 100)
+  const fatigueScore = Math.round(((5 - fatigueQ1 + (5 - fatigueQ2) + (5 - fatigueQ3) + (5 - fatigueQ4)) / 16) * 100);
+
+  const isNightShift = currentShift?.step?.type === 'night';
+  const is24hShift = currentShift?.step?.type === '24h';
+
+  // Calculate Caffeine Cut-off Time based on Bedtime
+  const getCaffeineCutoffTime = () => {
+    try {
+      const [hStr, mStr] = bedTimeInput.split(':');
+      let bedH = parseInt(hStr, 10);
+      const bedM = parseInt(mStr, 10);
+      // Caffeine takes 6 hours to clear 50-75% from blood
+      let cutoffH = bedH - 6;
+      if (cutoffH < 0) cutoffH += 24;
+      return `${cutoffH.toString().padStart(2, '0')}:${(bedM || 0).toString().padStart(2, '0')}`;
+    } catch (e) {
+      return isNightShift ? '۰۲:۳۰ بامداد' : '۱۷:۰۰';
+    }
+  };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-300">
-      {/* Header Banner */}
-      <div className="relative overflow-hidden bg-gradient-to-r from-indigo-900 via-blue-900 to-slate-900 text-white rounded-3xl p-6 shadow-xl border border-indigo-700/50">
+    <div className="space-y-5 text-right animate-in fade-in duration-200">
+      {/* 1. Header Banner & Quick Shift Summary */}
+      <div className="bg-gradient-to-l from-slate-950 via-blue-950 to-indigo-950 text-white rounded-3xl p-5 sm:p-6 shadow-xl border border-indigo-700/40 relative overflow-hidden">
+        <div className="absolute top-0 left-0 w-full h-full bg-[radial-gradient(ellipse_at_top_left,_var(--tw-gradient-stops))] from-blue-600/20 via-transparent to-transparent pointer-events-none" />
+
         <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 bg-indigo-500/20 backdrop-blur-md rounded-full border border-indigo-400/30 text-indigo-200 text-xs font-bold">
+            <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/10 backdrop-blur-md rounded-full border border-white/20 text-sky-200 text-xs font-bold">
               <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-              <span>دستیار هوشمند سلامت و چرخه زیستی شیفت‌کاران (Circadian Rhythm)</span>
+              <span>مرکز سلامت و چرخه زیستی شیفت‌کاران (Circadian Health Suite)</span>
             </div>
-            <h2 className="text-xl md:text-2xl font-black tracking-tight">
-              مدیریت خواب، انرژی و بازیابی توان بدنی
+            <h2 className="text-lg sm:text-2xl font-black tracking-tight flex items-center gap-2">
+              <span>مدیریت خواب، بیوریتم و کاهش خستگی شیفت</span>
             </h2>
-            <p className="text-xs md:text-sm text-indigo-200/90 max-w-2xl leading-relaxed">
-              وضعیت شیفت امروز شما: <span className="font-bold text-amber-300">{currentShift ? currentShift.displayTitle : 'استراحت / آف'}</span>. پروتکل‌های زیر بر اساس آخرین پژوهش‌های طب کار و پزشکی خواب جهت حفظ شادابی و سلامت قلب شما تنظیم شده است.
-            </p>
+            <div className="text-xs sm:text-sm text-sky-200/90 flex items-center gap-2 flex-wrap">
+              <span>امروز: <strong>{weekdayName} {toPersianDigits(today.day)} {MONTH_NAMES_FA[today.month - 1]}</strong></span>
+              <span>•</span>
+              <span>شیفت شما: <strong className="text-amber-300">{currentShift ? currentShift.displayTitle : 'استراحت / آف'}</strong></span>
+              {todayHoliday && (
+                <span className="bg-rose-500 text-white px-2 py-0.5 rounded-full font-black text-[10px] flex items-center gap-1 shadow-sm">
+                  <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
+                  <span>تعطیل رسمی: {todayHoliday.title}</span>
+                </span>
+              )}
+            </div>
           </div>
 
-          <div className="flex items-center gap-3 bg-white/10 backdrop-blur-md p-3.5 rounded-2xl border border-white/10">
-            <Activity className="w-8 h-8 text-emerald-400 animate-pulse" />
+          <div className="flex items-center gap-3 bg-white/10 backdrop-blur-md px-4 py-3 rounded-2xl border border-white/15">
+            <Activity className="w-7 h-7 text-emerald-400 shrink-0" />
             <div>
-              <div className="text-[11px] text-indigo-200">سطح هشیاری برآوردی</div>
-              <div className="text-base font-black text-white">
-                {isNightShift ? 'نیاز به تثبیت نور' : 'وضعیت مطلوب (۸۵٪)'}
+              <div className="text-[11px] text-sky-200">شاخص ریکاوری بدنی</div>
+              <div className="text-base font-black text-white font-mono">
+                {fatigueScore >= 75 ? `${toPersianDigits(fatigueScore)}٪ (مطلوب)` : fatigueScore >= 50 ? `${toPersianDigits(fatigueScore)}٪ (متوسط)` : `${toPersianDigits(fatigueScore)}٪ (نیاز به استراحت)`}
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Grid of Modules */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-        {/* Module 1: Sleep Strategy Card */}
-        <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
-                <Bed className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">راهبرد خواب اختصاصی</h3>
-                <span className="text-[11px] text-slate-500">پروتکل مناسب شیفت شما</span>
-              </div>
+      {/* 2. Interactive Section Nav Switcher */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+        <button
+          onClick={() => setActiveSection('sleep_calc')}
+          className={`flex items-center gap-2 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition whitespace-nowrap cursor-pointer border ${
+            activeSection === 'sleep_calc'
+              ? 'bg-blue-600 text-white border-blue-600 shadow-md shadow-blue-500/20'
+              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50'
+          }`}
+        >
+          <Bed className="w-4 h-4" />
+          <span>محاسبه چرخه خواب و بیدارباش</span>
+        </button>
+
+        <button
+          onClick={() => setActiveSection('caffeine')}
+          className={`flex items-center gap-2 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition whitespace-nowrap cursor-pointer border ${
+            activeSection === 'caffeine'
+              ? 'bg-amber-600 text-white border-amber-600 shadow-md shadow-amber-500/20'
+              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50'
+          }`}
+        >
+          <Coffee className="w-4 h-4" />
+          <span>ردیاب و منطقه قرمز کافئین</span>
+        </button>
+
+        <button
+          onClick={() => setActiveSection('nap_timer')}
+          className={`flex items-center gap-2 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition whitespace-nowrap cursor-pointer border ${
+            activeSection === 'nap_timer'
+              ? 'bg-emerald-600 text-white border-emerald-600 shadow-md shadow-emerald-500/20'
+              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50'
+          }`}
+        >
+          <Clock className="w-4 h-4" />
+          <span>تایمر چرت انرژی‌بخش (Nap)</span>
+        </button>
+
+        <button
+          onClick={() => setActiveSection('hydration')}
+          className={`flex items-center gap-2 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition whitespace-nowrap cursor-pointer border ${
+            activeSection === 'hydration'
+              ? 'bg-sky-600 text-white border-sky-600 shadow-md shadow-sky-500/20'
+              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50'
+          }`}
+        >
+          <Utensils className="w-4 h-4" />
+          <span>ثبت مصرف آب و هیدراتاسیون</span>
+        </button>
+
+        <button
+          onClick={() => setActiveSection('fatigue_test')}
+          className={`flex items-center gap-2 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition whitespace-nowrap cursor-pointer border ${
+            activeSection === 'fatigue_test'
+              ? 'bg-purple-600 text-white border-purple-600 shadow-md shadow-purple-500/20'
+              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50'
+          }`}
+        >
+          <ShieldAlert className="w-4 h-4" />
+          <span>تست خستگی و ایمنی شیفت</span>
+        </button>
+
+        <button
+          onClick={() => setActiveSection('holidays')}
+          className={`flex items-center gap-2 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition whitespace-nowrap cursor-pointer border ${
+            activeSection === 'holidays'
+              ? 'bg-rose-600 text-white border-rose-600 shadow-md shadow-rose-500/20'
+              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50'
+          }`}
+        >
+          <CalendarCheck2 className="w-4 h-4" />
+          <span>مناسبت‌ها و تعطیلات رسمی ماه</span>
+        </button>
+      </div>
+
+      {/* 3. Section Content Panels */}
+
+      {/* Panel 1: Sleep Cycle & Wake Calculator */}
+      {activeSection === 'sleep_calc' && (
+        <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">
+          <div className="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+            <div>
+              <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
+                <Bed className="w-5 h-5 text-blue-600" />
+                <span>ماشین‌حساب هوشمند چرخه‌های خواب REM و بیدارباش باانرژی</span>
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                هر چرخه خواب انسان ۹۰ دقیقه طول می‌کشد. بیدار شدن در انتهای چرخه مانع سردرد و لختی صبحگاهی می‌شود.
+              </p>
             </div>
-            <span className="px-2 py-0.5 bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 rounded-lg text-[10px] font-bold">
-              {currentShift?.step?.type || 'off'}
-            </span>
+
+            <div className="flex items-center gap-2">
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-300">ساعت به خواب رفتن:</label>
+              <input
+                type="time"
+                value={bedTimeInput}
+                onChange={(e) => setBedTimeInput(e.target.value)}
+                className="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono font-bold text-sm text-slate-900 dark:text-white"
+              />
+            </div>
           </div>
 
-          <div className="space-y-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-            {isNightShift ? (
-              <>
-                <div className="p-3 bg-indigo-50/50 dark:bg-indigo-950/30 rounded-2xl border border-indigo-100 dark:border-indigo-900/40">
-                  <div className="font-bold text-indigo-900 dark:text-indigo-200 flex items-center gap-1.5 mb-1">
-                    <Moon className="w-3.5 h-3.5 text-indigo-500" />
-                    <span>خواب پیش از شیفت شب:</span>
-                  </div>
-                  <p className="text-[11px]">
-                    ساعت ۱۴:۳۰ تا ۱۷:۰۰ به مدت ۹۰ تا ۱۲۰ دقیقه استراحت در اتاق کاملاً تاریک و خنک.
-                  </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {calculatedWakeCycles.map((cycle, idx) => (
+              <div
+                key={idx}
+                className={`p-4 rounded-2xl border transition-all space-y-2 relative ${
+                  cycle.cycles === 5
+                    ? 'bg-blue-50/80 dark:bg-blue-950/40 border-blue-300 dark:border-blue-700 ring-2 ring-blue-500/30'
+                    : cycle.cycles === 4
+                    ? 'bg-emerald-50/80 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700'
+                    : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700/80'
+                }`}
+              >
+                {cycle.cycles === 5 && (
+                  <span className="absolute -top-2.5 right-3 bg-blue-600 text-white text-[9px] font-black px-2 py-0.5 rounded-full shadow-sm">
+                    پیشنهاد طلایی
+                  </span>
+                )}
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">{cycle.label}</span>
+                  <span className="text-xs font-black font-mono px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
+                    {cycle.durationHours} ساعت
+                  </span>
                 </div>
-                <div className="p-3 bg-amber-50/50 dark:bg-amber-950/30 rounded-2xl border border-amber-100 dark:border-amber-900/40">
-                  <div className="font-bold text-amber-900 dark:text-amber-200 flex items-center gap-1.5 mb-1">
-                    <Sun className="w-3.5 h-3.5 text-amber-500" />
-                    <span>خواب بعد از شیفت شب:</span>
-                  </div>
-                  <p className="text-[11px]">
-                    هنگام برگشت به منزل عینک آفتابی بزنید. از ساعت ۸:۳۰ صبح تا ساعت ۱۳:۳۰ بخوابید تا چرخه REM تکمیل شود.
-                  </p>
+
+                <div className="text-2xl font-black font-mono text-slate-900 dark:text-white text-center py-1">
+                  {cycle.wakeTime}
                 </div>
-              </>
-            ) : is24hShift ? (
-              <div className="p-3 bg-blue-50/50 dark:bg-blue-950/30 rounded-2xl border border-blue-100 dark:border-blue-900/40">
-                <div className="font-bold text-blue-900 dark:text-blue-200 mb-1">پروتکل شیفت ۲۴ ساعته:</div>
-                <p className="text-[11px]">
-                  حتماً در طول ۲۴ ساعت دو نوبت چرت استراتژیک (ساعت ۱۴ و ساعت ۳ صبح) به مدت ۳۰ دقیقه داشته باشید.
-                </p>
+
+                <div className="text-[10px] text-slate-500 dark:text-slate-400 text-center">
+                  ساعت زنگ بیدارباش برای اتمام {toPersianDigits(cycle.cycles)} چرخه کامل
+                </div>
+
+                {onOpenAlarmConfig && (
+                  <button
+                    onClick={onOpenAlarmConfig}
+                    className="w-full py-1.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-[11px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                  >
+                    <BellRing className="w-3.5 h-3.5 text-blue-500" />
+                    <span>کوک کردن زنگ</span>
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+
+          {/* Scientific Protocols for the Shift */}
+          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-2">
+            <h4 className="text-xs font-black text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+              <Zap className="w-4 h-4 text-amber-500" />
+              <span>پروتکل‌های نور، ملاتونین و محافظت از قلب برای شیفت {currentShift?.displayTitle || 'جاری'}:</span>
+            </h4>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs text-slate-600 dark:text-slate-300">
+              <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800">
+                <span className="font-bold text-slate-900 dark:text-white block mb-1">🕶️ مسیر بازگشت به منزل:</span>
+                در شیفت‌های شب، حتماً هنگام خروج از محل کار عینک آفتابی تیره بزنید تا نور روز ترشح ملاتونین را در مغز خاموش نکند.
+              </div>
+              <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800">
+                <span className="font-bold text-slate-900 dark:text-white block mb-1">🌑 تاریکی و سکوت مطلق:</span>
+                از چشم‌بند و گوش‌گیر استفاده کنید. دمای اتاق خواب را روی ۱۸ تا ۲۰ درجه سانتی‌گراد خنک نگه دارید.
+              </div>
+              <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800">
+                <span className="font-bold text-slate-900 dark:text-white block mb-1">🥗 تغذیه ضد رفلاکس:</span>
+                قبل از خواب روزانه وعده غذایی سنگین، چرب و فست‌فود نخورید. یک لیوان شیر ولرم یا چند عدد بادام بهترین انتخاب است.
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Panel 2: Caffeine Half-Life & Cut-Off Tracker */}
+      {activeSection === 'caffeine' && (
+        <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">
+          <div className="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+            <div>
+              <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
+                <Coffee className="w-5 h-5 text-amber-600" />
+                <span>ردیاب و محاسبه نیمه‌عمر کافئین و تعیین محدوده قرمز خواب</span>
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                نیمه‌عمر کافئین در بدن ۵ تا ۶ ساعت است؛ مصرف دیرهنگام باعث سبک شدن خواب و افت عملکرد مغز می‌شود.
+              </p>
+            </div>
+
+            <div className="p-2.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/50 flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-600" />
+              <div className="text-xs">
+                <span className="text-slate-600 dark:text-slate-400">ساعت قرمز قطع کافئین: </span>
+                <strong className="text-amber-700 dark:text-amber-300 font-mono text-sm">{getCaffeineCutoffTime()}</strong>
+              </div>
+            </div>
+          </div>
+
+          {/* Quick Log Buttons */}
+          <div className="space-y-2">
+            <label className="text-xs font-bold text-slate-700 dark:text-slate-300">ثبت سریع نوشیدنی مصرف شده:</label>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <button
+                onClick={() => handleAddCaffeine('چای ایرانی (۱ استکان)', 40)}
+                className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 hover:bg-amber-50 dark:hover:bg-amber-950/40 border border-slate-200 dark:border-slate-700 transition cursor-pointer text-right flex flex-col justify-between gap-2"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-lg">🫖</span>
+                  <span className="text-[10px] font-mono font-bold bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 px-1.5 py-0.5 rounded">۴۰ mg</span>
+                </div>
+                <div>
+                  <div className="text-xs font-bold text-slate-900 dark:text-white">چای ایرانی</div>
+                  <div className="text-[10px] text-slate-400">۱ استکان معمولی</div>
+                </div>
+              </button>
+
+              <button
+                onClick={() => handleAddCaffeine('قهوه اسپرسو / دمی', 90)}
+                className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 hover:bg-amber-50 dark:hover:bg-amber-950/40 border border-slate-200 dark:border-slate-700 transition cursor-pointer text-right flex flex-col justify-between gap-2"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-lg">☕</span>
+                  <span className="text-[10px] font-mono font-bold bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 px-1.5 py-0.5 rounded">۹۰ mg</span>
+                </div>
+                <div>
+                  <div className="text-xs font-bold text-slate-900 dark:text-white">قهوه اسپرسو / دمی</div>
+                  <div className="text-[10px] text-slate-400">۱ شات / فنجان</div>
+                </div>
+              </button>
+
+              <button
+                onClick={() => handleAddCaffeine('نسکافه / قهوه فوری', 60)}
+                className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 hover:bg-amber-50 dark:hover:bg-amber-950/40 border border-slate-200 dark:border-slate-700 transition cursor-pointer text-right flex flex-col justify-between gap-2"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-lg">🥤</span>
+                  <span className="text-[10px] font-mono font-bold bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 px-1.5 py-0.5 rounded">۶۰ mg</span>
+                </div>
+                <div>
+                  <div className="text-xs font-bold text-slate-900 dark:text-white">نسکافه / فوری</div>
+                  <div className="text-[10px] text-slate-400">۱ ماگ</div>
+                </div>
+              </button>
+
+              <button
+                onClick={() => handleAddCaffeine('نوشابه انرژی‌زا', 80)}
+                className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 hover:bg-amber-50 dark:hover:bg-amber-950/40 border border-slate-200 dark:border-slate-700 transition cursor-pointer text-right flex flex-col justify-between gap-2"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-lg">⚡</span>
+                  <span className="text-[10px] font-mono font-bold bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 px-1.5 py-0.5 rounded">۸۰ mg</span>
+                </div>
+                <div>
+                  <div className="text-xs font-bold text-slate-900 dark:text-white">نوشابه انرژی‌زا</div>
+                  <div className="text-[10px] text-slate-400">۱ قوطی</div>
+                </div>
+              </button>
+            </div>
+          </div>
+
+          {/* Today's Log Summary */}
+          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                مجموع کافئین دریافتی امروز: <strong className="text-amber-600 font-mono text-sm">{toPersianDigits(totalCaffeineMg)} میلی‌گرم</strong>
+                <span className="text-[10px] text-slate-400 mr-2">(سقف مجاز روزانه: ۴۰۰ میلی‌گرم)</span>
+              </div>
+              {caffeineLogs.length > 0 && (
+                <button
+                  onClick={handleClearCaffeine}
+                  className="text-[10px] text-rose-500 hover:text-rose-700 cursor-pointer"
+                >
+                  پاکسازی گزارش امروز
+                </button>
+              )}
+            </div>
+
+            {/* Progress bar */}
+            <div className="w-full bg-slate-200 dark:bg-slate-700 h-2.5 rounded-full overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${
+                  totalCaffeineMg > 350
+                    ? 'bg-rose-500'
+                    : totalCaffeineMg > 200
+                    ? 'bg-amber-500'
+                    : 'bg-emerald-500'
+                }`}
+                style={{ width: `${Math.min(100, (totalCaffeineMg / 400) * 100)}%` }}
+              />
+            </div>
+
+            {caffeineLogs.length > 0 ? (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {caffeineLogs.map((log) => (
+                  <span
+                    key={log.id}
+                    className="text-[11px] px-2.5 py-1 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 flex items-center gap-1.5"
+                  >
+                    <span>{log.name}</span>
+                    <span className="font-mono text-amber-600 font-bold">({log.time})</span>
+                  </span>
+                ))}
               </div>
             ) : (
-              <div className="p-3 bg-emerald-50/50 dark:bg-emerald-950/30 rounded-2xl border border-emerald-100 dark:border-emerald-900/40">
-                <div className="font-bold text-emerald-900 dark:text-emerald-200 mb-1">شیفت روزکار / استراحت:</div>
-                <p className="text-[11px]">
-                  خواب منظم از ساعت ۲۳:۰۰ تا ۰۶:۳۰ صبح بهترین ریتم ترشح هورمون ملاتونین و سوماتوتروپین را فراهم می‌کند.
-                </p>
-              </div>
+              <p className="text-[11px] text-slate-400">هنوز نوشیدنی کافئین‌داری برای امروز ثبت نشده است.</p>
             )}
           </div>
         </div>
+      )}
 
-        {/* Module 2: Caffeine & Diet Strategy */}
-        <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-2xl bg-amber-50 dark:bg-amber-950/60 flex items-center justify-center text-amber-600 dark:text-amber-400">
-                <Coffee className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">تغذیه و زمان مصرف کافئین</h3>
-                <span className="text-[11px] text-slate-500">پنجره هوشیاری بدون افت انرژی</span>
-              </div>
+      {/* Panel 3: Power Nap Live Timer */}
+      {activeSection === 'nap_timer' && (
+        <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">
+          <div className="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+            <div>
+              <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
+                <Clock className="w-5 h-5 text-emerald-600" />
+                <span>تایمر هوشمند چرت استراتژیک (Strategic Power Nap) با زنگ ملایم</span>
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                چرت ۲۰ تا ۲۶ دقیقه‌ای قبل از شیفت شب، بدون ورود به خواب عمیق خستگی مغزی را خنثی کرده و تمرکز را تا ۳۴٪ بالا می‌برد.
+              </p>
+            </div>
+
+            {/* Quick preset buttons */}
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={() => handleStartNap(15)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition ${
+                  activeNapMinutes === 15 && isTimerRunning
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200'
+                }`}
+              >
+                ۱۵ دقیقه
+              </button>
+              <button
+                onClick={() => handleStartNap(20)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer transition ${
+                  activeNapMinutes === 20 && isTimerRunning
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-200'
+                }`}
+              >
+                ۲۰ دقیقه طلایی
+              </button>
+              <button
+                onClick={() => handleStartNap(26)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition ${
+                  activeNapMinutes === 26 && isTimerRunning
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200'
+                }`}
+                title="چرت استاندارد ۲۶ دقیقه‌ای ناسا"
+              >
+                ۲۶ دقیقه (NASA)
+              </button>
+              <button
+                onClick={() => handleStartNap(90)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition ${
+                  activeNapMinutes === 90 && isTimerRunning
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200'
+                }`}
+              >
+                ۹۰ دقیقه (۱ چرخه کامل)
+              </button>
             </div>
           </div>
 
-          <div className="space-y-2 text-xs">
-            <div className="flex items-center justify-between p-2.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl">
-              <span className="text-slate-600 dark:text-slate-300 font-medium">بهترین زمان چای / قهوه:</span>
-              <span className="font-bold text-slate-900 dark:text-slate-100 text-[11px] font-mono">
-                {isNightShift ? '۲۰:۳۰ تا ۰۱:۳۰ بامداد' : '۰۹:۰۰ تا ۱۱:۳۰ صبح'}
-              </span>
+          <div className="text-center py-6 bg-slate-50 dark:bg-slate-800/40 rounded-3xl border border-slate-100 dark:border-slate-800 space-y-4">
+            <div className="text-5xl sm:text-6xl font-black font-mono tracking-wider text-emerald-600 dark:text-emerald-400">
+              {Math.floor(napSecondsLeft / 60).toString().padStart(2, '0')}:{(napSecondsLeft % 60).toString().padStart(2, '0')}
             </div>
 
-            <div className="flex items-center justify-between p-2.5 bg-rose-50/50 dark:bg-rose-950/30 rounded-xl border border-rose-100 dark:border-rose-900/30 text-rose-700 dark:text-rose-300">
-              <span className="font-medium flex items-center gap-1">
-                <AlertTriangle className="w-3.5 h-3.5" />
-                <span>ممنوعیت کافئین:</span>
-              </span>
-              <span className="font-bold text-[11px]">
-                {isNightShift ? 'بعد از ساعت ۰۲:۳۰ شب' : 'بعد از ساعت ۱۸:۰۰'}
-              </span>
-            </div>
-
-            <div className="p-3 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-100 dark:border-slate-800 space-y-1.5">
-              <div className="flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-200">
-                <span className="flex items-center gap-1">
-                  <Utensils className="w-3.5 h-3.5 text-blue-500" />
-                  <span>ثبت نوشیدن آب روزانه:</span>
-                </span>
-                <span className="font-mono text-blue-600 dark:text-blue-400">{toPersianDigits(waterGlasses)} لیوان</span>
-              </div>
-              <div className="flex items-center gap-2 pt-1">
+            {timerFinished ? (
+              <div className="space-y-2 animate-bounce">
+                <div className="text-sm font-black text-emerald-600">🔔 زمان چرت استراتژیک به پایان رسید!</div>
+                <p className="text-xs text-slate-500">چند نفس عمیق بکشید و یک لیوان آب خنک بنوشید.</p>
                 <button
-                  onClick={handleAddWater}
-                  className="flex-1 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-[11px] flex items-center justify-center gap-1 transition-all cursor-pointer"
+                  onClick={() => {
+                    setTimerFinished(false);
+                    setNapSecondsLeft(activeNapMinutes * 60);
+                  }}
+                  className="px-4 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold cursor-pointer shadow-md"
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>یک لیوان دیگر نوشیدم</span>
+                  تنظیم مجدد
                 </button>
               </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Module 3: Power Nap Timer */}
-        <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
-                <Clock className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">تایمر چرت کوتاه (Power Nap)</h3>
-                <span className="text-[11px] text-slate-500">۲۰ دقیقه جهت ریست مغز</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="text-center py-2">
-            {isTimerRunning ? (
-              <div className="space-y-2">
-                <div className="text-3xl font-black font-mono text-emerald-600 dark:text-emerald-400 tracking-wider">
-                  {Math.floor(napSecondsLeft / 60)}:{(napSecondsLeft % 60).toString().padStart(2, '0')}
+            ) : isTimerRunning ? (
+              <div className="space-y-3">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  چشم‌ها را ببندید، عضلات شانه را شل کنید و ریلکس باشید...
+                </p>
+                <div className="flex items-center justify-center gap-3">
+                  <button
+                    onClick={() => setIsTimerRunning(false)}
+                    className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs cursor-pointer shadow-sm"
+                  >
+                    مکث تایمر
+                  </button>
+                  <button
+                    onClick={() => {
+                      setIsTimerRunning(false);
+                      setNapSecondsLeft(activeNapMinutes * 60);
+                    }}
+                    className="px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold text-xs cursor-pointer"
+                  >
+                    ریست
+                  </button>
                 </div>
-                <div className="text-xs text-slate-500">چشمان خود را ببندید و در آرامش نفس بکشید...</div>
-                <button
-                  onClick={() => setIsTimerRunning(false)}
-                  className="px-4 py-1 bg-rose-100 text-rose-700 rounded-xl text-xs font-bold hover:bg-rose-200 cursor-pointer"
-                >
-                  توقف تایمر
-                </button>
               </div>
             ) : (
               <div className="space-y-3">
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                  چرت ۲۰ دقیقه‌ای بدون وارد شدن به فاز خواب عمیق، خستگی شیفت را رفع کرده و مانع گیجی بیداری می‌شود.
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  مدت زمان {toPersianDigits(activeNapMinutes)} دقیقه انتخاب شده است. برای شروع استراحت دکمه زیر را لمس کنید:
                 </p>
-                <div className="flex items-center justify-center gap-2">
-                  <button
-                    onClick={() => handleStartNap(15)}
-                    className="px-3 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold cursor-pointer"
-                  >
-                    ۱۵ دقیقه
-                  </button>
-                  <button
-                    onClick={() => handleStartNap(20)}
-                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black shadow-md shadow-emerald-500/20 cursor-pointer"
-                  >
-                    ۲۰ دقیقه طلایی
-                  </button>
-                  <button
-                    onClick={() => handleStartNap(30)}
-                    className="px-3 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold cursor-pointer"
-                  >
-                    ۳۰ دقیقه
-                  </button>
-                </div>
+                <button
+                  onClick={() => setIsTimerRunning(true)}
+                  className="px-8 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm shadow-lg shadow-emerald-600/30 transition cursor-pointer"
+                >
+                  شروع چرت انرژی‌بخش
+                </button>
               </div>
             )}
           </div>
         </div>
-      </div>
+      )}
+
+      {/* Panel 4: Hydration Log */}
+      {activeSection === 'hydration' && (
+        <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">
+          <div className="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+            <div>
+              <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
+                <Utensils className="w-5 h-5 text-sky-600" />
+                <span>ردیاب هوشمند مصرف آب و جلوگیری از دهیدراتاسیون شیفت</span>
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                کم‌آبی بدن در طول شیفت کاری اولین عامل سردرد، تاری دید، پرخاشگری و احساس رخوت است.
+              </p>
+            </div>
+
+            <div className="text-xs font-bold text-slate-700 dark:text-slate-300">
+              هدف شیفت امروز: <strong className="text-sky-600 font-mono text-sm">{toPersianDigits(targetWaterGlasses)} لیوان (۲.۵ لیتر)</strong>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-6 p-6 rounded-3xl bg-sky-50/50 dark:bg-sky-950/30 border border-sky-100 dark:border-sky-900/40">
+            <div className="text-center sm:text-right space-y-2">
+              <div className="text-xs text-sky-800 dark:text-sky-300 font-bold">میزان آب نوشیده شده تا این لحظه:</div>
+              <div className="text-4xl sm:text-5xl font-black font-mono text-sky-600 dark:text-sky-400">
+                {toPersianDigits(waterGlasses)} <span className="text-sm font-sans font-bold text-slate-500">لیوان</span>
+              </div>
+              <div className="text-xs text-slate-500">
+                {waterGlasses >= targetWaterGlasses ? '🎉 آفرین! هدف هیدراتاسیون امروز تکمیل شد.' : `هنوز ${toPersianDigits(targetWaterGlasses - waterGlasses)} لیوان تا تکمیل هدف روز باقی مانده است.`}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <button
+                onClick={handleRemoveWater}
+                className="w-12 h-12 rounded-2xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 flex items-center justify-center cursor-pointer transition shadow-sm"
+                title="کاهش یک لیوان"
+              >
+                <Minus className="w-5 h-5" />
+              </button>
+
+              <button
+                onClick={handleAddWater}
+                className="px-6 h-12 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white font-black text-sm flex items-center gap-2 cursor-pointer transition shadow-md shadow-sky-500/25"
+              >
+                <Plus className="w-5 h-5" />
+                <span>یک لیوان دیگر نوشیدم</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Visual Glass icons */}
+          <div className="grid grid-cols-5 sm:grid-cols-10 gap-2 text-center">
+            {Array.from({ length: targetWaterGlasses }).map((_, idx) => {
+              const isFilled = idx < waterGlasses;
+              return (
+                <div
+                  key={idx}
+                  onClick={() => {
+                    const next = idx + 1;
+                    setWaterGlasses(next);
+                    localStorage.setItem(`water_${today.year}_${today.month}_${today.day}`, String(next));
+                  }}
+                  className={`p-3 rounded-2xl border transition-all cursor-pointer flex flex-col items-center justify-center gap-1 ${
+                    isFilled
+                      ? 'bg-sky-500 text-white border-sky-500 shadow-sm scale-105'
+                      : 'bg-slate-50 dark:bg-slate-800/40 text-slate-400 border-slate-200 dark:border-slate-700/60 hover:bg-sky-50'
+                  }`}
+                >
+                  <span className="text-xl">{isFilled ? '💧' : '🥛'}</span>
+                  <span className="text-[10px] font-mono font-bold">{toPersianDigits(idx + 1)}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Panel 5: Shift Fatigue & Safety Assessment */}
+      {activeSection === 'fatigue_test' && (
+        <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">
+          <div className="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+            <div>
+              <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
+                <ShieldAlert className="w-5 h-5 text-purple-600" />
+                <span>ارزیابی سریع سطح خواب‌آلودگی، خستگی و ایمنی در شیفت</span>
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                تست ۴ سوالی بر اساس مقیاس استاندارد هوشیاری اپ‌وورث (Epworth Sleepiness Scale) ویژه شیفت‌کاران
+              </p>
+            </div>
+
+            <div className="text-xs font-bold px-3 py-1.5 rounded-xl bg-purple-100 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300">
+              نمره هوشیاری: <strong className="font-mono text-sm">{toPersianDigits(fatigueScore)} / ۱۰۰</strong>
+            </div>
+          </div>
+
+          <div className="space-y-4 text-xs">
+            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/70 space-y-2">
+              <label className="font-bold text-slate-900 dark:text-white block">۱. کیفیت و عمق خواب دیشب/روز قبل شما چگونه بود؟</label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {[
+                  { val: 1, label: 'خیلی عالی و پیوسته' },
+                  { val: 2, label: 'خوب و رضایت‌بخش' },
+                  { val: 3, label: 'بریده‌بریده و کم' },
+                  { val: 4, label: 'خیلی بد / بی‌خوابی' },
+                ].map((opt) => (
+                  <button
+                    key={opt.val}
+                    onClick={() => setFatigueQ1(opt.val)}
+                    className={`py-2 px-3 rounded-xl border text-[11px] font-bold cursor-pointer transition ${
+                      fatigueQ1 === opt.val
+                        ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
+                        : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/70 space-y-2">
+              <label className="font-bold text-slate-900 dark:text-white block">۲. آیا در حال حاضر احساس سنگینی پلک یا خمیازه مکرر دارید؟</label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {[
+                  { val: 1, label: 'اصلاً، کاملاً سرحالم' },
+                  { val: 2, label: 'خیلی کم و طبیعی' },
+                  { val: 3, label: 'بله، چشمهایم خسته است' },
+                  { val: 4, label: 'شدیداً پلکهایم سنگین است' },
+                ].map((opt) => (
+                  <button
+                    key={opt.val}
+                    onClick={() => setFatigueQ2(opt.val)}
+                    className={`py-2 px-3 rounded-xl border text-[11px] font-bold cursor-pointer transition ${
+                      fatigueQ2 === opt.val
+                        ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
+                        : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/70 space-y-2">
+              <label className="font-bold text-slate-900 dark:text-white block">۳. سطح تمرکز ذهنی شما روی کارهای دقیق کاری چقدر است؟</label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {[
+                  { val: 1, label: '۱۰۰٪ هوشیار و متمرکز' },
+                  { val: 2, label: 'خوب و قابل قبول' },
+                  { val: 3, label: 'کمی حواس‌پرت' },
+                  { val: 4, label: 'گیجی و افت شدید دقت' },
+                ].map((opt) => (
+                  <button
+                    key={opt.val}
+                    onClick={() => setFatigueQ3(opt.val)}
+                    className={`py-2 px-3 rounded-xl border text-[11px] font-bold cursor-pointer transition ${
+                      fatigueQ3 === opt.val
+                        ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
+                        : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/70 space-y-2">
+              <label className="font-bold text-slate-900 dark:text-white block">۴. آمادگی بدنی و انگیزه شما برای ادامه شیفت کاری:</label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {[
+                  { val: 1, label: 'پرانرژی و بدون کوفتگی' },
+                  { val: 2, label: 'خوب' },
+                  { val: 3, label: 'احساس کوفتگی عضلانی' },
+                  { val: 4, label: 'تحلیل کامل توان بدنی' },
+                ].map((opt) => (
+                  <button
+                    key={opt.val}
+                    onClick={() => setFatigueQ4(opt.val)}
+                    className={`py-2 px-3 rounded-xl border text-[11px] font-bold cursor-pointer transition ${
+                      fatigueQ4 === opt.val
+                        ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
+                        : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Safety Recommendation Banner based on Score */}
+          <div
+            className={`p-4 rounded-2xl border text-xs leading-relaxed ${
+              fatigueScore >= 75
+                ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
+                : fatigueScore >= 50
+                ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200'
+                : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 font-bold'
+            }`}
+          >
+            {fatigueScore >= 75 ? (
+              <p>✅ <strong>وضعیت عالی:</strong> سطح هوشیاری و آمادگی بدنی شما در وضعیت مطلوب قرار دارد. هیدراتاسیون را حفظ کنید.</p>
+            ) : fatigueScore >= 50 ? (
+              <p>⚠️ <strong>احتیاط متوسط:</strong> بهتر است یک چرت کوتاه ۲۰ دقیقه‌ای بزنید یا صورت خود را با آب سرد بشویید و از کارهای فوق‌العاده حساس یا رانندگی طولانی تا حد امکان پرهیز کنید.</p>
+            ) : (
+              <p>🚨 <strong>هشدار خطر خستگی مفرط:</strong> شاخص هوشیاری شما در منطقه قرمز است. <strong>اکیداً پشت فرمان ننشینید</strong>. از همکاران یا سرویس رفت‌وآمد استفاده کنید و بلافاصله برای خواب ریکاوری برنامه‌ریزی نمایید.</p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Panel 6: Monthly Holidays & Occasions */}
+      {activeSection === 'holidays' && (
+        <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+          <div className="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+            <div>
+              <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
+                <CalendarCheck2 className="w-5 h-5 text-rose-600" />
+                <span>مناسبت‌ها و تقویم تعطیلات رسمی ماه {MONTH_NAMES_FA[today.month - 1]} {toPersianDigits(today.year)}</span>
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                تعطیلات رسمی مصوب تقویم ملی و مذهبی کشور با رنگ قرمز متمایز مشخص شده‌اند.
+              </p>
+            </div>
+
+            <span className="text-xs font-black px-2.5 py-1 rounded-xl bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300">
+              {toPersianDigits(monthEvents.filter((e) => e.isHoliday).length)} روز تعطیل رسمی
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-96 overflow-y-auto pr-1">
+            {monthEvents.map((ev, idx) => (
+              <div
+                key={idx}
+                className={`p-3 rounded-2xl border flex items-center justify-between gap-2 transition ${
+                  ev.isHoliday
+                    ? 'bg-rose-50/80 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900/60 text-rose-800 dark:text-rose-200'
+                    : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700/60 text-slate-700 dark:text-slate-300'
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <div
+                    className={`w-8 h-8 rounded-xl font-mono font-black text-xs flex items-center justify-center shrink-0 ${
+                      ev.isHoliday
+                        ? 'bg-rose-600 text-white shadow-xs'
+                        : 'bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200'
+                    }`}
+                  >
+                    {toPersianDigits(ev.day)}
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold leading-snug">{ev.title}</div>
+                    <div className="text-[10px] text-slate-400">
+                      {ev.day} {MONTH_NAMES_FA[today.month - 1]}
+                    </div>
+                  </div>
+                </div>
+
+                {ev.isHoliday ? (
+                  <span className="px-2 py-0.5 rounded-lg bg-rose-600 text-white font-black text-[10px] shrink-0">
+                    تعطیل رسمی
+                  </span>
+                ) : (
+                  <span className="px-2 py-0.5 rounded-lg bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 font-bold text-[10px] shrink-0">
+                    مناسبت
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

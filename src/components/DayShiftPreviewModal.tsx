@@ -56,8 +56,8 @@ export const DayShiftPreviewModal: React.FC<DayShiftPreviewModalProps> = ({
   const targetDate = { year, month, day };
   const weekdayIdx = getWeekdayIndex(targetDate);
   const weekdayName = WEEKDAY_NAMES_FA[weekdayIdx];
-  const holiday = getHolidayForDay(month, day);
-  const event = getEventForDay(month, day);
+  const holiday = getHolidayForDay(month, day, year);
+  const event = getEventForDay(month, day, year);
 
   const resolved = resolveShiftForDate(
     activeProfile,

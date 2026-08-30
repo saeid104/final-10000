@@ -28,6 +28,7 @@ interface SettingsTabProps {
   onOpenShareSchedule: () => void;
   onOpenShiftCompare: () => void;
   onOpenBackupRestore: () => void;
+  onOpenHealthAdvisor?: () => void;
 }
 
 export const SettingsTab: React.FC<SettingsTabProps> = ({
@@ -40,6 +41,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   onOpenShareSchedule,
   onOpenShiftCompare,
   onOpenBackupRestore,
+  onOpenHealthAdvisor,
 }) => {
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [showSampleConfirm, setShowSampleConfirm] = useState(false);
@@ -53,6 +55,46 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         <p className="text-xs text-slate-500 dark:text-slate-400">
           پیکربندی آلارم هوشمند، خروجی پوستر، تطبیق شیفت، پشتیبان‌گیری و راهنمای برنامه
         </p>
+      </div>
+
+      {/* PWA & Installation Section */}
+      <div className="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 text-white rounded-3xl p-4 sm:p-5 shadow-lg border border-blue-800/60 space-y-3">
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <div className="flex items-center gap-3">
+            <img
+              src="/icon-192.png"
+              alt="شیفت‌یار"
+              className="w-12 h-12 rounded-2xl shadow-md border-2 border-white/20 object-cover"
+              onError={(e) => {
+                (e.target as HTMLElement).style.display = 'none';
+              }}
+            />
+            <div>
+              <h3 className="text-sm font-black text-white flex items-center gap-2">
+                <span>نصب اپلیکیشن شیفت‌یار روی گوشی</span>
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/30 text-emerald-200 border border-emerald-400/40">
+                  PWA فعال
+                </span>
+              </h3>
+              <p className="text-xs text-blue-200">
+                استفاده آفلاین بدون نیاز به اینترنت، با آیکون اختصاصی و سرعت بالا
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="p-3 bg-white/10 rounded-2xl border border-white/10 text-xs text-blue-100 space-y-1.5 leading-relaxed">
+          <p className="font-bold text-white flex items-center gap-1.5">
+            <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+            <span>راهنمای سریع نصب در گوشی:</span>
+          </p>
+          <p>
+            • <strong>در گوشی‌های اندروید (Chrome / مرورگر سامسونگ):</strong> روی منوی ۳ نقطه بالای مرورگر بزنید و گزینه <strong>«نصب برنامه» (Install App)</strong> یا <strong>«افزودن به صفحه اصلی» (Add to Home screen)</strong> را انتخاب کنید.
+          </p>
+          <p>
+            • <strong>در گوشی‌های آیفون (Safari):</strong> روی دکمه <strong>Share (اشتراک‌گذاری)</strong> در پایین صفحه بزنید و گزینه <strong>«Add to Home Screen»</strong> را لمس کنید.
+          </p>
+        </div>
       </div>
 
       {/* Quick Action Tools Hub */}
@@ -145,6 +187,27 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               </div>
             </div>
             <span className="text-xs font-bold text-purple-600 dark:text-purple-400">مقایسه</span>
+          </button>
+
+          {/* Health & Circadian Advisor */}
+          <button
+            onClick={onOpenHealthAdvisor}
+            className="flex items-center justify-between p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 border border-rose-100 dark:border-rose-900/50 transition cursor-pointer text-right"
+          >
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-xl bg-rose-600 text-white shadow-sm">
+                <Sparkles className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-xs font-black text-slate-900 dark:text-white">
+                  دستیار سلامت، خواب و بیوریتم
+                </p>
+                <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                  محاسبه چرخه خواب REM، ردیاب کافئین، آب و تایمر چرت
+                </p>
+              </div>
+            </div>
+            <span className="text-xs font-bold text-rose-600 dark:text-rose-400">سلامت</span>
           </button>
 
           {/* Backup & Restore */}

@@ -59,30 +59,9 @@ export const ExportCalendarModal: React.FC<ExportCalendarModalProps> = ({
   const monthName = MONTH_NAMES_FA[month - 1];
   const stats = calculateProfileMonthStats(activeProfile, year, month, dayOverrides);
 
-  const handleCaptureImage = async (): Promise<string | null> => {
-    setIsGenerating(true);
+  // Pre-generate image immediately on load or theme change
+  React.useEffect(() => {
     try {
-      if (posterRef.current) {
-        try {
-          const canvas = await html2canvas(posterRef.current, {
-            scale: 2,
-            useCORS: true,
-            allowTaint: true,
-            logging: false,
-            backgroundColor: '#0f172a',
-          });
-          if (canvas) {
-            const dataUrl = canvas.toDataURL('image/png');
-            setGeneratedImgUrl(dataUrl);
-            setIsGenerating(false);
-            return dataUrl;
-          }
-        } catch (domErr) {
-          console.warn('html2canvas error, using direct 2D canvas engine:', domErr);
-        }
-      }
-
-      // Guaranteed pure 2D Canvas fallback
       const directCanvas = generateScheduleDirectCanvas(
         activeProfile,
         year,
@@ -90,7 +69,24 @@ export const ExportCalendarModal: React.FC<ExportCalendarModalProps> = ({
         dayOverrides,
         { theme: selectedTheme }
       );
-      const dataUrl = directCanvas.toDataURL('image/png');
+      const dataUrl = directCanvas.toDataURL('image/png', 0.95);
+      setGeneratedImgUrl(dataUrl);
+    } catch (e) {
+      console.warn('Canvas pre-generation error:', e);
+    }
+  }, [activeProfile, year, month, dayOverrides, selectedTheme]);
+
+  const handleCaptureImage = async (): Promise<string | null> => {
+    setIsGenerating(true);
+    try {
+      const directCanvas = generateScheduleDirectCanvas(
+        activeProfile,
+        year,
+        month,
+        dayOverrides,
+        { theme: selectedTheme }
+      );
+      const dataUrl = directCanvas.toDataURL('image/png', 0.95);
       setGeneratedImgUrl(dataUrl);
       setIsGenerating(false);
       return dataUrl;
@@ -108,10 +104,21 @@ export const ExportCalendarModal: React.FC<ExportCalendarModalProps> = ({
     }
     if (!url) return;
 
-    const link = document.createElement('a');
-    link.download = `تقویم-شیفت-${monthName}-${year}-${activeProfile.name}.png`;
-    link.href = url;
-    link.click();
+    try {
+      const link = document.createElement('a');
+      link.download = `تقویم-شیفت-${monthName}-${year}-${activeProfile.name}.png`;
+      link.href = url;
+      link.target = '_blank';
+      document.body.appendChild(link);
+      link.click();
+      setTimeout(() => {
+        if (document.body.contains(link)) {
+          document.body.removeChild(link);
+        }
+      }, 1000);
+    } catch (e) {
+      console.warn('Download link error:', e);
+    }
   };
 
   const handleNativeShare = async () => {
@@ -132,46 +139,72 @@ export const ExportCalendarModal: React.FC<ExportCalendarModalProps> = ({
           title: `تقویم شیفت کاری ${monthName} ${year}`,
           text: `تقویم شیفت کاری ${activeProfile.personName} (${activeProfile.name}) در ماه ${monthName} ${year}`,
         });
+      } else if (navigator.share) {
+        await navigator.share({
+          title: `تقویم شیفت کاری ${monthName} ${year}`,
+          text: shareText,
+        });
+        handleDownload();
       } else {
         handleDownload();
+        copySummaryText();
       }
-    } catch (e) {
-      handleDownload();
+    } catch (e: any) {
+      if (e.name !== 'AbortError') {
+        handleDownload();
+        copySummaryText();
+      }
     }
   };
 
   const shareText = `📅 تقویم شیفت کاری ${monthName} ${year}\n👤 نام: ${activeProfile.personName} | الگوی: ${activeProfile.name}\n☀️ روزکار: ${toPersianDigits(stats.dayShiftsCount)} | 🌙 شب‌کار: ${toPersianDigits(stats.nightShiftsCount)} | 🌅 عصرکار: ${toPersianDigits(stats.eveningShiftsCount)} | 🏖️ استراحت/آف: ${toPersianDigits(stats.totalOffDays)}\n⚡ تهیه شده با اپلیکیشن شیفتیار`;
 
   const copySummaryText = () => {
-    navigator.clipboard.writeText(shareText);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
+    try {
+      navigator.clipboard.writeText(shareText);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      const textArea = document.createElement('textarea');
+      textArea.value = shareText;
+      document.body.appendChild(textArea);
+      textArea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textArea);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    }
   };
 
   // Messengers share handlers (Eitaa, Bale, Rubika, Telegram, WhatsApp)
   const openEitaa = () => {
+    copySummaryText();
     handleDownload();
-    window.open(`https://eitaa.com/share/url?text=${encodeURIComponent(shareText)}`, '_blank');
+    window.open(`https://eitaa.com/share/url?text=${encodeURIComponent(shareText)}`, '_blank', 'noopener,noreferrer');
   };
 
   const openBale = () => {
+    copySummaryText();
     handleDownload();
-    window.open(`https://ble.ir/share/url?text=${encodeURIComponent(shareText)}`, '_blank');
+    window.open(`https://ble.ir/share/url?text=${encodeURIComponent(shareText)}`, '_blank', 'noopener,noreferrer');
   };
 
   const openRubika = () => {
+    copySummaryText();
     handleDownload();
-    window.open(`https://rubika.ir`, '_blank');
+    window.open(`https://rubika.ir`, '_blank', 'noopener,noreferrer');
   };
 
   const openTelegram = () => {
+    copySummaryText();
     handleDownload();
-    window.open(`https://t.me/share/url?url=&text=${encodeURIComponent(shareText)}`, '_blank');
+    window.open(`https://t.me/share/url?url=&text=${encodeURIComponent(shareText)}`, '_blank', 'noopener,noreferrer');
   };
 
   const openWhatsApp = () => {
+    copySummaryText();
     handleDownload();
-    window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(shareText)}`, '_blank');
+    window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(shareText)}`, '_blank', 'noopener,noreferrer');
   };
 
   return (

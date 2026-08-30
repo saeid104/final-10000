@@ -7,6 +7,8 @@ import {
   Settings,
   Edit2,
   Trash2,
+  CalendarCheck2,
+  Sparkles,
 } from 'lucide-react';
 import { ShiftProfile, DayOverride } from '../types';
 import {
@@ -17,7 +19,7 @@ import {
   getDaysInJalaliMonth,
   getWeekdayIndex,
 } from '../utils/jalali';
-import { getHolidayForDay } from '../utils/holidays';
+import { getHolidayForDay, getEventForDay, getEventsForMonth } from '../utils/holidays';
 import {
   resolveShiftForDate,
   getPatternSummaryLabel,
@@ -275,8 +277,10 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
               targetDate,
               dayOverrides
             );
-            const holiday = getHolidayForDay(currentMonth, day);
+            const holiday = getHolidayForDay(currentMonth, day, currentYear);
+            const event = getEventForDay(currentMonth, day, currentYear);
             const isFriday = (firstDayWeekdayIndex + idx) % 7 === 6;
+            const isRedDay = isFriday || !!holiday;
             const isToday =
               today.year === currentYear &&
               today.month === currentMonth &&
@@ -293,14 +297,14 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
                 }`}
                 style={{
                   backgroundColor: `${resolved.displayColor}18`, // 10% opacity background
-                  borderColor: isToday ? '#3b82f6' : `${resolved.displayColor}55`,
+                  borderColor: isToday ? '#3b82f6' : isRedDay ? '#f87171' : `${resolved.displayColor}55`,
                 }}
               >
                 {/* Day Header: Number + Badges */}
                 <div className="flex items-center justify-between w-full">
                   <span
                     className={`text-xs sm:text-sm font-black font-mono ${
-                      isFriday || holiday
+                      isRedDay
                         ? 'text-rose-600 dark:text-rose-400 font-black'
                         : 'text-slate-800 dark:text-slate-200'
                     }`}
@@ -308,15 +312,22 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
                     {toPersianDigits(day)}
                   </span>
 
-                  {/* Holiday Indicator */}
-                  {holiday && (
+                  {/* Holiday / Event Indicator */}
+                  {holiday ? (
                     <span
-                      className="px-1 py-0.2 rounded text-[8px] sm:text-[9px] font-black bg-rose-100 dark:bg-rose-950/80 text-rose-600 dark:text-rose-300 truncate max-w-[65px]"
+                      className="px-1.5 py-0.5 rounded text-[8px] sm:text-[9px] font-black bg-rose-600 text-white shadow-2xs truncate max-w-[65px]"
                       title={holiday.title}
                     >
                       {holiday.title}
                     </span>
-                  )}
+                  ) : event ? (
+                    <span
+                      className="px-1.5 py-0.5 rounded text-[8px] sm:text-[9px] font-bold bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 truncate max-w-[65px]"
+                      title={event.title}
+                    >
+                      {event.title}
+                    </span>
+                  ) : null}
                 </div>
 
                 {/* Shift Pill / Content */}
@@ -353,6 +364,47 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
             );
           })}
         </div>
+
+        {/* 4. Month Occasions & Holidays List */}
+        {(() => {
+          const monthEvents = getEventsForMonth(currentMonth, currentYear);
+          if (monthEvents.length === 0) return null;
+
+          return (
+            <div className="mt-4 pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
+              <div className="flex items-center justify-between text-xs font-black text-slate-700 dark:text-slate-300">
+                <span className="flex items-center gap-1.5">
+                  <CalendarCheck2 className="w-3.5 h-3.5 text-blue-800 dark:text-sky-400" />
+                  <span>مناسبت‌ها و تعطیلات رسمی ماه {MONTH_NAMES_FA[currentMonth - 1]}:</span>
+                </span>
+                <span className="text-[10px] font-normal text-slate-400">
+                  (تعطیلات رسمی به رنگ قرمز مشخص شده‌اند)
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto pr-1">
+                {monthEvents.map((ev, i) => (
+                  <div
+                    key={i}
+                    className={`text-[10px] px-2 py-1 rounded-xl flex items-center gap-1.5 border ${
+                      ev.isHoliday
+                        ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-900/60 font-black'
+                        : 'bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700/60 font-medium'
+                    }`}
+                  >
+                    <span className={`w-1.5 h-1.5 rounded-full ${ev.isHoliday ? 'bg-rose-500' : 'bg-slate-400'}`} />
+                    <span className="font-mono font-bold">{toPersianDigits(ev.day)} {MONTH_NAMES_FA[currentMonth - 1]}:</span>
+                    <span>{ev.title}</span>
+                    {ev.isHoliday && (
+                      <span className="text-[8px] bg-rose-500 text-white px-1 rounded-sm font-bold">
+                        تعطیل
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {/* Modals */}

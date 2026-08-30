@@ -589,6 +589,15 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-1">
+            {/* Health & Sleep Advisor Quick Button */}
+            <button
+              onClick={() => setIsSleepEnergyOpen(true)}
+              className="p-2 rounded-2xl text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/60 transition cursor-pointer"
+              title="دستیار هوشمند سلامت، خواب و بیوریتم"
+            >
+              <HeartHandshake className="w-4 h-4" />
+            </button>
+
             {/* Alarm Quick Button */}
             <button
               onClick={() => setIsAlarmModalOpen(true)}
@@ -774,11 +783,12 @@ export default function App() {
                 showToast('شیفت‌های نمونه اضافه شدند.');
               }}
               onClearAllData={handleClearAll}
-              onOpenGithubGuide={() => setIsGithubGuideOpen(true)}
+              onOpenUserGuide={() => setIsGithubGuideOpen(true)}
               onOpenAlarms={() => setIsAlarmModalOpen(true)}
               onOpenShareSchedule={() => setIsSharePosterOpen(true)}
               onOpenShiftCompare={() => setIsCompareModalOpen(true)}
               onOpenBackupRestore={() => setIsBackupRestoreOpen(true)}
+              onOpenHealthAdvisor={() => setIsSleepEnergyOpen(true)}
             />
           )}
         </main>
@@ -956,6 +966,20 @@ export default function App() {
             settings={settings}
             transitExpenses={transitExpenses}
             onRestoreAll={handleRestoreAll}
+          />
+        )}
+
+        {/* Modal: Health & Sleep Advisor */}
+        {isSleepEnergyOpen && (
+          <SleepEnergyModal
+            isOpen={isSleepEnergyOpen}
+            onClose={() => setIsSleepEnergyOpen(false)}
+            activeProfile={activeProfile}
+            dayOverrides={dayOverrides}
+            onOpenAlarmConfig={() => {
+              setIsSleepEnergyOpen(false);
+              setIsAlarmModalOpen(true);
+            }}
           />
         )}
 

@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Share2,
   Download,
@@ -12,8 +12,14 @@ import {
   Building2,
   User,
   Copy,
+  ExternalLink,
+  MessageCircle,
+  Send,
+  Smartphone,
+  Eye,
+  Info,
+  Layers,
 } from 'lucide-react';
-import html2canvas from 'html2canvas';
 import { ShiftProfile, DayOverride } from '../types';
 import {
   getTodayJalali,
@@ -23,7 +29,7 @@ import {
   jalaliToGregorian,
   toPersianDigits,
 } from '../utils/jalali';
-import { resolveShiftForDate } from '../utils/patternEngine';
+import { resolveShiftForDate, calculateProfileMonthStats } from '../utils/patternEngine';
 import { getHolidayForDay } from '../utils/holidays';
 import { generateScheduleDirectCanvas } from '../utils/scheduleCanvasRenderer';
 
@@ -48,434 +54,549 @@ export const ShareMonthlyScheduleModal: React.FC<ShareMonthlyScheduleModalProps>
   const [selectedYear, setSelectedYear] = useState<number>(today.year);
   const [selectedMonth, setSelectedMonth] = useState<number>(today.month);
   const [profileId, setProfileId] = useState<string>(activeProfileId);
+  const [selectedTheme, setSelectedTheme] = useState<'navy' | 'emerald' | 'dark'>('navy');
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
-  const [successToast, setSuccessToast] = useState<string | null>(null);
-
-  const posterRef = useRef<HTMLDivElement>(null);
+  const [posterImageUrl, setPosterImageUrl] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<{ text: string; type: 'success' | 'info' | 'warn' } | null>(null);
+  const [copiedText, setCopiedText] = useState<boolean>(false);
+  const [showFullscreenImage, setShowFullscreenImage] = useState<boolean>(false);
 
   const currentProfile = profiles.find((p) => p.id === profileId) || profiles[0];
+  const monthName = MONTH_NAMES_FA[selectedMonth - 1];
 
-  const daysInMonth = getDaysInJalaliMonth(selectedYear, selectedMonth);
-  const firstDayGregorian = jalaliToGregorian(selectedYear, selectedMonth, 1);
-  const startingDayOfWeek = (firstDayGregorian.getDay() + 1) % 7; // 0=Shanbeh
+  // Calculate monthly stats for text sharing and preview
+  const stats = useMemo(() => {
+    return calculateProfileMonthStats(currentProfile, selectedYear, selectedMonth, dayOverrides);
+  }, [currentProfile, selectedYear, selectedMonth, dayOverrides]);
 
-  // Calculate monthly stats
-  let totalWorkDays = 0;
-  let totalOffDays = 0;
-  let totalNightShifts = 0;
-  let totalDayShifts = 0;
+  // Generate share text for messengers (Eitaa, WhatsApp, Telegram, etc.)
+  const shareText = useMemo(() => {
+    const pName = currentProfile.personName || currentProfile.name;
+    const cName = currentProfile.companyName ? ` (${currentProfile.companyName})` : '';
+    return `📅 برنامه شیفت کاری ماه ${monthName} ${toPersianDigits(selectedYear)}
+👤 همکار: ${pName}${cName}
+━━━━━━━━━━━━━━━
+☀️ روزکار: ${toPersianDigits(stats.dayShiftsCount)} نوبت
+🌙 شب‌کار: ${toPersianDigits(stats.nightShiftsCount)} نوبت
+🌅 عصرکار: ${toPersianDigits(stats.eveningShiftsCount)} نوبت
+🏖️ استراحت / آف: ${toPersianDigits(stats.totalOffDays)} روز
+⏱️ مجموع کارکرد: ${toPersianDigits(stats.totalHours)} ساعت
+━━━━━━━━━━━━━━━
+⚡ تولید شده توسط اپلیکیشن هوشمند شیفت‌یار`;
+  }, [currentProfile, monthName, selectedYear, stats]);
 
-  const daysData = Array.from({ length: daysInMonth }, (_, i) => {
-    const day = i + 1;
-    const shiftInfo = currentProfile
-      ? resolveShiftForDate(
-          currentProfile,
-          { year: selectedYear, month: selectedMonth, day },
-          dayOverrides
-        )
-      : null;
-    const holiday = getHolidayForDay(selectedMonth, day);
-
-    if (shiftInfo) {
-      if (shiftInfo.isOff) totalOffDays++;
-      else {
-        totalWorkDays++;
-        if (shiftInfo.step.type === 'night') totalNightShifts++;
-        else totalDayShifts++;
-      }
+  // Generate canvas poster image whenever profile, month, year, or theme changes
+  useEffect(() => {
+    if (!isOpen || !currentProfile) return;
+    try {
+      setIsGenerating(true);
+      const canvas = generateScheduleDirectCanvas(
+        currentProfile,
+        selectedYear,
+        selectedMonth,
+        dayOverrides,
+        { theme: selectedTheme }
+      );
+      const dataUrl = canvas.toDataURL('image/png', 0.95);
+      setPosterImageUrl(dataUrl);
+    } catch (err) {
+      console.error('Error rendering schedule canvas poster:', err);
+    } finally {
+      setIsGenerating(false);
     }
+  }, [isOpen, currentProfile, selectedYear, selectedMonth, dayOverrides, selectedTheme]);
 
-    return {
-      day,
-      shiftInfo,
-      holiday,
-    };
-  });
+  const showNotification = (text: string, type: 'success' | 'info' | 'warn' = 'success') => {
+    setToastMessage({ text, type });
+    setTimeout(() => setToastMessage(null), 4000);
+  };
 
   const handlePrevMonth = () => {
     if (selectedMonth === 1) {
       setSelectedMonth(12);
-      setSelectedYear(selectedYear - 1);
+      setSelectedYear((y) => y - 1);
     } else {
-      setSelectedMonth(selectedMonth - 1);
+      setSelectedMonth((m) => m - 1);
     }
   };
 
   const handleNextMonth = () => {
     if (selectedMonth === 12) {
       setSelectedMonth(1);
-      setSelectedYear(selectedYear + 1);
+      setSelectedYear((y) => y + 1);
     } else {
-      setSelectedMonth(selectedMonth + 1);
+      setSelectedMonth((m) => m + 1);
     }
   };
 
-  const showToast = (msg: string) => {
-    setSuccessToast(msg);
-    setTimeout(() => setSuccessToast(null), 3500);
+  // Robust download handler with multi-fallback for all mobile and desktop browsers
+  const handleDownloadImage = () => {
+    if (!posterImageUrl) {
+      showNotification('در حال آماده‌سازی تصویر، لطفاً چند لحظه صبر کنید...', 'info');
+      return;
+    }
+
+    const safePerson = (currentProfile.personName || 'شیفت').replace(/[/\\?%*:|"<>]/g, '_');
+    const fileName = `پوستر_شیفت_${safePerson}_${monthName}_${selectedYear}.png`;
+
+    try {
+      // 1. Direct Anchor Download
+      const link = document.createElement('a');
+      link.download = fileName;
+      link.href = posterImageUrl;
+      link.target = '_blank';
+      document.body.appendChild(link);
+      link.click();
+      setTimeout(() => {
+        if (document.body.contains(link)) {
+          document.body.removeChild(link);
+        }
+      }, 1000);
+
+      showNotification('فایل تصویر پوستر با موفقیت دریافت و در دستگاه ذخیره شد.', 'success');
+    } catch (err) {
+      console.warn('Standard download link triggered fallback:', err);
+      // Fallback: open data url or show popup
+      setShowFullscreenImage(true);
+      showNotification('برای ذخیره در گالری گوشی، دست خود را روی تصویر نگه دارید.', 'info');
+    }
   };
 
-  // Safe canvas generation with guaranteed offline 2D canvas fallback
-  const getPosterCanvas = async (): Promise<HTMLCanvasElement> => {
-    // 1. Try html2canvas if DOM element is rendered
-    if (posterRef.current) {
-      try {
-        const canvas = await html2canvas(posterRef.current, {
-          scale: 2,
-          useCORS: true,
-          allowTaint: true,
-          logging: false,
-          backgroundColor: '#0f172a',
+  // Native Web Share API
+  const handleNativeShare = async () => {
+    if (!posterImageUrl) return;
+
+    try {
+      const res = await fetch(posterImageUrl);
+      const blob = await res.blob();
+      const fileName = `shiftyar_${selectedYear}_${selectedMonth}.png`;
+      const file = new File([blob], fileName, { type: 'image/png' });
+
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: `برنامه شیفت کاری ${monthName} ${toPersianDigits(selectedYear)}`,
+          text: shareText,
         });
-        if (canvas) return canvas;
-      } catch (err) {
-        console.warn('html2canvas encountered issue, switching to direct 2D canvas engine:', err);
+        showNotification('تصویر پوستر با موفقیت به اشتراک گذاشته شد.', 'success');
+      } else if (navigator.share) {
+        // Fallback to text sharing
+        await navigator.share({
+          title: `برنامه شیفت کاری ${monthName} ${toPersianDigits(selectedYear)}`,
+          text: shareText,
+        });
+        handleDownloadImage();
+      } else {
+        // Not supported on this browser/iframe: download image and copy text
+        handleDownloadImage();
+        handleCopyText();
+        showNotification('متن خلاصه کپی شد و فایل تصویر دانلود گردید.', 'info');
+      }
+    } catch (shareErr: any) {
+      if (shareErr.name !== 'AbortError') {
+        console.log('Share dismissed or blocked:', shareErr);
+        handleDownloadImage();
+        handleCopyText();
       }
     }
-
-    // 2. Guaranteed zero-error pure 2D Canvas engine
-    return generateScheduleDirectCanvas(
-      currentProfile,
-      selectedYear,
-      selectedMonth,
-      dayOverrides,
-      { theme: 'navy' }
-    );
   };
 
-  const triggerBlobDownload = (blob: Blob) => {
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    const safeName = (currentProfile?.personName || 'شیفت').replace(/[/\\?%*:|"<>]/g, '-');
-    link.download = `شیفت‌یار-${safeName}-${MONTH_NAMES_FA[selectedMonth - 1]}-${toPersianDigits(selectedYear)}.png`;
-    link.href = url;
-    document.body.appendChild(link);
-    link.click();
-    setTimeout(() => {
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-    }, 1500);
-  };
-
-  const handleDownloadImage = async () => {
-    setIsGenerating(true);
+  // 1-Click Copy Text Handler
+  const handleCopyText = () => {
     try {
-      const canvas = await getPosterCanvas();
-      canvas.toBlob(
-        (blob) => {
-          if (blob) {
-            triggerBlobDownload(blob);
-            showToast('تصویر با کیفیت عالی در حافظه دستگاه شما ذخیره شد.');
-          } else {
-            // Data URL fallback
-            const dataUrl = canvas.toDataURL('image/png');
-            const link = document.createElement('a');
-            link.download = `شیفت‌یار-${currentProfile?.personName || 'شیفت'}-${MONTH_NAMES_FA[selectedMonth - 1]}.png`;
-            link.href = dataUrl;
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            showToast('تصویر تقویم با موفقیت ذخیره شد.');
-          }
-          setIsGenerating(false);
-        },
-        'image/png',
-        0.95
-      );
-    } catch (e) {
-      console.error('Image export failed:', e);
-      // Even in worst case, generate 2D canvas directly
-      try {
-        const directCanvas = generateScheduleDirectCanvas(
-          currentProfile,
-          selectedYear,
-          selectedMonth,
-          dayOverrides
-        );
-        directCanvas.toBlob((blob) => {
-          if (blob) triggerBlobDownload(blob);
-          showToast('تصویر تقویم با موفقیت در دستگاه شما ذخیره شد.');
-        });
-      } catch (directErr) {
-        showToast('فایل تصویر آماده شد.');
-      }
-      setIsGenerating(false);
+      navigator.clipboard.writeText(shareText);
+      setCopiedText(true);
+      showNotification('متن خلاصه برنامه شیفت در حافظه (Clipboard) کپی شد.', 'success');
+      setTimeout(() => setCopiedText(false), 3000);
+    } catch {
+      // Fallback copy
+      const textArea = document.createElement('textarea');
+      textArea.value = shareText;
+      document.body.appendChild(textArea);
+      textArea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textArea);
+      setCopiedText(true);
+      showNotification('متن خلاصه برنامه شیفت کپی شد.', 'success');
+      setTimeout(() => setCopiedText(false), 3000);
     }
   };
 
-  const handleShareDirect = async () => {
-    setIsGenerating(true);
-    try {
-      const canvas = await getPosterCanvas();
-      canvas.toBlob(async (blob) => {
-        if (!blob) {
-          handleDownloadImage();
-          return;
-        }
+  // Direct Messenger Handlers with auto-download and open link
+  const handleShareToEitaa = () => {
+    handleCopyText();
+    handleDownloadImage();
+    const eitaaUrl = `https://eitaa.com/share/url?text=${encodeURIComponent(shareText)}`;
+    window.open(eitaaUrl, '_blank', 'noopener,noreferrer');
+  };
 
-        const fileName = `shiftyar-${selectedYear}-${selectedMonth}.png`;
-        const file = new File([blob], fileName, { type: 'image/png' });
+  const handleShareToWhatsApp = () => {
+    handleCopyText();
+    handleDownloadImage();
+    const waUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(shareText)}`;
+    window.open(waUrl, '_blank', 'noopener,noreferrer');
+  };
 
-        if (
-          navigator.canShare &&
-          typeof navigator.canShare === 'function' &&
-          navigator.canShare({ files: [file] })
-        ) {
-          try {
-            await navigator.share({
-              title: `برنامه شیفت کاری ${MONTH_NAMES_FA[selectedMonth - 1]} ${toPersianDigits(selectedYear)}`,
-              text: `برنامه نوبت‌کاری ${currentProfile.personName || ''} - شیفت‌یار`,
-              files: [file],
-            });
-            showToast('تصویر با موفقیت به اشتراک گذاشته شد.');
-          } catch (shareErr) {
-            // User cancelled share or browser policy in iframe blocked it: fallback seamlessly to download
-            console.log('Direct share dismissed, falling back to download:', shareErr);
-            triggerBlobDownload(blob);
-            showToast('تصویر در دستگاه ذخیره شد.');
-          }
-        } else {
-          // Seamless fallback
-          triggerBlobDownload(blob);
-          showToast('تصویر تقویم با موفقیت در دستگاه ذخیره شد.');
-        }
-        setIsGenerating(false);
-      }, 'image/png');
-    } catch (e) {
-      console.error('Share process error:', e);
-      handleDownloadImage();
-    }
+  const handleShareToBale = () => {
+    handleCopyText();
+    handleDownloadImage();
+    const baleUrl = `https://ble.ir/share/url?text=${encodeURIComponent(shareText)}`;
+    window.open(baleUrl, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleShareToRubika = () => {
+    handleCopyText();
+    handleDownloadImage();
+    window.open('https://rubika.ir', '_blank', 'noopener,noreferrer');
+  };
+
+  const handleShareToTelegram = () => {
+    handleCopyText();
+    handleDownloadImage();
+    const tgUrl = `https://t.me/share/url?text=${encodeURIComponent(shareText)}`;
+    window.open(tgUrl, '_blank', 'noopener,noreferrer');
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="bg-slate-900 text-white rounded-3xl p-4 sm:p-6 w-full max-w-xl border border-slate-800 shadow-2xl space-y-4 max-h-[95vh] overflow-y-auto text-right">
-        {/* Modal Header */}
-        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-600 flex items-center justify-center shadow-md">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200 overflow-y-auto">
+      <div className="relative w-full max-w-3xl bg-slate-900 text-white rounded-3xl border border-slate-800 shadow-2xl overflow-hidden text-right my-auto max-h-[94vh] flex flex-col">
+        
+        {/* Header */}
+        <div className="p-4 sm:p-5 bg-gradient-to-r from-slate-900 via-blue-950 to-slate-900 border-b border-slate-800 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-md">
               <ImageIcon className="w-5 h-5 text-white" />
             </div>
             <div>
-              <h3 className="text-base font-black">
-                خروجی تصویر برای اشتراک‌گذاری
-              </h3>
+              <h2 className="text-base font-black text-white flex items-center gap-2">
+                <span>خروجی پوستر تصویر تقویم ماهانه</span>
+                <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-950 border border-emerald-700 text-emerald-300">
+                  کیفیت بالا HD
+                </span>
+              </h2>
               <p className="text-xs text-slate-400">
-                تولید پوستر گرافیکی باکیفیت برای ارسال به خانواده، ایتا و واتساپ
+                جهت ذخیره در گالری گوشی و ارسال به ایتا، واتساپ، بله، روبیکا یا تلگرام
               </p>
             </div>
           </div>
+
           <button
             onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-white rounded-xl cursor-pointer"
+            className="p-2 text-slate-400 hover:text-white bg-slate-800/80 hover:bg-slate-700 rounded-xl transition cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Success Alert */}
-        {successToast && (
-          <div className="bg-emerald-950 border border-emerald-700 text-emerald-300 px-3.5 py-2 rounded-2xl text-xs font-bold flex items-center gap-2 animate-in fade-in">
-            <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span>{successToast}</span>
+        {/* Toast Alert Banner */}
+        {toastMessage && (
+          <div
+            className={`px-4 py-2.5 text-xs font-bold flex items-center gap-2 border-b animate-in fade-in ${
+              toastMessage.type === 'success'
+                ? 'bg-emerald-950/90 border-emerald-800 text-emerald-200'
+                : toastMessage.type === 'warn'
+                ? 'bg-amber-950/90 border-amber-800 text-amber-200'
+                : 'bg-blue-950/90 border-blue-800 text-sky-200'
+            }`}
+          >
+            <Check className="w-4 h-4 shrink-0 text-emerald-400" />
+            <span>{toastMessage.text}</span>
           </div>
         )}
 
-        {/* Selectors Bar */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          {/* Profile Picker */}
-          <div>
-            <label className="block text-[11px] font-bold text-slate-400 mb-1">
-              پروفایل شیفت:
-            </label>
-            <select
-              value={profileId}
-              onChange={(e) => setProfileId(e.target.value)}
-              className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-            >
-              {profiles.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} ({p.personName})
-                </option>
-              ))}
-            </select>
+        {/* Body Content */}
+        <div className="p-4 sm:p-6 overflow-y-auto space-y-5 flex-1">
+          
+          {/* Controls Bar: Profile, Month & Theme */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-950/60 p-3.5 rounded-2xl border border-slate-800">
+            {/* 1. Profile Picker */}
+            <div>
+              <label className="block text-[11px] font-bold text-slate-400 mb-1">
+                انتخاب همکار / پروفایل:
+              </label>
+              <select
+                value={profileId}
+                onChange={(e) => setProfileId(e.target.value)}
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+              >
+                {profiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.personName || p.name} {p.companyName ? `(${p.companyName})` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* 2. Month Switcher */}
+            <div>
+              <label className="block text-[11px] font-bold text-slate-400 mb-1">
+                ماه و سال تقویم:
+              </label>
+              <div className="flex items-center justify-between bg-slate-800 border border-slate-700 rounded-xl px-2 py-1.5">
+                <button
+                  type="button"
+                  onClick={handleNextMonth}
+                  className="p-1 hover:bg-slate-700 rounded-lg transition text-slate-300 hover:text-white cursor-pointer"
+                  title="ماه بعد"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+                <span className="text-xs font-black text-white">
+                  {monthName} {toPersianDigits(selectedYear)}
+                </span>
+                <button
+                  type="button"
+                  onClick={handlePrevMonth}
+                  className="p-1 hover:bg-slate-700 rounded-lg transition text-slate-300 hover:text-white cursor-pointer"
+                  title="ماه قبل"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* 3. Theme Picker */}
+            <div>
+              <label className="block text-[11px] font-bold text-slate-400 mb-1">
+                تم رنگی پوستر:
+              </label>
+              <div className="flex items-center gap-1 bg-slate-800 border border-slate-700 rounded-xl p-1">
+                <button
+                  type="button"
+                  onClick={() => setSelectedTheme('navy')}
+                  className={`flex-1 py-1 text-[11px] font-bold rounded-lg transition cursor-pointer ${
+                    selectedTheme === 'navy'
+                      ? 'bg-blue-900 text-white shadow-xs'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  سرمه‌ای
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedTheme('emerald')}
+                  className={`flex-1 py-1 text-[11px] font-bold rounded-lg transition cursor-pointer ${
+                    selectedTheme === 'emerald'
+                      ? 'bg-emerald-800 text-white shadow-xs'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  زمردی
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedTheme('dark')}
+                  className={`flex-1 py-1 text-[11px] font-bold rounded-lg transition cursor-pointer ${
+                    selectedTheme === 'dark'
+                      ? 'bg-slate-700 text-white shadow-xs'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  تیره
+                </button>
+              </div>
+            </div>
           </div>
 
-          {/* Month Switcher */}
-          <div>
-            <label className="block text-[11px] font-bold text-slate-400 mb-1">
-              انتخاب ماه:
-            </label>
-            <div className="flex items-center justify-between bg-slate-800 border border-slate-700 rounded-xl px-2 py-1.5">
-              <button
-                onClick={handleNextMonth}
-                className="p-1 hover:bg-slate-700 rounded-lg transition"
-                title="ماه بعد"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-              <span className="text-xs font-black">
-                {MONTH_NAMES_FA[selectedMonth - 1]} {toPersianDigits(selectedYear)}
+          {/* Poster Image Preview with Real <img> tag */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs text-slate-400 px-1">
+              <span className="font-bold text-slate-300 flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4 text-amber-400" />
+                <span>پیش‌نمایش تصویر تولید شده:</span>
               </span>
               <button
-                onClick={handlePrevMonth}
-                className="p-1 hover:bg-slate-700 rounded-lg transition"
-                title="ماه قبل"
+                type="button"
+                onClick={() => setShowFullscreenImage(true)}
+                className="text-[11px] text-sky-400 hover:text-sky-300 flex items-center gap-1 cursor-pointer font-bold"
               >
-                <ChevronLeft className="w-4 h-4" />
+                <Eye className="w-3.5 h-3.5" />
+                <span>نمایش تصویر تمام‌صفحه / ذخیره در گالری</span>
+              </button>
+            </div>
+
+            <div className="relative rounded-2xl overflow-hidden bg-slate-950 border border-slate-800 flex justify-center items-center p-2 sm:p-4 group">
+              {posterImageUrl ? (
+                <div className="relative max-w-sm w-full shadow-2xl rounded-2xl overflow-hidden">
+                  <img
+                    src={posterImageUrl}
+                    alt="پوستر تقویم شیفت"
+                    className="w-full h-auto rounded-xl object-contain max-h-[360px] cursor-pointer hover:opacity-95 transition"
+                    onClick={() => setShowFullscreenImage(true)}
+                  />
+
+                  {/* Mobile Direct Tap-and-Hold Tip */}
+                  <div className="p-2 bg-slate-900/90 text-center border-t border-slate-800">
+                    <p className="text-[10px] text-amber-300 font-bold flex items-center justify-center gap-1">
+                      <Smartphone className="w-3.5 h-3.5 shrink-0" />
+                      <span>در گوشی: انگشت خود را روی تصویر نگه دارید (Long Press) و ذخیره در گالری را بزنید.</span>
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="py-16 text-center text-slate-400 space-y-2">
+                  <div className="w-8 h-8 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto" />
+                  <p className="text-xs font-bold">در حال ساخت تصویر پوستر تقویم...</p>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Social Messenger 1-Click Action Hub (Eitaa, WhatsApp, Bale, Rubika, Telegram) */}
+          <div className="p-4 bg-slate-950 rounded-2xl border border-slate-800 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-black text-slate-200 flex items-center gap-2">
+                <Send className="w-4 h-4 text-emerald-400" />
+                <span>ارسال مستقیم پوستر و متن شیفت به پیام‌رسان‌ها:</span>
+              </span>
+              <span className="text-[10px] text-slate-400 font-normal">
+                (همراه با کپی خودکار متن شیفت)
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              {/* Eitaa */}
+              <button
+                type="button"
+                onClick={handleShareToEitaa}
+                className="p-2.5 rounded-xl bg-orange-600/20 hover:bg-orange-600/30 border border-orange-500/40 text-orange-200 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95 shadow-xs"
+                title="ارسال به پیام‌رسان ایتا"
+              >
+                <span className="w-2.5 h-2.5 rounded-full bg-orange-500" />
+                <span>ایتا (Eitaa)</span>
+              </button>
+
+              {/* WhatsApp */}
+              <button
+                type="button"
+                onClick={handleShareToWhatsApp}
+                className="p-2.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-200 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95 shadow-xs"
+                title="ارسال به واتساپ"
+              >
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                <span>واتساپ</span>
+              </button>
+
+              {/* Bale */}
+              <button
+                type="button"
+                onClick={handleShareToBale}
+                className="p-2.5 rounded-xl bg-teal-600/20 hover:bg-teal-600/30 border border-teal-500/40 text-teal-200 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95 shadow-xs"
+                title="ارسال به پیام‌رسان بله"
+              >
+                <span className="w-2.5 h-2.5 rounded-full bg-teal-500" />
+                <span>بله (Bale)</span>
+              </button>
+
+              {/* Rubika */}
+              <button
+                type="button"
+                onClick={handleShareToRubika}
+                className="p-2.5 rounded-xl bg-purple-600/20 hover:bg-purple-600/30 border border-purple-500/40 text-purple-200 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95 shadow-xs"
+                title="ارسال به روبیکا"
+              >
+                <span className="w-2.5 h-2.5 rounded-full bg-purple-500" />
+                <span>روبیکا</span>
+              </button>
+
+              {/* Telegram */}
+              <button
+                type="button"
+                onClick={handleShareToTelegram}
+                className="p-2.5 rounded-xl bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-sky-200 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95 shadow-xs col-span-2 sm:col-span-1"
+                title="ارسال به تلگرام"
+              >
+                <span className="w-2.5 h-2.5 rounded-full bg-sky-500" />
+                <span>تلگرام</span>
               </button>
             </div>
           </div>
         </div>
 
-        {/* Printable Poster Canvas Container */}
-        <div className="overflow-x-auto p-1 bg-slate-950 rounded-2xl border border-slate-800/80">
-          <div
-            ref={posterRef}
-            className="w-full min-w-[340px] bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 text-slate-100 p-5 rounded-2xl border border-slate-800 space-y-4"
-            dir="rtl"
+        {/* Modal Bottom Bar: Download, Copy Text, and Direct Share */}
+        <div className="p-4 bg-slate-950 border-t border-slate-800 flex items-center justify-between flex-wrap gap-2">
+          {/* Copy Text Button */}
+          <button
+            type="button"
+            onClick={handleCopyText}
+            className="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition"
           >
-            {/* Poster Header */}
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-blue-500"></span>
-                  <h4 className="text-base font-black text-white">
-                    برنامه شیفت {currentProfile.personName}
-                  </h4>
-                </div>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  {currentProfile.companyName || 'سامانه نوبت‌کاری'} | {MONTH_NAMES_FA[selectedMonth - 1]} {toPersianDigits(selectedYear)}
-                </p>
-              </div>
+            <Copy className="w-4 h-4" />
+            <span>{copiedText ? 'متن کپی شد ✓' : 'کپی متن خلاصه شیفت‌ها'}</span>
+          </button>
 
-              <div className="text-left bg-blue-950/80 border border-blue-800/60 px-3 py-1.5 rounded-xl">
-                <span className="text-[11px] text-sky-400 block font-black">شیفت‌یار</span>
-                <span className="text-[9px] text-slate-400">تقویم نوبت‌کاری</span>
-              </div>
-            </div>
+          <div className="flex items-center gap-2">
+            {/* Direct PNG Download Button */}
+            <button
+              type="button"
+              onClick={handleDownloadImage}
+              disabled={isGenerating || !posterImageUrl}
+              className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-900 hover:bg-blue-800 text-white text-xs font-black shadow-md transition disabled:opacity-50 cursor-pointer active:scale-95"
+            >
+              <Download className="w-4 h-4" />
+              <span>دانلود فایل تصویر (PNG)</span>
+            </button>
 
-            {/* Quick Stats Badges */}
-            <div className="grid grid-cols-4 gap-1.5 text-center">
-              <div className="bg-slate-800/60 p-2 rounded-xl border border-slate-700/50">
-                <span className="text-[10px] text-slate-400 block">روزهای کاری</span>
-                <span className="text-sm font-black text-blue-400">{toPersianDigits(totalWorkDays)}</span>
-              </div>
-              <div className="bg-slate-800/60 p-2 rounded-xl border border-slate-700/50">
-                <span className="text-[10px] text-slate-400 block">استراحت / آف</span>
-                <span className="text-sm font-black text-emerald-400">{toPersianDigits(totalOffDays)}</span>
-              </div>
-              <div className="bg-slate-800/60 p-2 rounded-xl border border-slate-700/50">
-                <span className="text-[10px] text-slate-400 block">شیفت روز/عصر</span>
-                <span className="text-sm font-black text-amber-400">{toPersianDigits(totalDayShifts)}</span>
-              </div>
-              <div className="bg-slate-800/60 p-2 rounded-xl border border-slate-700/50">
-                <span className="text-[10px] text-slate-400 block">شیفت شب</span>
-                <span className="text-sm font-black text-indigo-400">{toPersianDigits(totalNightShifts)}</span>
-              </div>
-            </div>
-
-            {/* Calendar Grid Header (Days of week) */}
-            <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-slate-400 border-b border-slate-800 pb-1.5">
-              {WEEKDAY_NAMES_FA.map((dName, idx) => (
-                <div key={idx} className={idx === 6 ? 'text-rose-400' : ''}>
-                  {dName.slice(0, 2)}
-                </div>
-              ))}
-            </div>
-
-            {/* Calendar Days */}
-            <div className="grid grid-cols-7 gap-1">
-              {/* Empty leading cells */}
-              {Array.from({ length: startingDayOfWeek }).map((_, i) => (
-                <div key={`empty-${i}`} className="min-h-[52px] rounded-xl bg-slate-900/30"></div>
-              ))}
-
-              {daysData.map(({ day, shiftInfo, holiday }) => {
-                const isFriday = (startingDayOfWeek + day - 1) % 7 === 6;
-                const isOff = shiftInfo?.isOff;
-
-                return (
-                  <div
-                    key={day}
-                    style={{
-                      backgroundColor: shiftInfo?.displayColor ? `${shiftInfo.displayColor}18` : undefined,
-                      borderColor: shiftInfo?.displayColor ? `${shiftInfo.displayColor}55` : undefined,
-                    }}
-                    className={`min-h-[52px] p-1 rounded-xl border flex flex-col justify-between transition ${
-                      !shiftInfo?.displayColor ? 'bg-slate-800/40 border-slate-800' : ''
-                    } ${holiday ? 'ring-1 ring-rose-500/40' : ''}`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span
-                        className={`text-xs font-black ${
-                          isFriday || holiday ? 'text-rose-400' : 'text-slate-200'
-                        }`}
-                      >
-                        {toPersianDigits(day)}
-                      </span>
-                      {shiftInfo?.override && (
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                      )}
-                    </div>
-
-                    <div className="mt-0.5">
-                      <span
-                        style={{
-                          backgroundColor: shiftInfo?.displayColor || '#334155',
-                          color: '#ffffff',
-                        }}
-                        className="text-[9px] font-black px-1 py-0.5 rounded block text-center truncate shadow-sm"
-                      >
-                        {shiftInfo?.displayTitle || (isOff ? 'آف' : 'کاری')}
-                      </span>
-                      {shiftInfo?.step.startTime && !isOff && (
-                        <span className="text-[8px] text-slate-400 block text-center mt-0.5 leading-none">
-                          {toPersianDigits(shiftInfo.step.startTime)}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Poster Footer */}
-            <div className="pt-2 border-t border-slate-800 flex items-center justify-between text-[9px] text-slate-400">
-              <span>طراحی‌شده با اپلیکیشن شیفت‌یار</span>
-              <span>تاریخ: {toPersianDigits(today.year)}/{toPersianDigits(today.month)}/{toPersianDigits(today.day)}</span>
-            </div>
+            {/* Native Share */}
+            <button
+              type="button"
+              onClick={handleNativeShare}
+              disabled={isGenerating || !posterImageUrl}
+              className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-black shadow-md transition disabled:opacity-50 cursor-pointer active:scale-95"
+            >
+              <Share2 className="w-4 h-4" />
+              <span>اشتراک‌گذاری</span>
+            </button>
           </div>
         </div>
-
-        {/* Action Buttons */}
-        <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
-          <button
-            onClick={onClose}
-            className="px-4 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold hover:bg-slate-700 transition cursor-pointer"
-          >
-            بستن
-          </button>
-
-          <button
-            onClick={handleDownloadImage}
-            disabled={isGenerating}
-            className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-black shadow-lg transition disabled:opacity-50 cursor-pointer"
-          >
-            <Download className="w-4 h-4" />
-            <span>{isGenerating ? 'در حال ساخت...' : 'دانلود تصویر PNG'}</span>
-          </button>
-
-          <button
-            onClick={handleShareDirect}
-            disabled={isGenerating}
-            className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-black shadow-lg transition disabled:opacity-50 cursor-pointer"
-          >
-            <Share2 className="w-4 h-4" />
-            <span>اشتراک‌گذاری</span>
-          </button>
-        </div>
       </div>
+
+      {/* Fullscreen Image Modal (For easy saving on mobile phones) */}
+      {showFullscreenImage && posterImageUrl && (
+        <div className="fixed inset-0 z-60 bg-black/95 flex flex-col items-center justify-center p-4 animate-in fade-in">
+          <div className="w-full max-w-xl flex items-center justify-between text-white pb-3 border-b border-slate-800 mb-3">
+            <div className="text-right">
+              <h4 className="text-sm font-black">تصویر با کیفیت کامل پوستر تقویم</h4>
+              <p className="text-[11px] text-amber-300">
+                انگشت خود را روی تصویر نگه دارید (Long Press) و گزینه «Save Image» یا «ذخیره تصویر» را بزنید.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowFullscreenImage(false)}
+              className="p-2 text-slate-400 hover:text-white bg-slate-800 rounded-xl cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          <div className="max-h-[75vh] overflow-auto flex justify-center p-2">
+            <img
+              src={posterImageUrl}
+              alt="پوستر تقویم شیفت"
+              className="max-h-[72vh] w-auto rounded-2xl shadow-2xl object-contain"
+            />
+          </div>
+
+          <div className="flex items-center gap-3 pt-3">
+            <button
+              type="button"
+              onClick={handleDownloadImage}
+              className="px-5 py-2.5 bg-blue-900 hover:bg-blue-800 text-white text-xs font-black rounded-xl flex items-center gap-2 cursor-pointer shadow-lg"
+            >
+              <Download className="w-4 h-4" />
+              <span>دانلود مستقیم فایل</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowFullscreenImage(false)}
+              className="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold rounded-xl cursor-pointer"
+            >
+              بستن
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

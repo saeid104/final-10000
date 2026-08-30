@@ -15,7 +15,7 @@ export interface CalendarEvent {
 // ۱. تعطیلات رسمی و مناسبت‌های ثابت خورشیدی ایران
 export const SOLAR_FIXED_EVENTS: CalendarEvent[] = [
   // فروردین (Month 1)
-  { month: 1, day: 1, title: 'جشن نوروز / سال نو خورشیدی', isHoliday: true, category: 'national' },
+  { month: 1, day: 1, title: 'جشن نوروز / آغاز سال نو خورشیدی', isHoliday: true, category: 'national' },
   { month: 1, day: 2, title: 'عید نوروز (روز دوم)', isHoliday: true, category: 'national' },
   { month: 1, day: 3, title: 'عید نوروز (روز سوم)', isHoliday: true, category: 'national' },
   { month: 1, day: 4, title: 'عید نوروز (روز چهارم)', isHoliday: true, category: 'national' },
@@ -32,8 +32,9 @@ export const SOLAR_FIXED_EVENTS: CalendarEvent[] = [
   { month: 2, day: 10, title: 'روز ملی خلیج فارس', isHoliday: false, category: 'national' },
   { month: 2, day: 11, title: 'روز جهانی کار و کارگر', isHoliday: false, category: 'cultural' },
   { month: 2, day: 12, title: 'شهادت استاد مطهری / روز معلم', isHoliday: false, category: 'cultural' },
+  { month: 2, day: 15, title: 'جشن بهاربد / روز شیراز', isHoliday: false, category: 'cultural' },
   { month: 2, day: 25, title: 'بزرگداشت فردوسی و پاسداشت زبان فارسی', isHoliday: false, category: 'cultural' },
-  { month: 2, day: 28, title: 'بزرگداشت حکیم عمر خیام', isHoliday: false, category: 'cultural' },
+  { month: 2, day: 28, title: 'بزرگداشت حکیم عمر خیام / روز جهانی موزه', isHoliday: false, category: 'cultural' },
 
   // خرداد (Month 3)
   { month: 3, day: 1, title: 'بزرگداشت ملاصدرا / روز بهره‌وری', isHoliday: false, category: 'cultural' },
@@ -41,16 +42,18 @@ export const SOLAR_FIXED_EVENTS: CalendarEvent[] = [
   { month: 3, day: 14, title: 'رحلت حضرت امام خمینی (ره)', isHoliday: true, category: 'national' },
   { month: 3, day: 15, title: 'قیام خونین ۱۵ خرداد', isHoliday: true, category: 'historical' },
   { month: 3, day: 20, title: 'روز جهانی صنایع دستی', isHoliday: false, category: 'cultural' },
+  { month: 3, day: 27, title: 'روز جهاد کشاورزی', isHoliday: false, category: 'national' },
 
   // تیر (Month 4)
-  { month: 4, day: 1, title: 'جشن آب‌پاشونک / آغاز فصل تابستان', isHoliday: false, category: 'cultural' },
+  { month: 4, day: 1, title: 'جشن آب‌پاشونک / روز اصناف', isHoliday: false, category: 'cultural' },
   { month: 4, day: 7, title: 'شهادت آیت‌الله دکتر بهشتی و ۷۲ تن / روز قوه قضائیه', isHoliday: false, category: 'historical' },
   { month: 4, day: 10, title: 'روز صنعت و معدن', isHoliday: false, category: 'national' },
-  { month: 4, day: 14, title: 'روز قلم', isHoliday: false, category: 'cultural' },
+  { month: 4, day: 14, title: 'روز قلم / روز شهرداری و دهیاری', isHoliday: false, category: 'cultural' },
   { month: 4, day: 22, title: 'بزرگداشت خوارزمی / روز فناوری اطلاعات', isHoliday: false, category: 'cultural' },
 
   // مرداد (Month 5)
   { month: 5, day: 8, title: 'بزرگداشت شیخ شهاب‌الدین سهروردی', isHoliday: false, category: 'cultural' },
+  { month: 5, day: 14, title: 'سالروز صدور فرمان مشروطیت', isHoliday: false, category: 'historical' },
   { month: 5, day: 17, title: 'روز خبرنگار', isHoliday: false, category: 'cultural' },
   { month: 5, day: 28, title: 'کودتای ۲۸ مرداد / سالروز آتش‌سوزی سینما رکس', isHoliday: false, category: 'historical' },
 
@@ -77,13 +80,14 @@ export const SOLAR_FIXED_EVENTS: CalendarEvent[] = [
   // آبان (Month 8)
   { month: 8, day: 7, title: 'روز بزرگداشت کوروش بزرگ', isHoliday: false, category: 'historical' },
   { month: 8, day: 8, title: 'روز نوجوان و بسیج دانش‌آموزی', isHoliday: false, category: 'national' },
-  { month: 8, day: 13, title: 'روز دانش‌آموز و مبارزه با استکبار', isHoliday: false, category: 'national' },
+  { month: 8, day: 13, title: 'روز دانش‌آموز و مبارزه با استکبار جهانی', isHoliday: false, category: 'national' },
   { month: 8, day: 24, title: 'روز کتاب، کتاب‌خوانی و کتابدار', isHoliday: false, category: 'cultural' },
 
   // آذر (Month 9)
   { month: 9, day: 5, title: 'روز بسیج مستضعفان', isHoliday: false, category: 'national' },
   { month: 9, day: 7, title: 'روز نیروی دریایی', isHoliday: false, category: 'national' },
   { month: 9, day: 9, title: 'جشن آذرگان', isHoliday: false, category: 'cultural' },
+  { month: 9, day: 15, title: 'روز حسابدار', isHoliday: false, category: 'cultural' },
   { month: 9, day: 16, title: 'روز دانشجو', isHoliday: false, category: 'cultural' },
   { month: 9, day: 25, title: 'روز پژوهش', isHoliday: false, category: 'cultural' },
   { month: 9, day: 30, title: 'جشن شب یلدا (شب چله)', isHoliday: false, category: 'cultural' },
@@ -95,6 +99,7 @@ export const SOLAR_FIXED_EVENTS: CalendarEvent[] = [
   { month: 10, day: 29, title: 'روز ملی هوای پاک', isHoliday: false, category: 'cultural' },
 
   // بهمن (Month 11)
+  { month: 11, day: 10, title: 'جشن سده', isHoliday: false, category: 'cultural' },
   { month: 11, day: 12, title: 'آغاز دهه فجر و بازگشت امام خمینی (ره)', isHoliday: false, category: 'historical' },
   { month: 11, day: 15, title: 'جشن میانه زمستان', isHoliday: false, category: 'cultural' },
   { month: 11, day: 19, title: 'روز نیروی هوایی', isHoliday: false, category: 'national' },
@@ -147,9 +152,9 @@ export const LUNAR_HOLIDAYS_BY_YEAR: Record<number, CalendarEvent[]> = {
     { year: 1404, month: 6, day: 3, title: 'شهادت امام رضا (ع)', isHoliday: true, category: 'religious' },
     { year: 1404, month: 6, day: 11, title: 'شهادت امام حسن عسکری (ع)', isHoliday: true, category: 'religious' },
     { year: 1404, month: 6, day: 20, title: 'میلاد رسول اکرم (ص) و امام جعفر صادق (ع)', isHoliday: true, category: 'religious' },
-    { year: 1404, month: 9, day: 4, title: 'شهادت حضرت فاطمه زهرا (س)', isHoliday: true, category: 'religious' },
-    { year: 1404, month: 10, day: 14, title: 'ولادت امام علی (ع) و روز پدر', isHoliday: true, category: 'religious' },
-    { year: 1404, month: 10, day: 28, title: 'مبعث حضرت رسول اکرم (ص)', isHoliday: true, category: 'religious' },
+    { year: 1404, month: 9, day: 3, title: 'شهادت حضرت فاطمه زهرا (س)', isHoliday: true, category: 'religious' },
+    { year: 1404, month: 10, day: 13, title: 'ولادت امام علی (ع) و روز پدر', isHoliday: true, category: 'religious' },
+    { year: 1404, month: 10, day: 27, title: 'مبعث حضرت رسول اکرم (ص)', isHoliday: true, category: 'religious' },
     { year: 1404, month: 11, day: 15, title: 'ولادت حضرت قائم (عج) (نیمه شعبان)', isHoliday: true, category: 'religious' },
     { year: 1404, month: 12, day: 20, title: 'شهادت حضرت علی (ع) (۲۱ رمضان)', isHoliday: true, category: 'religious' },
     { year: 1404, month: 12, day: 30, title: 'عید سعید فطر (۱ شوال)', isHoliday: true, category: 'religious' },
@@ -163,7 +168,7 @@ export const LUNAR_HOLIDAYS_BY_YEAR: Record<number, CalendarEvent[]> = {
     { year: 1405, month: 3, day: 14, title: 'عید سعید غدیر خم / رحلت امام خمینی', isHoliday: true, category: 'religious' },
     { year: 1405, month: 4, day: 3, title: 'تاسوعای حسینی (۹ محرم)', isHoliday: true, category: 'religious' },
     { year: 1405, month: 4, day: 4, title: 'عاشورای حسینی (۱۰ محرم)', isHoliday: true, category: 'religious' },
-    { year: 1405, month: 5, day: 13, title: 'اربعین حسینی', isHoliday: true, category: 'religious' },
+    { year: 1405, month: 5, day: 13, title: 'اربعین حسینی (۲۰ صفر)', isHoliday: true, category: 'religious' },
     { year: 1405, month: 5, day: 21, title: 'رحلت رسول اکرم (ص) و شهادت امام حسن مجتبی (ع)', isHoliday: true, category: 'religious' },
     { year: 1405, month: 5, day: 23, title: 'شهادت امام رضا (ع)', isHoliday: true, category: 'religious' },
     { year: 1405, month: 5, day: 31, title: 'شهادت امام حسن عسکری (ع)', isHoliday: true, category: 'religious' },
@@ -291,3 +296,4 @@ export const IRAN_HOLIDAYS_AND_EVENTS: CalendarEvent[] = [
   ...SOLAR_FIXED_EVENTS,
   ...(LUNAR_HOLIDAYS_BY_YEAR[1404] || []),
 ];
+

@@ -110,6 +110,8 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
   const [noteText, setNoteText] = useState(currentOverride?.noteText || '');
   const [colleagueSearchFilter, setColleagueSearchFilter] = useState('');
 
+  const [colleagueFilterCategory, setColleagueFilterCategory] = useState<'all' | 'same' | 'diff'>('all');
+
   if (!isOpen) return null;
 
   const targetDate = { year, month, day };
@@ -333,32 +335,33 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs overflow-y-auto">
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-lg w-full shadow-2xl overflow-hidden my-4 text-right animate-in fade-in zoom-in-95">
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900">
-          <div className="flex items-center gap-2">
-            <div className="w-9 h-9 rounded-2xl bg-blue-900 text-white flex items-center justify-center font-bold">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/60 backdrop-blur-xs">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-lg w-full shadow-2xl overflow-hidden max-h-[92vh] flex flex-col text-right animate-in fade-in zoom-in-95">
+        {/* Header - Fixed */}
+        <div className="shrink-0 flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-9 h-9 rounded-2xl bg-blue-900 text-white flex items-center justify-center font-bold shrink-0">
               <Calendar className="w-5 h-5 text-sky-300" />
             </div>
-            <div>
-              <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+            <div className="min-w-0">
+              <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate">
                 {weekdayName} {toPersianDigits(day)} {MONTH_NAMES_FA[month - 1]} {toPersianDigits(year)}
               </h3>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[11px] text-slate-400 truncate">
                 وضعیت شیفت {targetProfile.personName} ({targetProfile.name})
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="p-6 space-y-4 max-h-[80vh] overflow-y-auto text-xs">
+        {/* Modal Body - Smooth Scrollable Container */}
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 text-xs">
           {/* Personnel Switcher inside Modal */}
           {allProfiles.length > 1 && (
             <div>

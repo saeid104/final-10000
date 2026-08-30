@@ -204,7 +204,7 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
 
             {/* Dropdown Menu */}
             {isColleagueMenuOpen && (
-              <div className="absolute left-0 sm:left-auto right-auto sm:right-0 mt-2 w-72 sm:w-80 max-w-[92vw] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-2.5 z-50 space-y-2 animate-in fade-in">
+              <div className="absolute right-0 sm:right-0 left-auto top-full mt-2 w-72 sm:w-80 max-w-[calc(100vw-2rem)] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-2.5 z-50 space-y-2 animate-in fade-in">
                 <div className="flex items-center justify-between px-2 text-[11px] font-bold text-slate-400 border-b border-slate-100 dark:border-slate-800 pb-1.5">
                   <span>انتخاب همکار ({toPersianDigits(profiles.length)} نفر ثبت‌شده):</span>
                 </div>
@@ -224,7 +224,7 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
                   </div>
                 )}
 
-                <div className="max-h-52 overflow-y-auto space-y-1 pr-0.5">
+                <div className="max-h-56 overflow-y-auto space-y-1 pr-0.5">
                   {profiles
                     .filter((p) => {
                       if (!colleagueSearch.trim()) return true;
@@ -402,7 +402,7 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
             {Array.from({ length: daysInMonth }).map((_, i) => {
               const day = i + 1;
               const isFriday = (startingDayOfWeek + day - 1) % 7 === 6;
-              const holiday = getHolidayForDay(selectedMonth, day);
+              const holiday = getHolidayForDay(selectedMonth, day, selectedYear);
               const isToday =
                 day === today.day &&
                 selectedMonth === today.month &&

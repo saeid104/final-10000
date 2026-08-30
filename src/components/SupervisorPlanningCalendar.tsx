@@ -1246,7 +1246,7 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
               {Array.from({ length: daysInMonth }).map((_, i) => {
                 const day = i + 1;
                 const isFriday = (startingDayOfWeek + day - 1) % 7 === 6;
-                const holiday = getHolidayForDay(selectedMonth, day);
+                const holiday = getHolidayForDay(selectedMonth, day, selectedYear);
                 const dayData = dailyMatrix[day];
 
                 if (showShortageOnly && !dayData?.hasShortage) {

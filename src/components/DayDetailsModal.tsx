@@ -19,6 +19,7 @@ import {
   User,
   Layers,
   Building2,
+  Search,
 } from 'lucide-react';
 import { ShiftProfile, DayOverride, ShiftPatternStep } from '../types';
 import {
@@ -107,6 +108,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
     currentOverride?.endTime || '19:00'
   );
   const [noteText, setNoteText] = useState(currentOverride?.noteText || '');
+  const [colleagueSearchFilter, setColleagueSearchFilter] = useState('');
 
   if (!isOpen) return null;
 
@@ -835,12 +837,35 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
 
                 {/* Pick from registered colleagues */}
                 <div className="space-y-2.5">
-                  <span className="text-[11px] font-bold text-amber-900 dark:text-amber-300 block">
-                    انتخاب همکار جهت جابجایی شیفت در تاریخ {toPersianDigits(day)} {MONTH_NAMES_FA[month - 1]}:
-                  </span>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-amber-900 dark:text-amber-300">
+                      انتخاب همکار جهت جابجایی شیفت در تاریخ {toPersianDigits(day)} {MONTH_NAMES_FA[month - 1]}:
+                    </span>
+                    <span className="text-[10px] text-slate-500 font-bold">
+                      ({toPersianDigits(samePatternColleagues.length + differentPatternColleagues.length)} همکار)
+                    </span>
+                  </div>
+
+                  {/* Colleague Search Input */}
+                  {(samePatternColleagues.length + differentPatternColleagues.length) > 3 && (
+                    <div className="relative">
+                      <input
+                        type="text"
+                        value={colleagueSearchFilter}
+                        onChange={(e) => setColleagueSearchFilter(e.target.value)}
+                        placeholder="جستجوی نام همکار..."
+                        className="w-full pl-3 pr-8 py-1.5 bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800/80 rounded-xl text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:border-amber-500"
+                      />
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-2.5" />
+                    </div>
+                  )}
 
                   {/* Same-pattern colleagues */}
-                  {samePatternColleagues.length > 0 && (
+                  {samePatternColleagues.filter((c) =>
+                    !colleagueSearchFilter.trim()
+                      ? true
+                      : (c.personName || '').toLowerCase().includes(colleagueSearchFilter.trim().toLowerCase())
+                  ).length > 0 && (
                     <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-800 space-y-1.5">
                       <div className="flex items-center justify-between text-[11px] text-emerald-800 dark:text-emerald-300 font-bold">
                         <span className="flex items-center gap-1.5">
@@ -851,8 +876,14 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                           هم‌الگو
                         </span>
                       </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1">
-                        {samePatternColleagues.map((colleague) => {
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1 max-h-44 overflow-y-auto p-0.5">
+                        {samePatternColleagues
+                          .filter((c) =>
+                            !colleagueSearchFilter.trim()
+                              ? true
+                              : (c.personName || '').toLowerCase().includes(colleagueSearchFilter.trim().toLowerCase())
+                          )
+                          .map((colleague) => {
                           const colShift = resolveShiftForDate(
                             colleague,
                             targetDate,
@@ -904,7 +935,11 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                   )}
 
                   {/* Different-pattern colleagues (now also selectable without restriction!) */}
-                  {differentPatternColleagues.length > 0 && (
+                  {differentPatternColleagues.filter((c) =>
+                    !colleagueSearchFilter.trim()
+                      ? true
+                      : (c.personName || '').toLowerCase().includes(colleagueSearchFilter.trim().toLowerCase())
+                  ).length > 0 && (
                     <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
                       <div className="flex items-center justify-between text-[11px] text-slate-700 dark:text-slate-300 font-bold">
                         <span className="flex items-center gap-1.5">
@@ -913,8 +948,14 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                         </span>
                         <span className="text-[10px] text-slate-500">قابل انتخاب و جابجایی</span>
                       </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1">
-                        {differentPatternColleagues.map((colleague) => {
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1 max-h-44 overflow-y-auto p-0.5">
+                        {differentPatternColleagues
+                          .filter((c) =>
+                            !colleagueSearchFilter.trim()
+                              ? true
+                              : (c.personName || '').toLowerCase().includes(colleagueSearchFilter.trim().toLowerCase())
+                          )
+                          .map((colleague) => {
                           const colShift = resolveShiftForDate(
                             colleague,
                             targetDate,

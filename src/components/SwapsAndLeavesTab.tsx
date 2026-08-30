@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   Plus,
   Calendar,
@@ -12,6 +12,8 @@ import {
   Trash2,
   CalendarDays,
   Check,
+  Search,
+  Share2,
 } from 'lucide-react';
 import { ShiftProfile, DayOverride } from '../types';
 import {
@@ -25,6 +27,7 @@ import {
 import { getHolidayForDay } from '../utils/holidays';
 import { DayDetailsModal } from './DayDetailsModal';
 import { LeaveBalanceTracker } from './LeaveBalanceTracker';
+import { SwapsReportModal } from './SwapsReportModal';
 import { getPatternSummaryLabel, arePatternsEqual, resolveShiftForDate } from '../utils/patternEngine';
 
 interface SwapsAndLeavesTabProps {
@@ -54,6 +57,24 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
   const [viewMode, setViewMode] = useState<'calendar' | 'list'>('calendar');
   const [filterType, setFilterType] = useState<'all' | 'leave' | 'swap'>('all');
   const [isColleagueMenuOpen, setIsColleagueMenuOpen] = useState(false);
+  const [colleagueSearch, setColleagueSearch] = useState('');
+  const [isReportModalOpen, setIsReportModalOpen] = useState(false);
+  const colleagueMenuRef = useRef<HTMLDivElement>(null);
+
+  // Close colleague menu on outside click
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (colleagueMenuRef.current && !colleagueMenuRef.current.contains(event.target as Node)) {
+        setIsColleagueMenuOpen(false);
+      }
+    };
+    if (isColleagueMenuOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [isColleagueMenuOpen]);
 
   // Selected date for calendar view and adding
   const [selectedYear, setSelectedYear] = useState(today.year);
@@ -168,10 +189,13 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
           </div>
 
           {/* Colleague Menu Button */}
-          <div className="relative">
+          <div className="relative" ref={colleagueMenuRef}>
             <button
               type="button"
-              onClick={() => setIsColleagueMenuOpen(!isColleagueMenuOpen)}
+              onClick={() => {
+                setIsColleagueMenuOpen(!isColleagueMenuOpen);
+                setColleagueSearch('');
+              }}
               className="px-3.5 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-2xl text-xs font-bold flex items-center gap-2 cursor-pointer transition border border-slate-200 dark:border-slate-700"
             >
               <span>تغییر همکار ({toPersianDigits(profiles.length)} نفر)</span>
@@ -180,52 +204,77 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
 
             {/* Dropdown Menu */}
             {isColleagueMenuOpen && (
-              <div className="absolute left-0 mt-2 w-72 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl p-2 z-50 space-y-1">
-                <div className="px-3 py-1.5 text-[11px] font-bold text-slate-400 border-b border-slate-100 dark:border-slate-800">
-                  انتخاب همکار:
+              <div className="absolute left-0 sm:left-auto right-auto sm:right-0 mt-2 w-72 sm:w-80 max-w-[92vw] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-2.5 z-50 space-y-2 animate-in fade-in">
+                <div className="flex items-center justify-between px-2 text-[11px] font-bold text-slate-400 border-b border-slate-100 dark:border-slate-800 pb-1.5">
+                  <span>انتخاب همکار ({toPersianDigits(profiles.length)} نفر ثبت‌شده):</span>
                 </div>
-                <div className="max-h-60 overflow-y-auto space-y-1">
-                  {profiles.map((p) => {
-                    const isSelected = p.id === activeProfile.id;
-                    const pOverridesCount = dayOverrides.filter((o) => o.profileId === p.id).length;
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => {
-                          onSelectProfile(p.id);
-                          setIsColleagueMenuOpen(false);
-                        }}
-                        className={`w-full p-2.5 rounded-xl text-right flex items-center justify-between text-xs font-bold transition cursor-pointer ${
-                          isSelected
-                            ? 'bg-blue-900 text-white shadow-xs'
-                            : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2">
-                          <span
-                            className="w-2.5 h-2.5 rounded-full shrink-0"
-                            style={{ backgroundColor: p.color || '#3b82f6' }}
-                          />
-                          <div>
-                            <div>{p.personName || p.name}</div>
-                            <div className={`text-[9px] ${isSelected ? 'text-blue-200' : 'text-slate-400'}`}>
-                              {getPatternSummaryLabel(p.patternSteps)}
+
+                {/* Quick Search for Colleague */}
+                {profiles.length > 3 && (
+                  <div className="relative px-1">
+                    <input
+                      type="text"
+                      value={colleagueSearch}
+                      onChange={(e) => setColleagueSearch(e.target.value)}
+                      placeholder="جستجوی سریع همکار..."
+                      className="w-full pl-3 pr-8 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-500"
+                      autoFocus
+                    />
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3.5 top-2.5" />
+                  </div>
+                )}
+
+                <div className="max-h-52 overflow-y-auto space-y-1 pr-0.5">
+                  {profiles
+                    .filter((p) => {
+                      if (!colleagueSearch.trim()) return true;
+                      const q = colleagueSearch.trim().toLowerCase();
+                      return (
+                        (p.personName || '').toLowerCase().includes(q) ||
+                        (p.name || '').toLowerCase().includes(q)
+                      );
+                    })
+                    .map((p) => {
+                      const isSelected = p.id === activeProfile.id;
+                      const pOverridesCount = dayOverrides.filter((o) => o.profileId === p.id).length;
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => {
+                            onSelectProfile(p.id);
+                            setIsColleagueMenuOpen(false);
+                          }}
+                          className={`w-full p-2.5 rounded-xl text-right flex items-center justify-between text-xs font-bold transition cursor-pointer ${
+                            isSelected
+                              ? 'bg-blue-900 text-white shadow-xs'
+                              : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className="w-2.5 h-2.5 rounded-full shrink-0"
+                              style={{ backgroundColor: p.color || '#3b82f6' }}
+                            />
+                            <div className="truncate">
+                              <div className="truncate">{p.personName || p.name}</div>
+                              <div className={`text-[9px] truncate ${isSelected ? 'text-blue-200' : 'text-slate-400'}`}>
+                                {getPatternSummaryLabel(p.patternSteps)}
+                              </div>
                             </div>
                           </div>
-                        </div>
 
-                        <div className="flex items-center gap-1.5">
-                          {pOverridesCount > 0 && (
-                            <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${isSelected ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'}`}>
-                              {toPersianDigits(pOverridesCount)}
-                            </span>
-                          )}
-                          {isSelected && <Check className="w-4 h-4 text-white" />}
-                        </div>
-                      </button>
-                    );
-                  })}
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {pOverridesCount > 0 && (
+                              <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${isSelected ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'}`}>
+                                {toPersianDigits(pOverridesCount)}
+                              </span>
+                            )}
+                            {isSelected && <Check className="w-4 h-4 text-white" />}
+                          </div>
+                        </button>
+                      );
+                    })}
                 </div>
               </div>
             )}
@@ -296,13 +345,24 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
             </button>
           </div>
 
-          <button
-            onClick={() => handleOpenAddForDate(today.day)}
-            className="flex items-center gap-1.5 px-4 py-2 bg-blue-900 hover:bg-blue-800 text-white text-xs font-black rounded-2xl shadow-sm transition-all active:scale-95 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>+ ثبت جابجایی یا مرخصی جدید</span>
-          </button>
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              onClick={() => setIsReportModalOpen(true)}
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black rounded-2xl shadow-xs transition-all active:scale-95 cursor-pointer"
+              title="تولید فایل و گزارش جابجایی‌ها و مرخصی‌ها"
+            >
+              <FileText className="w-4 h-4" />
+              <span>📄 خروجی گزارش و فایل (.txt)</span>
+            </button>
+
+            <button
+              onClick={() => handleOpenAddForDate(today.day)}
+              className="flex items-center gap-1.5 px-4 py-2 bg-blue-900 hover:bg-blue-800 text-white text-xs font-black rounded-2xl shadow-sm transition-all active:scale-95 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>+ ثبت جابجایی یا مرخصی جدید</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -597,6 +657,18 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
             setEditingOverride(undefined);
           }}
           onSelectProfile={onSelectProfile}
+        />
+      )}
+
+      {/* Swaps & Leaves Official Text & File Report Modal */}
+      {isReportModalOpen && (
+        <SwapsReportModal
+          isOpen={isReportModalOpen}
+          onClose={() => setIsReportModalOpen(false)}
+          activeProfile={activeProfile}
+          dayOverrides={dayOverrides}
+          currentYear={selectedYear}
+          currentMonth={selectedMonth}
         />
       )}
     </div>

@@ -14,6 +14,8 @@ import {
   Check,
   Search,
   Share2,
+  Clock,
+  Sparkles,
 } from 'lucide-react';
 import { ShiftProfile, DayOverride } from '../types';
 import {
@@ -27,7 +29,6 @@ import {
 import { getHolidayForDay } from '../utils/holidays';
 import { DayDetailsModal } from './DayDetailsModal';
 import { LeaveBalanceTracker } from './LeaveBalanceTracker';
-import { SwapsReportModal } from './SwapsReportModal';
 import { getPatternSummaryLabel, arePatternsEqual, resolveShiftForDate } from '../utils/patternEngine';
 
 interface SwapsAndLeavesTabProps {
@@ -55,10 +56,9 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
 }) => {
   const today = getTodayJalali();
   const [viewMode, setViewMode] = useState<'calendar' | 'list'>('calendar');
-  const [filterType, setFilterType] = useState<'all' | 'leave' | 'swap'>('all');
+  const [filterType, setFilterType] = useState<'all' | 'leave' | 'swap' | 'overtime'>('all');
   const [isColleagueMenuOpen, setIsColleagueMenuOpen] = useState(false);
   const [colleagueSearch, setColleagueSearch] = useState('');
-  const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const colleagueMenuRef = useRef<HTMLDivElement>(null);
 
   // Close colleague menu on outside click
@@ -347,15 +347,6 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
 
           <div className="flex items-center gap-2 flex-wrap">
             <button
-              onClick={() => setIsReportModalOpen(true)}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black rounded-2xl shadow-xs transition-all active:scale-95 cursor-pointer"
-              title="تولید فایل و گزارش جابجایی‌ها و مرخصی‌ها"
-            >
-              <FileText className="w-4 h-4" />
-              <span>📄 خروجی گزارش و فایل (.txt)</span>
-            </button>
-
-            <button
               onClick={() => handleOpenAddForDate(today.day)}
               className="flex items-center gap-1.5 px-4 py-2 bg-blue-900 hover:bg-blue-800 text-white text-xs font-black rounded-2xl shadow-sm transition-all active:scale-95 cursor-pointer"
             >
@@ -423,17 +414,25 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
                 dayOverrides
               );
 
+              const isOvertimeTake =
+                dayOverride?.type === 'overtime' ||
+                (dayOverride?.type === 'swap' && dayOverride?.swapDirection === 'take_shift');
+              const isGiveShiftOff =
+                dayOverride?.type === 'swap' && dayOverride?.swapDirection === 'give_shift';
+
               return (
                 <div
                   key={day}
                   onClick={() => handleOpenAddForDate(day)}
-                  className={`min-h-[85px] p-2 rounded-2xl border flex flex-col justify-between transition cursor-pointer hover:border-blue-500 hover:shadow-md ${
+                  className={`min-h-[92px] p-2 rounded-2xl border flex flex-col justify-between transition cursor-pointer hover:border-blue-500 hover:shadow-md relative group ${
                     dayOverride?.type === 'leave'
-                      ? 'bg-pink-50/80 dark:bg-pink-950/40 border-pink-300 dark:border-pink-800 ring-1 ring-pink-400/50'
+                      ? 'bg-pink-50/90 dark:bg-pink-950/40 border-pink-300 dark:border-pink-800 ring-1 ring-pink-400/50'
+                      : isOvertimeTake
+                      ? 'bg-amber-50/95 dark:bg-amber-950/50 border-amber-400 dark:border-amber-600 ring-2 ring-amber-400/70 shadow-xs'
+                      : isGiveShiftOff
+                      ? 'bg-sky-50/90 dark:bg-sky-950/40 border-sky-300 dark:border-sky-700 ring-1 ring-sky-400/50'
                       : dayOverride?.type === 'swap'
                       ? 'bg-amber-50/90 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700 ring-2 ring-amber-400/60 shadow-xs'
-                      : dayOverride?.type === 'overtime'
-                      ? 'bg-orange-50/80 dark:bg-orange-950/40 border-orange-300 dark:border-orange-800'
                       : isToday
                       ? 'bg-blue-50/50 dark:bg-blue-950/30 border-blue-400 dark:border-blue-700 shadow-xs'
                       : holiday
@@ -454,11 +453,38 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
                       {toPersianDigits(day)}
                     </span>
 
-                    {isToday && (
-                      <span className="text-[8px] bg-blue-900 text-white px-1 py-0.2 rounded-md font-bold">
-                        امروز
-                      </span>
-                    )}
+                    <div className="flex items-center gap-1">
+                      {isToday && (
+                        <span className="text-[8px] bg-blue-900 text-white px-1 py-0.2 rounded-md font-bold">
+                          امروز
+                        </span>
+                      )}
+                      {dayOverride && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (
+                              window.confirm(
+                                `آیا از حذف تغییر روز ${toPersianDigits(day)} ${
+                                  MONTH_NAMES_FA[selectedMonth - 1]
+                                } و بازگشت به الگوی اصلی اطمینان دارید؟`
+                              )
+                            ) {
+                              onDeleteOverride(dayOverride.id);
+                              if (dayOverride.swapPartnerProfileId) {
+                                const partnerOverrideId = `override-${dayOverride.swapPartnerProfileId}-${selectedYear}-${selectedMonth}-${day}`;
+                                onDeleteOverride(partnerOverrideId);
+                              }
+                            }
+                          }}
+                          className="opacity-80 group-hover:opacity-100 p-1 text-rose-500 hover:text-rose-700 hover:bg-rose-100 dark:hover:bg-rose-950/80 rounded-md transition cursor-pointer"
+                          title="حذف تغییر و بازگشت به الگو"
+                        >
+                          <Trash2 className="w-3 h-3 text-rose-500" />
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   {/* Override tag or scheduled shift */}
@@ -468,19 +494,23 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
                         className={`text-[9px] font-black px-1.5 py-0.5 rounded-lg leading-tight truncate text-center shadow-2xs ${
                           dayOverride.type === 'leave'
                             ? 'bg-pink-600 text-white'
+                            : isOvertimeTake
+                            ? 'bg-amber-500 text-slate-950 font-black'
+                            : isGiveShiftOff
+                            ? 'bg-sky-600 text-white font-bold'
                             : dayOverride.type === 'swap'
                             ? 'bg-amber-500 text-slate-950'
-                            : dayOverride.type === 'overtime'
-                            ? 'bg-orange-600 text-white'
                             : 'bg-indigo-600 text-white'
                         }`}
                       >
                         {dayOverride.type === 'leave'
                           ? `✈️ مرخصی ${dayOverride.leaveType === 'sick' ? 'استعلاجی' : 'استحقاقی'}`
+                          : isOvertimeTake
+                          ? `⚡ اضافه‌کار (بجای ${dayOverride.swapPerson || 'همکار'})`
+                          : isGiveShiftOff
+                          ? `🏖️ آف جابجایی (${dayOverride.swapPerson ? `بجای من: ${dayOverride.swapPerson}` : 'استراحت'})`
                           : dayOverride.type === 'swap'
                           ? `🔄 تبادل: ${dayOverride.swapPerson || 'همکار'}`
-                          : dayOverride.type === 'overtime'
-                          ? `⚡ اضافه‌کاری (${toPersianDigits(dayOverride.overtimeHours || 0)}س)`
                           : '📝 یادداشت'}
                       </div>
 
@@ -549,63 +579,116 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
               <span>🔄 جابجایی با همکار</span>
               <span>({toPersianDigits(profileOverrides.filter((o) => o.type === 'swap').length)})</span>
             </button>
+
+            <button
+              onClick={() => setFilterType('overtime')}
+              className={`px-3 py-1.5 rounded-xl font-bold transition-all flex items-center gap-1 cursor-pointer ${
+                filterType === 'overtime'
+                  ? 'bg-orange-600 text-white shadow-xs'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200'
+              }`}
+            >
+              <span>⚡ اضافه‌کاری</span>
+              <span>
+                (
+                {toPersianDigits(
+                  profileOverrides.filter(
+                    (o) => o.type === 'overtime' || (o.type === 'swap' && o.swapDirection === 'take_shift')
+                  ).length
+                )}
+                )
+              </span>
+            </button>
           </div>
 
           {filteredOverrides.length > 0 ? (
             <div className="space-y-3">
-              {filteredOverrides.map((item) => (
-                <div
-                  key={item.id}
-                  className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 sm:p-5 shadow-sm flex items-center justify-between gap-3 hover:border-blue-900 transition-all"
-                >
-                  <div className="space-y-1.5 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-                        <Calendar className="w-4 h-4 text-blue-900 dark:text-sky-400" />
-                        <span>
-                          {toPersianDigits(item.jalaliDay)} {MONTH_NAMES_FA[item.jalaliMonth - 1]} {toPersianDigits(item.jalaliYear)}
-                        </span>
-                      </span>
+              {filteredOverrides.map((item) => {
+                const isOvertimeTake =
+                  item.type === 'overtime' || (item.type === 'swap' && item.swapDirection === 'take_shift');
+                const isGiveShiftOff = item.type === 'swap' && item.swapDirection === 'give_shift';
 
-                      {item.type === 'leave' && (
-                        <span className="px-2.5 py-0.5 rounded-xl bg-pink-100 dark:bg-pink-950/60 text-pink-700 dark:text-pink-300 font-bold text-[11px] border border-pink-200 dark:border-pink-800">
-                          مرخصی {item.leaveType === 'sick' ? 'استعلاجی' : item.leaveType === 'unpaid' ? 'بدون حقوق' : 'استحقاقی'}
+                return (
+                  <div
+                    key={item.id}
+                    className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 sm:p-5 shadow-sm flex items-center justify-between gap-3 hover:border-blue-900 transition-all"
+                  >
+                    <div className="space-y-1.5 flex-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+                          <Calendar className="w-4 h-4 text-blue-900 dark:text-sky-400" />
+                          <span>
+                            {toPersianDigits(item.jalaliDay)} {MONTH_NAMES_FA[item.jalaliMonth - 1]}{' '}
+                            {toPersianDigits(item.jalaliYear)}
+                          </span>
                         </span>
-                      )}
 
-                      {item.type === 'swap' && (
-                        <span className="px-2.5 py-0.5 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 font-bold text-[11px] border border-amber-200 dark:border-amber-800">
-                          🔄 جابجایی با {item.swapPerson || 'همکار'} ({item.swapDirection === 'take_shift' ? 'من بجای همکار رفتم' : 'همکار بجای من آمد'})
-                        </span>
+                        {item.type === 'leave' && (
+                          <span className="px-2.5 py-0.5 rounded-xl bg-pink-100 dark:bg-pink-950/60 text-pink-700 dark:text-pink-300 font-bold text-[11px] border border-pink-200 dark:border-pink-800">
+                            مرخصی {item.leaveType === 'sick' ? 'استعلاجی' : item.leaveType === 'unpaid' ? 'بدون حقوق' : 'استحقاقی'}
+                          </span>
+                        )}
+
+                        {isOvertimeTake && (
+                          <span className="px-2.5 py-0.5 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 font-black text-[11px] border border-amber-300 dark:border-amber-700">
+                            ⚡ اضافه‌کار بجای {item.swapPerson || 'همکار'} ({toPersianDigits(item.overtimeHours || 12)} ساعت)
+                          </span>
+                        )}
+
+                        {isGiveShiftOff && (
+                          <span className="px-2.5 py-0.5 rounded-xl bg-sky-100 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 font-bold text-[11px] border border-sky-200 dark:border-sky-800">
+                            🏖️ آف جابجایی (حضور همکار: {item.swapPerson || 'همکار'})
+                          </span>
+                        )}
+
+                        {!isOvertimeTake && !isGiveShiftOff && item.type === 'swap' && (
+                          <span className="px-2.5 py-0.5 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 font-bold text-[11px] border border-amber-200 dark:border-amber-800">
+                            🔄 جابجایی با {item.swapPerson || 'همکار'}
+                          </span>
+                        )}
+                      </div>
+
+                      {item.noteText && (
+                        <p className="text-xs text-slate-600 dark:text-slate-300">
+                          {item.noteText}
+                        </p>
                       )}
                     </div>
 
-                    {item.noteText && (
-                      <p className="text-xs text-slate-600 dark:text-slate-300">
-                        {item.noteText}
-                      </p>
-                    )}
-                  </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        onClick={() => handleEdit(item)}
+                        className="p-2 text-slate-400 hover:text-blue-900 dark:hover:text-sky-400 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                        title="ویرایش"
+                      >
+                        <Edit2 className="w-4 h-4" />
+                      </button>
 
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      onClick={() => handleEdit(item)}
-                      className="p-2 text-slate-400 hover:text-blue-900 dark:hover:text-sky-400 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition"
-                      title="ویرایش"
-                    >
-                      <Edit2 className="w-4 h-4" />
-                    </button>
-
-                    <button
-                      onClick={() => onDeleteOverride(item.id)}
-                      className="p-2 text-slate-400 hover:text-rose-600 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/40 transition"
-                      title="حذف"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                      <button
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              `آیا از حذف این مورد و بازگشت روز ${toPersianDigits(item.jalaliDay)} ${
+                                MONTH_NAMES_FA[item.jalaliMonth - 1]
+                              } به الگوی شیفت اطمینان دارید؟`
+                            )
+                          ) {
+                            onDeleteOverride(item.id);
+                            if (item.swapPartnerProfileId) {
+                              const partnerOverrideId = `override-${item.swapPartnerProfileId}-${item.jalaliYear}-${item.jalaliMonth}-${item.jalaliDay}`;
+                              onDeleteOverride(partnerOverrideId);
+                            }
+                          }
+                        }}
+                        className="p-2 text-slate-400 hover:text-rose-600 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
+                        title="حذف و بازگشت به الگو"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           ) : (
             <div className="p-8 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl text-center text-slate-400 text-xs">
@@ -657,18 +740,6 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
             setEditingOverride(undefined);
           }}
           onSelectProfile={onSelectProfile}
-        />
-      )}
-
-      {/* Swaps & Leaves Official Text & File Report Modal */}
-      {isReportModalOpen && (
-        <SwapsReportModal
-          isOpen={isReportModalOpen}
-          onClose={() => setIsReportModalOpen(false)}
-          activeProfile={activeProfile}
-          dayOverrides={dayOverrides}
-          currentYear={selectedYear}
-          currentMonth={selectedMonth}
         />
       )}
     </div>

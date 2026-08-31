@@ -35,6 +35,7 @@ import {
   deleteCustomPresetTemplate,
   PSYCHOLOGY_COLOR_PALETTES,
 } from '../utils/patternEngine';
+import { useModalBackButton } from '../utils/backButtonManager';
 
 interface PatternEditorModalProps {
   isOpen: boolean;
@@ -49,6 +50,8 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
   initialProfile,
   onSave,
 }) => {
+  useModalBackButton(isOpen, onClose);
+
   const today = getTodayJalali();
 
   const [personName, setPersonName] = useState(

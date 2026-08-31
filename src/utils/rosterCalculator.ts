@@ -10,12 +10,12 @@ import {
 export const PRESET_PATTERNS: Record<
   string,
   {
-    id: GroupRosterConfig['patternId'];
+    id: string;
     name: string;
     description: string;
     cycleLength: number;
     sequence: GroupShiftKind[];
-    defaultOffsets: number[]; // For 4 groups
+    defaultOffsets: number[]; // For groups
   }
 > = {
   '2D_2N_4OFF': {
@@ -26,13 +26,25 @@ export const PRESET_PATTERNS: Record<
     sequence: ['DAY_12H', 'DAY_12H', 'NIGHT_12H', 'NIGHT_12H', 'OFF', 'OFF', 'OFF', 'OFF'],
     defaultOffsets: [0, 6, 4, 2], // Ensures exact 1 day, 1 night, 2 off every single day
   },
-  '2D_2N_2OFF': {
-    id: '2D_2N_2OFF',
-    name: '۲ روزکار / ۲ شب‌کار / ۲ استراحت (چرخه ۶ روزه)',
-    description: 'الگوی چرخشی متراکم برای دوره‌های کاری فشرده',
-    cycleLength: 6,
-    sequence: ['DAY_12H', 'DAY_12H', 'NIGHT_12H', 'NIGHT_12H', 'OFF', 'OFF'],
-    defaultOffsets: [0, 4, 2, 0],
+  '4D_4N_4OFF': {
+    id: '4D_4N_4OFF',
+    name: '۴ روزکار / ۴ شب‌کار / ۴ استراحت (چرخه ۱۲ روزه)',
+    description: 'الگوی شیفت‌های ۴ روزه متوالی در صنایع نفت، گاز و پتروشیمی',
+    cycleLength: 12,
+    sequence: [
+      'DAY_12H', 'DAY_12H', 'DAY_12H', 'DAY_12H',
+      'NIGHT_12H', 'NIGHT_12H', 'NIGHT_12H', 'NIGHT_12H',
+      'OFF', 'OFF', 'OFF', 'OFF'
+    ],
+    defaultOffsets: [0, 8, 4, 0],
+  },
+  '1D_1N_2OFF': {
+    id: '1D_1N_2OFF',
+    name: '۱ روزکار / ۱ شب‌کار / ۲ استراحت (چرخه ۴ روزه)',
+    description: 'الگوی چرخش سریع روز و شب (بیمارستان‌ها، حراست و کارگاه‌ها)',
+    cycleLength: 4,
+    sequence: ['DAY_12H', 'NIGHT_12H', 'OFF', 'OFF'],
+    defaultOffsets: [0, 1, 2, 3],
   },
   '3D_3N_3OFF': {
     id: '3D_3N_3OFF',
@@ -42,13 +54,45 @@ export const PRESET_PATTERNS: Record<
     sequence: ['DAY_12H', 'DAY_12H', 'DAY_12H', 'NIGHT_12H', 'NIGHT_12H', 'NIGHT_12H', 'OFF', 'OFF', 'OFF'],
     defaultOffsets: [0, 3, 6, 0],
   },
-  '1D_1N_2OFF': {
-    id: '1D_1N_2OFF',
-    name: '۱ روزکار / ۱ شب‌کار / ۲ استراحت (چرخه ۴ روزه)',
-    description: 'الگوی چرخش سریع روز و شب',
+  '2D_2N_2OFF': {
+    id: '2D_2N_2OFF',
+    name: '۲ روزکار / ۲ شب‌کار / ۲ استراحت (چرخه ۶ روزه)',
+    description: 'الگوی چرخشی متراکم برای دوره‌های کاری فشرده',
+    cycleLength: 6,
+    sequence: ['DAY_12H', 'DAY_12H', 'NIGHT_12H', 'NIGHT_12H', 'OFF', 'OFF'],
+    defaultOffsets: [0, 4, 2, 0],
+  },
+  '24_48': {
+    id: '24_48',
+    name: '۲۴ ساعت کار / ۴۸ ساعت استراحت (چرخه ۳ روزه)',
+    description: 'الگوی شیفت‌های ۲۴ ساعته آتش‌نشانی، بیمارستان و اورژانس',
+    cycleLength: 3,
+    sequence: ['DAY_12H', 'OFF', 'OFF'],
+    defaultOffsets: [0, 1, 2, 0],
+  },
+  '24_72': {
+    id: '24_72',
+    name: '۲۴ ساعت کار / ۷۲ ساعت استراحت (چرخه ۴ روزه)',
+    description: 'الگوی شیفت‌های امدادی و نگهبانی با استراحت طولانی',
     cycleLength: 4,
-    sequence: ['DAY_12H', 'NIGHT_12H', 'OFF', 'OFF'],
+    sequence: ['DAY_12H', 'OFF', 'OFF', 'OFF'],
     defaultOffsets: [0, 1, 2, 3],
+  },
+  '12_24_12_48': {
+    id: '12_24_12_48',
+    name: '۱۲ روزکار / ۲۴ آف / ۱۲ شب‌کار / ۴۸ آف (چرخه ۴ روزه)',
+    description: 'الگوی متناوب روز و شب با فاصله زمانی منظم',
+    cycleLength: 4,
+    sequence: ['DAY_12H', 'OFF', 'NIGHT_12H', 'OFF'],
+    defaultOffsets: [0, 1, 2, 3],
+  },
+  'DAY_ONLY': {
+    id: 'DAY_ONLY',
+    name: 'روزکار ثابت (شنبه تا پنج‌شنبه روزکار، جمعه استراحت)',
+    description: 'الگوی شیفت‌های ثابت روزانه و اداری',
+    cycleLength: 7,
+    sequence: ['DAY_12H', 'DAY_12H', 'DAY_12H', 'DAY_12H', 'DAY_12H', 'DAY_12H', 'OFF'],
+    defaultOffsets: [0, 0, 0, 0],
   },
 };
 
@@ -127,7 +171,14 @@ export function getGroupShiftForDate(
   };
 
   const daysDiff = getJalaliDaysDiff(baseDate, targetDate);
-  const seq = config.patternSequence;
+  // Support per-group custom sequence or per-group patternId, fallback to global config patternSequence
+  let seq = config.patternSequence;
+  if (group.customSequence && group.customSequence.length > 0) {
+    seq = group.customSequence;
+  } else if (group.patternId && PRESET_PATTERNS[group.patternId]) {
+    seq = PRESET_PATTERNS[group.patternId].sequence;
+  }
+
   const cycleLen = seq.length;
 
   if (cycleLen === 0) return 'OFF';

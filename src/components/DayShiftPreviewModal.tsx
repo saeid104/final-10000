@@ -25,6 +25,7 @@ import {
   getPatternSummaryLabel,
   arePatternsEqual,
 } from '../utils/patternEngine';
+import { useModalBackButton } from '../utils/backButtonManager';
 
 interface DayShiftPreviewModalProps {
   isOpen: boolean;
@@ -51,6 +52,8 @@ export const DayShiftPreviewModal: React.FC<DayShiftPreviewModalProps> = ({
   onNavigateToSwapsTab,
   onSelectProfile,
 }) => {
+  useModalBackButton(isOpen, onClose);
+
   if (!isOpen) return null;
 
   const targetDate = { year, month, day };

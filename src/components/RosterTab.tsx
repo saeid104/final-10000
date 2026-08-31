@@ -9,21 +9,26 @@ import {
   Moon,
   Coffee,
   CheckCircle2,
-  Download,
-  Share2,
   Clock,
   ArrowRightLeft,
   Info,
   Sparkles,
-  Printer,
   UserCheck,
-  ShieldAlert,
-  FileSpreadsheet,
-  PhoneCall,
-  UserX,
-  TrendingUp,
+  Palmtree,
+  Plus,
+  Trash2,
+  FileText,
+  Filter,
+  Check,
+  X,
+  Layers,
 } from 'lucide-react';
-import { GroupRosterConfig, GroupShiftKind, ShiftGroup, Shift } from '../types';
+import {
+  GroupRosterConfig,
+  GroupShiftKind,
+  ShiftGroup,
+  DetailedGroupOverride,
+} from '../types';
 import {
   getTodayJalali,
   MONTH_NAMES_FA,
@@ -32,13 +37,10 @@ import {
   getDaysInJalaliMonth,
   getWeekdayIndex,
   toPersianDigits,
-  formatJalaliReadable,
 } from '../utils/jalali';
 import {
   getGroupShiftForDate,
   getShiftKindMeta,
-  calculateMonthStatsForGroup,
-  generatePersonalShiftsFromGroup,
   PRESET_PATTERNS,
 } from '../utils/rosterCalculator';
 import { RosterConfigModal } from './RosterConfigModal';
@@ -47,10 +49,6 @@ import { SupervisorPlanningCalendar } from './SupervisorPlanningCalendar';
 interface RosterTabProps {
   config: GroupRosterConfig;
   onUpdateConfig: (newConfig: GroupRosterConfig) => void;
-  onImportShiftsToPersonal: (
-    newShifts: Omit<Shift, 'id' | 'createdAt' | 'updatedAt'>[],
-    groupName: string
-  ) => void;
   myGroupId?: string;
   onSetMyGroupId: (groupId: string) => void;
   profiles?: any[];
@@ -62,7 +60,6 @@ interface RosterTabProps {
 export const RosterTab: React.FC<RosterTabProps> = ({
   config,
   onUpdateConfig,
-  onImportShiftsToPersonal,
   myGroupId = 'group-a',
   onSetMyGroupId,
   profiles = [],
@@ -73,16 +70,33 @@ export const RosterTab: React.FC<RosterTabProps> = ({
   const today = getTodayJalali();
   const [currentYear, setCurrentYear] = useState(today.year);
   const [currentMonth, setCurrentMonth] = useState(today.month);
-  const [selectedDay, setSelectedDay] = useState(today.day);
   const [activeSubTab, setActiveSubTab] = useState<'matrix' | 'supervisor'>('matrix');
   const [selectedGroupFilter, setSelectedGroupFilter] = useState<string>('all');
   const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
-  const [overrideModal, setOverrideModal] = useState<{
-    isOpen: boolean;
-    groupId: string;
-    day: number;
-  }>({ isOpen: false, groupId: '', day: 1 });
-  const [showImportConfirm, setShowImportConfirm] = useState(false);
+
+  // Normal User Action Modal state
+  const [isUserActionModalOpen, setIsUserActionModalOpen] = useState(false);
+  const [actionGroupId, setActionGroupId] = useState<string>(myGroupId);
+  const [actionMemberName, setActionMemberName] = useState<string>('');
+  const [actionDay, setActionDay] = useState<number>(today.day);
+  const [actionType, setActionType] = useState<'leave' | 'swap' | 'overtime' | 'shift_change'>('leave');
+  const [leaveType, setLeaveType] = useState<'annual' | 'sick' | 'hourly' | 'unpaid'>('annual');
+  const [hourlyHours, setHourlyHours] = useState<number>(2);
+  const [swapTargetMember, setSwapTargetMember] = useState<string>('');
+  const [swapShiftKind, setSwapShiftKind] = useState<GroupShiftKind>('DAY_12H');
+  const [overtimeHours, setOvertimeHours] = useState<number>(4);
+  const [overtimeShiftKind, setOvertimeShiftKind] = useState<GroupShiftKind>('DAY_12H');
+  const [manualShiftKind, setManualShiftKind] = useState<GroupShiftKind>('DAY_12H');
+  const [actionNote, setActionNote] = useState<string>('');
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // Filter for request history table
+  const [historyFilter, setHistoryFilter] = useState<'all' | 'leave' | 'swap' | 'overtime'>('all');
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3000);
+  };
 
   // Month navigation
   const handlePrevMonth = () => {
@@ -106,7 +120,6 @@ export const RosterTab: React.FC<RosterTabProps> = ({
   const handleGoToToday = () => {
     setCurrentYear(today.year);
     setCurrentMonth(today.month);
-    setSelectedDay(today.day);
   };
 
   const daysInMonth = getDaysInJalaliMonth(currentYear, currentMonth);
@@ -127,57 +140,104 @@ export const RosterTab: React.FC<RosterTabProps> = ({
       patternOffset: 0,
     };
 
-  // Daily status for selected day
-  const selectedDayInfo = (() => {
-    const dayDate = { year: currentYear, month: currentMonth, day: selectedDay };
-    const dayGroups = config.groups.filter(
-      (g) => getGroupShiftForDate(config, g, dayDate) === 'DAY_12H'
-    );
-    const nightGroups = config.groups.filter(
-      (g) => getGroupShiftForDate(config, g, dayDate) === 'NIGHT_12H'
-    );
-    const offGroups = config.groups.filter(
-      (g) => getGroupShiftForDate(config, g, dayDate) === 'OFF'
-    );
-    const weekdayIdx = getWeekdayIndex(dayDate);
+  // Helper to open action modal for a specific day and group
+  const handleOpenActionForCell = (groupId: string, day: number) => {
+    const grp = config.groups.find((g) => g.id === groupId) || myGroup;
+    setActionGroupId(groupId);
+    setActionMemberName(grp.members[0] || 'همکار');
+    setActionDay(day);
+    setIsUserActionModalOpen(true);
+  };
 
-    return {
-      date: dayDate,
-      weekday: WEEKDAY_NAMES_FA[weekdayIdx],
-      dayGroups,
-      nightGroups,
-      offGroups,
+  // Save detailed override for normal user
+  const handleSaveUserAction = (e: React.FormEvent) => {
+    e.preventDefault();
+    const key = `${currentYear}-${String(currentMonth).padStart(2, '0')}-${String(actionDay).padStart(2, '0')}_${actionGroupId}`;
+    const overrideId = `act-${Date.now()}`;
+
+    let resultingKind: GroupShiftKind = 'OFF';
+    if (actionType === 'leave') {
+      resultingKind = 'OFF';
+    } else if (actionType === 'swap') {
+      resultingKind = swapShiftKind;
+    } else if (actionType === 'overtime') {
+      resultingKind = overtimeShiftKind;
+    } else if (actionType === 'shift_change') {
+      resultingKind = manualShiftKind;
+    }
+
+    const newDetailed: DetailedGroupOverride = {
+      id: overrideId,
+      groupId: actionGroupId,
+      member: actionMemberName || undefined,
+      jalaliYear: currentYear,
+      jalaliMonth: currentMonth,
+      jalaliDay: actionDay,
+      type: actionType,
+      shiftKind: resultingKind,
+      leaveType: actionType === 'leave' ? leaveType : undefined,
+      hourlyLeaveHours: actionType === 'leave' && leaveType === 'hourly' ? hourlyHours : undefined,
+      swapPerson: actionType === 'swap' ? swapTargetMember : undefined,
+      overtimeHours: actionType === 'overtime' ? overtimeHours : undefined,
+      notes: actionNote.trim() || undefined,
+      createdAt: new Date().toISOString(),
     };
-  })();
 
-  // Handle shift override for a day (e.g. Leave, Swap)
-  const handleSetOverride = (
-    groupId: string,
-    day: number,
-    newKind: GroupShiftKind
-  ) => {
-    const key = `${currentYear}-${String(currentMonth).padStart(2, '0')}-${String(day).padStart(2, '0')}_${groupId}`;
-    const newOverrides = { ...config.overrides, [key]: newKind };
-    onUpdateConfig({ ...config, overrides: newOverrides });
-    setOverrideModal({ isOpen: false, groupId: '', day: 1 });
+    const newOverrides = { ...(config.overrides || {}), [key]: resultingKind };
+    const newDetailedMap = { ...(config.detailedOverrides || {}), [key]: newDetailed };
+
+    onUpdateConfig({
+      ...config,
+      overrides: newOverrides,
+      detailedOverrides: newDetailedMap,
+    });
+
+    setIsUserActionModalOpen(false);
+    setActionNote('');
+    showToast('درخواست و تغییر شیفت با موفقیت ثبت و اعمال شد ✨');
   };
 
-  // Import to personal shifts
-  const handleExecuteImport = () => {
-    const targetGroup =
-      config.groups.find((g) => g.id === myGroupId) || config.groups[0];
-    const generated = generatePersonalShiftsFromGroup(
-      config,
-      targetGroup,
-      currentYear,
-      currentMonth
-    );
-    onImportShiftsToPersonal(generated, targetGroup.name);
-    setShowImportConfirm(false);
+  // Delete a detailed override (revert to pattern)
+  const handleDeleteDetailedOverride = (key: string) => {
+    const newOverrides = { ...(config.overrides || {}) };
+    delete newOverrides[key];
+    const newDetailedMap = { ...(config.detailedOverrides || {}) };
+    delete newDetailedMap[key];
+
+    onUpdateConfig({
+      ...config,
+      overrides: newOverrides,
+      detailedOverrides: newDetailedMap,
+    });
+    showToast('تغییر موردنظر حذف شد و روز به الگوی اصلی شیفت بازگشت 🔄');
   };
+
+  // List of all detailed overrides for the current month
+  const currentMonthDetailedOverrides = Object.entries(config.detailedOverrides || {})
+    .filter(([key, val]) => {
+      if (!val) return false;
+      const parts = key.split('_')[0].split('-');
+      const y = Number(parts[0]);
+      const m = Number(parts[1]);
+      return y === currentYear && m === currentMonth;
+    })
+    .map(([key, val]) => ({ key, ...(val as DetailedGroupOverride) }))
+    .filter((item) => {
+      if (historyFilter === 'all') return true;
+      return item.type === historyFilter;
+    })
+    .sort((a, b) => a.jalaliDay - b.jalaliDay);
 
   return (
     <div className="space-y-4 pb-24 text-right animate-in fade-in duration-200">
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 px-4 py-2.5 rounded-2xl shadow-xl border border-slate-700 dark:border-slate-200 text-xs font-black flex items-center gap-2 animate-in fade-in slide-in-from-top-3">
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 dark:text-emerald-600 shrink-0" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
+
       {/* 1. Primary Role Selection Tabs: Normal User vs Supervisor */}
       <div className="bg-white dark:bg-slate-900 border-2 border-blue-200 dark:border-blue-900 rounded-3xl p-2 shadow-sm">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -208,7 +268,7 @@ export const RosterTab: React.FC<RosterTabProps> = ({
                     : 'text-slate-500 dark:text-slate-400'
                 }`}
               >
-                مشاهده تقویم ماتریسی کل ماه و پرسنل رسمی گروه‌های کاری
+                ثبت مرخصی، جابجایی و اضافه‌کار برای خود و مشاهده ماتریس شیفت‌ها
               </span>
             </div>
           </button>
@@ -240,7 +300,7 @@ export const RosterTab: React.FC<RosterTabProps> = ({
                     : 'text-slate-500 dark:text-slate-400'
                 }`}
               >
-                تعیین مرخصی، جابجایی و اضافه کار پرسنل کارگاه (مستقل از دوستان شخصی)
+                مدیریت پرسنل تفکیک‌شده هر کارگاه، ثبت دستورات، کسر نیرو و گزارش رسمی
               </span>
             </div>
           </button>
@@ -264,26 +324,32 @@ export const RosterTab: React.FC<RosterTabProps> = ({
                 </span>
               </div>
               <p className="text-xs text-slate-300 mt-0.5">
-                مدیریت نامحدود گروه‌ها و پرسنل، ساعات نوبت‌ها، و داشبورد ویژه سرپرست شیفت
+                تعیین الگوی شیفت جداگانه برای هر گروه، ثبت مرخصی، جابجایی و اضافه‌کار
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 w-full sm:w-auto justify-end flex-wrap">
             <button
+              onClick={() => {
+                setActionGroupId(myGroupId);
+                const g = config.groups.find((grp) => grp.id === myGroupId) || myGroup;
+                setActionMemberName(g.members[0] || 'همکار');
+                setActionDay(today.day);
+                setIsUserActionModalOpen(true);
+              }}
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black rounded-xl shadow-md transition-all active:scale-95 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>+ ثبت مرخصی / جابجایی / اضافه‌کار</span>
+            </button>
+
+            <button
               onClick={() => setIsConfigModalOpen(true)}
               className="flex items-center gap-1.5 px-3 py-2 bg-white/10 hover:bg-white/20 text-white text-xs font-bold rounded-xl border border-white/10 transition-colors cursor-pointer"
             >
               <Settings2 className="w-3.5 h-3.5 text-sky-300" />
-              <span>پیکربندی گروه‌ها و ساعات</span>
-            </button>
-
-            <button
-              onClick={() => setShowImportConfirm(true)}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-black rounded-xl shadow-md transition-all active:scale-95 cursor-pointer"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>انتقال به تقویم من</span>
+              <span>⚙️ تعیین و تنظیم الگوی شیفت</span>
             </button>
           </div>
         </div>
@@ -297,7 +363,7 @@ export const RosterTab: React.FC<RosterTabProps> = ({
                 <button
                   key={grp.id}
                   onClick={() => onSetMyGroupId(grp.id)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                     myGroupId === grp.id
                       ? 'bg-white text-blue-950 shadow-sm ring-2 ring-sky-400'
                       : 'bg-white/10 text-slate-300 hover:bg-white/20'
@@ -317,7 +383,7 @@ export const RosterTab: React.FC<RosterTabProps> = ({
           <div className="flex items-center gap-1 bg-black/30 p-1 rounded-xl border border-white/10">
             <button
               onClick={() => setActiveSubTab('matrix')}
-              className={`px-3 py-1 rounded-lg text-xs font-bold transition ${
+              className={`px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
                 activeSubTab === 'matrix'
                   ? 'bg-sky-500 text-slate-950 font-black'
                   : 'text-slate-300 hover:text-white'
@@ -327,7 +393,7 @@ export const RosterTab: React.FC<RosterTabProps> = ({
             </button>
             <button
               onClick={() => setActiveSubTab('supervisor')}
-              className={`px-3 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1 ${
+              className={`px-3 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
                 activeSubTab === 'supervisor'
                   ? 'bg-amber-400 text-slate-950 font-black'
                   : 'text-slate-300 hover:text-white'
@@ -353,16 +419,16 @@ export const RosterTab: React.FC<RosterTabProps> = ({
         </div>
       )}
 
-      {/* View 2: MATRIX SCHEDULE TABLE */}
+      {/* View 2: MATRIX SCHEDULE TABLE & NORMAL USER ACTIONS */}
       {activeSubTab === 'matrix' && (
         <div className="space-y-4">
-          {/* Month Navigation & Filters Bar */}
+          {/* Month Navigation & Shift Legend Bar */}
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3">
             <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-start">
               <div className="flex items-center gap-1.5">
                 <button
                   onClick={handleNextMonth}
-                  className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 transition-colors"
+                  className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
                   title="ماه بعد"
                 >
                   <ChevronRight className="w-4 h-4" />
@@ -372,7 +438,7 @@ export const RosterTab: React.FC<RosterTabProps> = ({
                 </h3>
                 <button
                   onClick={handlePrevMonth}
-                  className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 transition-colors"
+                  className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
                   title="ماه قبل"
                 >
                   <ChevronLeft className="w-4 h-4" />
@@ -387,7 +453,7 @@ export const RosterTab: React.FC<RosterTabProps> = ({
               </button>
             </div>
 
-            {/* Legend / Shift Types Indicator */}
+            {/* Shift Types Legend */}
             <div className="flex items-center flex-wrap gap-2 text-[11px]">
               <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-bold border border-amber-300 dark:border-amber-800">
                 <Sun className="w-3.5 h-3.5 text-amber-500" />
@@ -408,6 +474,19 @@ export const RosterTab: React.FC<RosterTabProps> = ({
 
           {/* Matrix Schedule Table */}
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 shadow-sm overflow-hidden space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                جهت ثبت مرخصی، جابجایی، اضافه‌کار یا تغییر شیفت، روی خانه مربوطه کلیک کنید:
+              </span>
+              <button
+                onClick={() => setIsConfigModalOpen(true)}
+                className="text-blue-600 dark:text-sky-400 hover:underline text-xs font-bold flex items-center gap-1 cursor-pointer"
+              >
+                <Settings2 className="w-3.5 h-3.5" />
+                <span>تنظیم الگوی هر گروه</span>
+              </button>
+            </div>
+
             <div className="overflow-x-auto pb-2">
               <table className="w-full text-center border-collapse min-w-[700px]">
                 <thead>
@@ -483,6 +562,9 @@ export const RosterTab: React.FC<RosterTabProps> = ({
                             today.month === currentMonth &&
                             today.day === day;
 
+                          const cellKey = `${currentYear}-${String(currentMonth).padStart(2, '0')}-${String(day).padStart(2, '0')}_${group.id}`;
+                          const detailedOverride = config.detailedOverrides?.[cellKey];
+
                           return (
                             <td
                               key={day}
@@ -491,17 +573,24 @@ export const RosterTab: React.FC<RosterTabProps> = ({
                               }`}
                             >
                               <button
-                                onClick={() =>
-                                  setOverrideModal({
-                                    isOpen: true,
-                                    groupId: group.id,
-                                    day,
-                                  })
-                                }
-                                className={`w-7 h-7 mx-auto rounded-lg flex items-center justify-center font-black text-[11px] transition cursor-pointer hover:scale-110 ${meta.badgeBg} ${meta.badgeText} ${meta.borderColor} border`}
-                                title={`${group.name} - ${meta.label} (${toPersianDigits(day)} ${MONTH_NAMES_FA[currentMonth - 1]})`}
+                                onClick={() => handleOpenActionForCell(group.id, day)}
+                                className={`relative w-7 h-7 mx-auto rounded-lg flex items-center justify-center font-black text-[11px] transition cursor-pointer hover:scale-110 ${meta.badgeBg} ${meta.badgeText} ${meta.borderColor} border`}
+                                title={`${group.name} - ${detailedOverride ? (detailedOverride.type === 'leave' ? 'مرخصی' : detailedOverride.type === 'swap' ? 'جابجایی' : 'اضافه‌کار') : meta.label} (${toPersianDigits(day)} ${MONTH_NAMES_FA[currentMonth - 1]})`}
                               >
-                                {meta.shortLabel}
+                                <span>{meta.shortLabel}</span>
+                                {detailedOverride && (
+                                  <span
+                                    className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full border border-white dark:border-slate-900"
+                                    style={{
+                                      backgroundColor:
+                                        detailedOverride.type === 'leave'
+                                          ? '#ec4899'
+                                          : detailedOverride.type === 'overtime'
+                                          ? '#8b5cf6'
+                                          : '#eab308',
+                                    }}
+                                  />
+                                )}
                               </button>
                             </td>
                           );
@@ -514,90 +603,171 @@ export const RosterTab: React.FC<RosterTabProps> = ({
             </div>
           </div>
 
-          {/* Official Workshop Groups Personnel List (Decoupled from Personal Friend Profiles) */}
+          {/* 3. NORMAL USER REGISTERED ACTIONS & REQUESTS LIST */}
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 shadow-sm space-y-4">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-blue-100 dark:bg-blue-950 text-blue-900 dark:text-sky-300 flex items-center justify-center">
-                  <Users className="w-4 h-4" />
+                <div className="w-8 h-8 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-900 dark:text-emerald-300 flex items-center justify-center">
+                  <FileText className="w-4 h-4" />
                 </div>
                 <div>
                   <h3 className="text-sm font-black text-slate-900 dark:text-white">
-                    لیست پرسنل رسمی ثبت‌شده در گروه‌های کاری کارگاه
+                    لیست درخواست‌ها و رویدادهای ثبت‌شده (مرخصی‌ها، جابجایی‌ها و اضافه‌کار)
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    تفکیک کامل پرسنل نوبت‌کار کارگاه از پروفایل‌های تقویم شخصی شما
+                    رویدادهای ثبت‌شده در ماه {MONTH_NAMES_FA[currentMonth - 1]} {toPersianDigits(currentYear)}
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              {/* Filter Tabs */}
+              <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
                 <button
-                  onClick={() => setIsConfigModalOpen(true)}
-                  className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-slate-200 transition cursor-pointer"
+                  onClick={() => setHistoryFilter('all')}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                    historyFilter === 'all'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
+                      : 'text-slate-500'
+                  }`}
                 >
-                  ویرایش اعضای گروه‌ها
+                  همه ({toPersianDigits(currentMonthDetailedOverrides.length)})
                 </button>
                 <button
-                  onClick={() => setActiveSubTab('supervisor')}
-                  className="px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-black hover:bg-amber-400 shadow-xs transition flex items-center gap-1 cursor-pointer"
+                  onClick={() => setHistoryFilter('leave')}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                    historyFilter === 'leave'
+                      ? 'bg-white dark:bg-slate-900 text-pink-600 dark:text-pink-400 shadow-xs'
+                      : 'text-slate-500'
+                  }`}
                 >
-                  <UserCheck className="w-3.5 h-3.5" />
-                  <span>ثبت مرخصی / جابجایی در پنل سرپرست</span>
+                  🏖️ مرخصی
+                </button>
+                <button
+                  onClick={() => setHistoryFilter('swap')}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                    historyFilter === 'swap'
+                      ? 'bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-400 shadow-xs'
+                      : 'text-slate-500'
+                  }`}
+                >
+                  🔄 جابجایی
+                </button>
+                <button
+                  onClick={() => setHistoryFilter('overtime')}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                    historyFilter === 'overtime'
+                      ? 'bg-white dark:bg-slate-900 text-purple-600 dark:text-purple-400 shadow-xs'
+                      : 'text-slate-500'
+                  }`}
+                >
+                  ⏱️ اضافه‌کار
                 </button>
               </div>
             </div>
 
-            {/* Informational Decoupling Notice */}
-            <div className="bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800/60 rounded-2xl p-3.5 flex items-start gap-3 text-xs text-sky-900 dark:text-sky-200">
-              <Info className="w-4 h-4 shrink-0 text-sky-600 dark:text-sky-400 mt-0.5" />
-              <p className="leading-relaxed">
-                <strong>تفکیک پرسنل کارگاه از دوستان شخصی:</strong> اسامی نمایش‌داده‌شده در این بخش منحصراً اعضای رسمی شیفت‌های کارگاه هستند. افرادی که در بخش تقویم شخصی (مانند دوست شما در راه‌آهن یا سایر الگوهای انفرادی) ذخیره کرده‌اید، در این لیست گروهی نمایش داده نمی‌شوند و حریم تقویم شخصی شما کاملاً مستقل و محفوظ است.
-              </p>
-            </div>
-
-            {/* Groups and Members Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              {config.groups.map((group) => (
-                <div
-                  key={group.id}
-                  className="bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 space-y-2.5"
+            {currentMonthDetailedOverrides.length === 0 ? (
+              <div className="py-8 text-center bg-slate-50 dark:bg-slate-800/30 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 space-y-2">
+                <p className="text-xs text-slate-500">
+                  هیچ مرخصی، جابجایی یا اضافه‌کاری برای این ماه ثبت نشده است.
+                </p>
+                <button
+                  onClick={() => {
+                    setActionGroupId(myGroupId);
+                    setActionDay(today.day);
+                    setIsUserActionModalOpen(true);
+                  }}
+                  className="px-3 py-1.5 bg-blue-900 text-white rounded-xl text-xs font-bold hover:bg-blue-800 transition cursor-pointer inline-flex items-center gap-1"
                 >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className="w-3 h-3 rounded-full shrink-0 ring-2 ring-white dark:ring-slate-900"
-                        style={{ backgroundColor: group.color }}
-                      />
-                      <h4 className="text-xs font-black text-slate-900 dark:text-white">
-                        {group.name}
-                      </h4>
-                    </div>
-                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
-                      {toPersianDigits(group.members.length)} نفر
-                    </span>
-                  </div>
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>ثبت اولین مورد برای خودم</span>
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {currentMonthDetailedOverrides.map((item) => {
+                  const grp = config.groups.find((g) => g.id === item.groupId);
+                  const isLeave = item.type === 'leave';
+                  const isSwap = item.type === 'swap';
+                  const isOvertime = item.type === 'overtime';
 
-                  <div className="space-y-1 pt-1 border-t border-slate-200/60 dark:border-slate-700/50">
-                    {group.members.length > 0 ? (
-                      group.members.map((member, idx) => (
-                        <div
-                          key={idx}
-                          className="flex items-center justify-between text-xs py-1.5 px-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 text-slate-800 dark:text-slate-200 font-medium"
-                        >
-                          <span>{member}</span>
-                          <span className="text-[10px] text-slate-400">عضو نوبت‌کار</span>
+                  return (
+                    <div
+                      key={item.key}
+                      className="p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-700 flex items-start justify-between gap-2.5"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span
+                            className={`px-2 py-0.5 rounded-lg text-[10px] font-black ${
+                              isLeave
+                                ? 'bg-pink-100 dark:bg-pink-950 text-pink-700 dark:text-pink-300'
+                                : isSwap
+                                ? 'bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300'
+                                : 'bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-300'
+                            }`}
+                          >
+                            {isLeave
+                              ? '🏖️ مرخصی'
+                              : isSwap
+                              ? '🔄 جابجایی'
+                              : '⏱️ اضافه‌کار'}
+                          </span>
+
+                          <span className="font-mono text-xs font-black text-slate-800 dark:text-slate-200">
+                            {toPersianDigits(item.jalaliDay)} {MONTH_NAMES_FA[currentMonth - 1]}
+                          </span>
+
+                          <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                            {item.member || grp?.name || 'پرسنل'}
+                          </span>
                         </div>
-                      ))
-                    ) : (
-                      <p className="text-[11px] text-slate-400 italic py-1">
-                        عضوی ثبت نشده است
-                      </p>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
+
+                        <p className="text-xs text-slate-700 dark:text-slate-300">
+                          {isLeave && (
+                            <>
+                              نوع مرخصی:{' '}
+                              <strong>
+                                {item.leaveType === 'sick'
+                                  ? 'استعلاجی'
+                                  : item.leaveType === 'hourly'
+                                  ? `ساعتی (${toPersianDigits(item.hourlyLeaveHours || 2)} ساعت)`
+                                  : item.leaveType === 'unpaid'
+                                  ? 'بدون حقوق'
+                                  : 'استحقاقی روزانه'}
+                              </strong>
+                            </>
+                          )}
+                          {isSwap && (
+                            <>
+                              جابجایی با: <strong>{item.swapPerson || 'همکار'}</strong> (شیفت نهایی: {item.shiftKind === 'DAY_12H' ? 'روزکار' : item.shiftKind === 'NIGHT_12H' ? 'شب‌کار' : 'استراحت'})
+                            </>
+                          )}
+                          {isOvertime && (
+                            <>
+                              اضافه‌کار: <strong>{toPersianDigits(item.overtimeHours || 4)} ساعت</strong> ({item.shiftKind === 'DAY_12H' ? 'روزکار' : 'شب‌کار'})
+                            </>
+                          )}
+                        </p>
+
+                        {item.notes && (
+                          <p className="text-[11px] text-slate-500 italic">
+                            توضیحات: {item.notes}
+                          </p>
+                        )}
+                      </div>
+
+                      <button
+                        onClick={() => handleDeleteDetailedOverride(item.key)}
+                        className="p-1.5 text-slate-400 hover:text-rose-500 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition cursor-pointer shrink-0"
+                        title="حذف و بازگشت به الگوی شیفت"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -611,88 +781,377 @@ export const RosterTab: React.FC<RosterTabProps> = ({
           onSave={(newCfg) => {
             onUpdateConfig(newCfg);
             setIsConfigModalOpen(false);
+            showToast('الگوی نوبت‌کاری با موفقیت ذخیره و در تقویم اعمال شد ✨');
           }}
         />
       )}
 
-      {/* Override / Shift Change Modal for Single Cell */}
-      {overrideModal.isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-sm w-full p-5 shadow-2xl space-y-4 animate-in fade-in zoom-in-95">
+      {/* NORMAL USER ACTION MODAL (Leave / Swap / Overtime / Shift Change) */}
+      {isUserActionModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/65 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4 text-right max-h-[92vh] overflow-y-auto">
+            {/* Modal Header */}
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-              <h3 className="text-sm font-black text-slate-900 dark:text-white">
-                تغییر وضعیت شیفت روز {toPersianDigits(overrideModal.day)} {MONTH_NAMES_FA[currentMonth - 1]}
-              </h3>
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-2xl bg-emerald-100 dark:bg-emerald-950 text-emerald-900 dark:text-emerald-300 flex items-center justify-center font-black">
+                  <Plus className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-slate-900 dark:text-white">
+                    ثبت مرخصی، جابجایی یا اضافه‌کار کاربر عادی
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    تعیین رویدادهای شخصی و گروهی در تقویم نوبت‌کاری
+                  </p>
+                </div>
+              </div>
               <button
-                onClick={() => setOverrideModal({ isOpen: false, groupId: '', day: 1 })}
-                className="text-slate-400 hover:text-slate-600 rounded-lg p-1"
+                onClick={() => setIsUserActionModalOpen(false)}
+                className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
-                ✕
+                <X className="w-5 h-5" />
               </button>
             </div>
 
-            <p className="text-xs text-slate-500">
-              می‌توانید برای این روز خاص، وضعیت نوبت گروه را تغییر دهید:
-            </p>
+            <form onSubmit={handleSaveUserAction} className="space-y-4">
+              {/* Select Group & Member */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                    گروه کاری:
+                  </label>
+                  <select
+                    value={actionGroupId}
+                    onChange={(e) => {
+                      setActionGroupId(e.target.value);
+                      const g = config.groups.find((grp) => grp.id === e.target.value);
+                      if (g && g.members[0]) setActionMemberName(g.members[0]);
+                    }}
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold cursor-pointer"
+                  >
+                    {config.groups.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-            <div className="grid grid-cols-3 gap-2 text-xs font-bold">
-              <button
-                onClick={() => handleSetOverride(overrideModal.groupId, overrideModal.day, 'DAY_12H')}
-                className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-300 flex items-center justify-center gap-1.5"
-              >
-                <Sun className="w-4 h-4 text-amber-500" />
-                <span>روزکار</span>
-              </button>
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                    نام پرسنل / خودم:
+                  </label>
+                  <input
+                    type="text"
+                    value={actionMemberName}
+                    onChange={(e) => setActionMemberName(e.target.value)}
+                    placeholder="نام پرسنل یا خودم"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold"
+                  />
+                </div>
+              </div>
 
-              <button
-                onClick={() => handleSetOverride(overrideModal.groupId, overrideModal.day, 'NIGHT_12H')}
-                className="p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-300 border border-indigo-300 flex items-center justify-center gap-1.5"
-              >
-                <Moon className="w-4 h-4 text-indigo-500" />
-                <span>شب‌کار</span>
-              </button>
+              {/* Select Day */}
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                  تاریخ روز شیفت:
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  <select
+                    value={actionDay}
+                    onChange={(e) => setActionDay(Number(e.target.value))}
+                    className="px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold cursor-pointer"
+                  >
+                    {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((d) => (
+                      <option key={d} value={d}>
+                        روز {toPersianDigits(d)}
+                      </option>
+                    ))}
+                  </select>
 
-              <button
-                onClick={() => handleSetOverride(overrideModal.groupId, overrideModal.day, 'OFF')}
-                className="p-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 flex items-center justify-center gap-1.5"
-              >
-                <Coffee className="w-4 h-4 text-slate-500" />
-                <span>استراحت</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+                  <div className="px-3 py-2 bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold flex items-center justify-center text-slate-700 dark:text-slate-300">
+                    {MONTH_NAMES_FA[currentMonth - 1]}
+                  </div>
 
-      {/* Import to Personal Confirm Modal */}
-      {showImportConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-md w-full p-5 shadow-2xl space-y-4 animate-in fade-in zoom-in-95">
-            <div className="flex items-center gap-3 text-blue-900 dark:text-sky-400">
-              <Sparkles className="w-6 h-6" />
-              <h3 className="text-sm font-black text-slate-900 dark:text-white">
-                انتقال شیفت‌های «{myGroup.name}» به تقویم شخصی
-              </h3>
-            </div>
+                  <div className="px-3 py-2 bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold flex items-center justify-center text-slate-700 dark:text-slate-300">
+                    سال {toPersianDigits(currentYear)}
+                  </div>
+                </div>
+              </div>
 
-            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-              با تایید شما، تمام شیفت‌های ماه {MONTH_NAMES_FA[currentMonth - 1]} {toPersianDigits(currentYear)} مربوط به <strong>{myGroup.name}</strong> به‌طور خودکار در تقویم شخصی و آلارم‌های شما قرار خواهد گرفت.
-            </p>
+              {/* Action Type Selector */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                  نوع اقدام:
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setActionType('leave')}
+                    className={`p-2.5 rounded-xl border text-center font-bold text-xs transition cursor-pointer ${
+                      actionType === 'leave'
+                        ? 'bg-pink-600 text-white border-pink-600 shadow-sm'
+                        : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    🏖️ مرخصی
+                  </button>
 
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-              <button
-                onClick={() => setShowImportConfirm(false)}
-                className="px-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-xl text-xs font-bold"
-              >
-                انصراف
-              </button>
-              <button
-                onClick={handleExecuteImport}
-                className="px-5 py-2 bg-blue-900 text-white rounded-xl text-xs font-bold shadow-md hover:bg-blue-800"
-              >
-                تایید و انتقال به تقویم من
-              </button>
-            </div>
+                  <button
+                    type="button"
+                    onClick={() => setActionType('swap')}
+                    className={`p-2.5 rounded-xl border text-center font-bold text-xs transition cursor-pointer ${
+                      actionType === 'swap'
+                        ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-sm'
+                        : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    🔄 جابجایی
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActionType('overtime')}
+                    className={`p-2.5 rounded-xl border text-center font-bold text-xs transition cursor-pointer ${
+                      actionType === 'overtime'
+                        ? 'bg-purple-600 text-white border-purple-600 shadow-sm'
+                        : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    ⏱️ اضافه‌کار
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActionType('shift_change')}
+                    className={`p-2.5 rounded-xl border text-center font-bold text-xs transition cursor-pointer ${
+                      actionType === 'shift_change'
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                        : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    ☀️/🌙 تغییر شیفت
+                  </button>
+                </div>
+              </div>
+
+              {/* LEAVE SUB-OPTIONS */}
+              {actionType === 'leave' && (
+                <div className="p-3.5 bg-pink-50/50 dark:bg-pink-950/20 border border-pink-200 dark:border-pink-900 rounded-2xl space-y-3">
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-pink-900 dark:text-pink-300">
+                      نوع مرخصی:
+                    </label>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-xs">
+                      {[
+                        { id: 'annual', label: 'استحقاقی' },
+                        { id: 'sick', label: 'استعلاجی' },
+                        { id: 'hourly', label: 'ساعتی' },
+                        { id: 'unpaid', label: 'بدون حقوق' },
+                      ].map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => setLeaveType(item.id as any)}
+                          className={`py-1.5 px-2 rounded-lg text-xs font-bold transition cursor-pointer ${
+                            leaveType === item.id
+                              ? 'bg-pink-600 text-white shadow-xs'
+                              : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                          }`}
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {leaveType === 'hourly' && (
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-pink-900 dark:text-pink-300">
+                        تعداد ساعات مرخصی ساعتی:
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={12}
+                        value={hourlyHours}
+                        onChange={(e) => setHourlyHours(Number(e.target.value))}
+                        className="w-full px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* SWAP SUB-OPTIONS */}
+              {actionType === 'swap' && (
+                <div className="p-3.5 bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900 rounded-2xl space-y-3">
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-amber-900 dark:text-amber-300">
+                      نام همکار جایگزین / طرف جابجایی:
+                    </label>
+                    <input
+                      type="text"
+                      value={swapTargetMember}
+                      onChange={(e) => setSwapTargetMember(e.target.value)}
+                      placeholder="مثلاً مهندس رضایی یا همکار گروه B"
+                      className="w-full px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-amber-900 dark:text-amber-300">
+                      شیفت نهایی این روز:
+                    </label>
+                    <div className="grid grid-cols-3 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setSwapShiftKind('DAY_12H')}
+                        className={`p-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                          swapShiftKind === 'DAY_12H'
+                            ? 'bg-amber-500 text-slate-950 font-black'
+                            : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200'
+                        }`}
+                      >
+                        ☀️ روزکار
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSwapShiftKind('NIGHT_12H')}
+                        className={`p-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                          swapShiftKind === 'NIGHT_12H'
+                            ? 'bg-indigo-600 text-white font-black'
+                            : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200'
+                        }`}
+                      >
+                        🌙 شب‌کار
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSwapShiftKind('OFF')}
+                        className={`p-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                          swapShiftKind === 'OFF'
+                            ? 'bg-slate-700 text-white font-black'
+                            : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200'
+                        }`}
+                      >
+                        ☕ استراحت
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* OVERTIME SUB-OPTIONS */}
+              {actionType === 'overtime' && (
+                <div className="p-3.5 bg-purple-50/50 dark:bg-purple-950/20 border border-purple-200 dark:border-purple-900 rounded-2xl space-y-3">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-purple-900 dark:text-purple-300">
+                        شیفت اضافه‌کاری:
+                      </label>
+                      <select
+                        value={overtimeShiftKind}
+                        onChange={(e) => setOvertimeShiftKind(e.target.value as any)}
+                        className="w-full px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold cursor-pointer"
+                      >
+                        <option value="DAY_12H">☀️ روزکار (۱۲ ساعت)</option>
+                        <option value="NIGHT_12H">🌙 شب‌کار (۱۲ ساعت)</option>
+                      </select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-purple-900 dark:text-purple-300">
+                        ساعت کارکرد اضافی:
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={24}
+                        value={overtimeHours}
+                        onChange={(e) => setOvertimeHours(Number(e.target.value))}
+                        className="w-full px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* DIRECT SHIFT CHANGE SUB-OPTIONS */}
+              {actionType === 'shift_change' && (
+                <div className="p-3.5 bg-blue-50/50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900 rounded-2xl space-y-2">
+                  <label className="text-xs font-bold text-blue-900 dark:text-blue-300">
+                    وضعیت نوبت کاری جدید:
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setManualShiftKind('DAY_12H')}
+                      className={`p-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                        manualShiftKind === 'DAY_12H'
+                          ? 'bg-amber-500 text-slate-950 font-black'
+                          : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200'
+                      }`}
+                    >
+                      ☀️ روزکار
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setManualShiftKind('NIGHT_12H')}
+                      className={`p-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                        manualShiftKind === 'NIGHT_12H'
+                          ? 'bg-indigo-600 text-white font-black'
+                          : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200'
+                      }`}
+                    >
+                      🌙 شب‌کار
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setManualShiftKind('OFF')}
+                      className={`p-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                        manualShiftKind === 'OFF'
+                          ? 'bg-slate-700 text-white font-black'
+                          : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200'
+                      }`}
+                    >
+                      ☕ استراحت
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Optional Note */}
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                  توضیحات و دلیل درخواست (اختیاری):
+                </label>
+                <input
+                  type="text"
+                  value={actionNote}
+                  onChange={(e) => setActionNote(e.target.value)}
+                  placeholder="مثال: هماهنگ‌شده با سرشیفت یا دلیل شخصی"
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs"
+                />
+              </div>
+
+              {/* Form Buttons */}
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIsUserActionModalOpen(false)}
+                  className="px-4 py-2 text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer"
+                >
+                  انصراف
+                </button>
+                <button
+                  type="submit"
+                  className="px-6 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black rounded-xl shadow-md cursor-pointer transition"
+                >
+                  ثبت و اعمال در تقویم
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

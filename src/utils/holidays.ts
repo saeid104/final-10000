@@ -62,6 +62,7 @@ export const SOLAR_FIXED_EVENTS: CalendarEvent[] = [
   { month: 6, day: 2, title: 'آغاز هفته دولت', isHoliday: false, category: 'national' },
   { month: 6, day: 4, title: 'روز کارمند / جشن شهریورگان', isHoliday: false, category: 'cultural' },
   { month: 6, day: 5, title: 'روز داروسازی (بزرگداشت زکریای رازی)', isHoliday: false, category: 'cultural' },
+  { month: 6, day: 8, title: 'سالروز شهادت شهیدان رجایی و باهنر (روز مبارزه با تروریسم)', isHoliday: false, category: 'historical' },
   { month: 6, day: 13, title: 'روز بزرگداشت ابوریحان بیرونی / روز تعاون', isHoliday: false, category: 'cultural' },
   { month: 6, day: 21, title: 'روز سینما', isHoliday: false, category: 'cultural' },
   { month: 6, day: 27, title: 'روز شعر و ادب فارسی (بزرگداشت استاد شهریار)', isHoliday: false, category: 'cultural' },

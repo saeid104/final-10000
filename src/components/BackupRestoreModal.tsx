@@ -21,7 +21,7 @@ import {
   TransitExpense,
 } from '../types';
 import { getTodayJalali, toPersianDigits } from '../utils/jalali';
-import { pushBackHandler } from '../utils/backButtonManager';
+import { useModalBackButton } from '../utils/backButtonManager';
 import { downloadTextFile, shareOrDownloadFile } from '../utils/fileDownloader';
 
 interface BackupRestoreModalProps {
@@ -76,14 +76,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Android Back button handler
-  useEffect(() => {
-    if (!isOpen) return;
-    const unregister = pushBackHandler(() => {
-      onClose();
-      return true;
-    });
-    return unregister;
-  }, [isOpen, onClose]);
+  useModalBackButton(isOpen, onClose);
 
   if (!isOpen) return null;
 

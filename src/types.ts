@@ -28,10 +28,29 @@ export interface ShiftGroup {
   members: string[];
   patternOffset: number; // initial cycle offset in days (روز شروع در چرخه الگو)
   startDayInCycle?: number; // روز شروع شیفت این گروه در چرخه الگو (۱-indexed: روز ۱، ۲، ...)
+  customSequence?: GroupShiftKind[]; // الگوی اختصاصی مستقل برای این گروه
+  patternId?: string; // شناسه الگوی اختصاصی گروه
+}
+
+export interface DetailedGroupOverride {
+  id: string;
+  groupId: string;
+  jalaliYear: number;
+  jalaliMonth: number;
+  jalaliDay: number;
+  member?: string;
+  type: 'leave' | 'swap' | 'overtime' | 'shift_change';
+  shiftKind: GroupShiftKind;
+  leaveType?: 'annual' | 'sick' | 'unpaid' | 'hourly';
+  hourlyLeaveHours?: number;
+  swapPerson?: string;
+  overtimeHours?: number;
+  notes?: string;
+  createdAt: string;
 }
 
 export interface GroupRosterConfig {
-  patternId: '2D_2N_4OFF' | '2D_2N_2OFF' | '3D_3N_3OFF' | '1D_1N_2OFF' | 'CUSTOM';
+  patternId: '2D_2N_4OFF' | '2D_2N_2OFF' | '3D_3N_3OFF' | '1D_1N_2OFF' | '4D_4N_4OFF' | '24_48' | '24_72' | '12_24_12_48' | 'DAY_ONLY' | 'CUSTOM' | string;
   patternSequence: GroupShiftKind[];
   dayShiftStart: string;
   dayShiftEnd: string;
@@ -42,6 +61,7 @@ export interface GroupRosterConfig {
   baseDay: number;
   groups: ShiftGroup[];
   overrides: Record<string, GroupShiftKind>;
+  detailedOverrides?: Record<string, DetailedGroupOverride>;
 }
 
 // ----------------------------------------------------

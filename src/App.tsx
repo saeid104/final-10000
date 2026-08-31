@@ -52,6 +52,7 @@ import { ShiftCompareModal } from './components/ShiftCompareModal';
 import { BackupRestoreModal } from './components/BackupRestoreModal';
 import { SleepEnergyModal } from './components/SleepEnergyModal';
 import { SupervisorPlanningCalendar } from './components/SupervisorPlanningCalendar';
+import { initGlobalBackButtonManager } from './utils/backButtonManager';
 import shiftyarAppIcon from './assets/images/shiftyar_app_icon_1787826513661.jpg';
 
 const STORAGE_SHIFTS_KEY = 'shiftyar_shifts_v1';
@@ -121,58 +122,26 @@ export default function App() {
   };
 
   // Browser History & Android Back Button Handling
+  const activeTabRef = React.useRef(activeTab);
+  activeTabRef.current = activeTab;
+
   const navigateToTab = (tab: typeof activeTab, pushHistory = true) => {
     if (tab === activeTab) return;
     if (pushHistory) {
-      window.history.pushState({ tab }, '', '');
+      try {
+        window.history.pushState({ tab }, '', '');
+      } catch {}
     }
     setActiveTab(tab);
   };
 
   useEffect(() => {
-    // Initial root history state
-    window.history.replaceState({ tab: 'graphic_calendar' }, '', '');
-
-    const handlePopState = (event: PopStateEvent) => {
-      // 1. Check if any modal is currently open and close the modal first
-      if (
-        isFormOpen ||
-        isGithubGuideOpen ||
-        isAlarmModalOpen ||
-        isSharePosterOpen ||
-        isCompareModalOpen ||
-        isBackupRestoreOpen ||
-        isSleepEnergyOpen
-      ) {
-        setIsFormOpen(false);
-        setIsGithubGuideOpen(false);
-        setIsAlarmModalOpen(false);
-        setIsSharePosterOpen(false);
-        setIsCompareModalOpen(false);
-        setIsBackupRestoreOpen(false);
-        setIsSleepEnergyOpen(false);
-        return;
-      }
-
-      // 2. If no modal is open, navigate back in tabs or back to main calendar
-      if (event.state && event.state.tab) {
-        setActiveTab(event.state.tab);
-      } else {
-        setActiveTab('graphic_calendar');
-      }
-    };
-
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, [
-    isFormOpen,
-    isGithubGuideOpen,
-    isAlarmModalOpen,
-    isSharePosterOpen,
-    isCompareModalOpen,
-    isBackupRestoreOpen,
-    isSleepEnergyOpen,
-  ]);
+    initGlobalBackButtonManager(
+      () => activeTabRef.current,
+      () => setActiveTab('graphic_calendar'),
+      (msg) => showToast(msg)
+    );
+  }, []);
 
   // Load from local storage on mount
   useEffect(() => {

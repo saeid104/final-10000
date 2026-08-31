@@ -2,6 +2,7 @@ import React from 'react';
 import { X, HeartHandshake, Sparkles, Moon } from 'lucide-react';
 import { ShiftProfile, DayOverride } from '../types';
 import { HealthAdvisor } from './HealthAdvisor';
+import { useModalBackButton } from '../utils/backButtonManager';
 
 interface SleepEnergyModalProps {
   isOpen: boolean;
@@ -18,6 +19,8 @@ export const SleepEnergyModal: React.FC<SleepEnergyModalProps> = ({
   dayOverrides,
   onOpenAlarmConfig,
 }) => {
+  useModalBackButton(isOpen, onClose);
+
   if (!isOpen) return null;
 
   return (

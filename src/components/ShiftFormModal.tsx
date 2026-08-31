@@ -24,6 +24,7 @@ import {
   getDaysInJalaliMonth,
   formatJalaliReadable,
 } from '../utils/jalali';
+import { useModalBackButton } from '../utils/backButtonManager';
 
 interface ShiftFormModalProps {
   isOpen: boolean;
@@ -40,6 +41,8 @@ export const ShiftFormModal: React.FC<ShiftFormModalProps> = ({
   initialShift,
   defaultDate,
 }) => {
+  useModalBackButton(isOpen, onClose);
+
   const today = getTodayJalali();
 
   const [title, setTitle] = useState('');

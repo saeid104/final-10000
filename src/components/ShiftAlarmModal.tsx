@@ -18,6 +18,7 @@ import { ShiftAlarmConfig, ShiftProfile, DayOverride } from '../types';
 import { soundSynth } from '../utils/audioAlert';
 import { getTodayJalali, toPersianDigits } from '../utils/jalali';
 import { resolveShiftForDate } from '../utils/patternEngine';
+import { useModalBackButton } from '../utils/backButtonManager';
 
 interface ShiftAlarmModalProps {
   isOpen: boolean;
@@ -36,6 +37,8 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
   activeProfile,
   dayOverrides = [],
 }) => {
+  useModalBackButton(isOpen, onClose);
+
   if (!isOpen) return null;
 
   const [isEnabled, setIsEnabled] = useState<boolean>(config?.isEnabled ?? true);

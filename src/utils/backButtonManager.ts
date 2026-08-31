@@ -1,31 +1,31 @@
-// Utility to manage Android Hardware Back Button and Browser Navigation
-// Ensures pressing Back closes modals or goes back one level, instead of quitting the application.
+// Utility to manage Android Hardware Back Button, iOS swipe back, and PWA navigation
+// Ensures pressing Back closes active modals, returns to the main calendar from other tabs,
+// and protects against accidental exit with double-back exit confirmation.
 
-type BackHandler = () => boolean; // return true if handled (consumed)
+import { useEffect, useRef } from 'react';
 
-const handlerStack: BackHandler[] = [];
-let isInitialized = false;
+type BackHandler = () => boolean | void;
+
+const handlerStack: { id: string; handler: BackHandler }[] = [];
 let lastBackPressTime = 0;
+let isGlobalInitialized = false;
 
 /**
- * Register a back-button handler (e.g. for a modal or sub-screen).
- * When Android hardware back button is pressed, the most recently registered
- * handler will be executed first.
+ * Register a back-button handler (e.g. for a modal or drawer).
+ * Pushes a history state so popstate will be triggered when user hits back.
  */
-export function pushBackHandler(handler: BackHandler): () => void {
-  handlerStack.push(handler);
+export function pushBackHandler(handler: BackHandler, handlerId?: string): () => void {
+  const id = handlerId || `handler_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+  handlerStack.push({ id, handler });
 
-  // Push a state into browser history so that the back button triggers popstate
-  const stateId = Date.now() + Math.random();
   try {
-    window.history.pushState({ shiftyar_modal: true, id: stateId }, '', '');
+    window.history.pushState({ shiftyar_modal: true, modalId: id }, '', '');
   } catch {
-    // Ignore pushState errors in restricted iframes
+    // Ignore history errors in restricted iframes
   }
 
-  // Return unregister cleanup function
   return () => {
-    const idx = handlerStack.lastIndexOf(handler);
+    const idx = handlerStack.findIndex((item) => item.id === id);
     if (idx !== -1) {
       handlerStack.splice(idx, 1);
     }
@@ -33,62 +33,96 @@ export function pushBackHandler(handler: BackHandler): () => void {
 }
 
 /**
- * Initialize global Android back button listener with exit guard.
+ * React Hook for standard modal back button support.
+ * Automatically handles pushState, popstate interception, and clean exit.
  */
-export function initBackButtonManager(
+export function useModalBackButton(isOpen: boolean, onClose: () => void) {
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    let isClosedByPopState = false;
+    const modalId = `modal_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+
+    const unregister = pushBackHandler(() => {
+      isClosedByPopState = true;
+      onCloseRef.current();
+      return true;
+    }, modalId);
+
+    return () => {
+      unregister();
+      // If modal was closed via UI click (not by hardware back button),
+      // we need to safely sync history state if the top state is still this modal
+      if (!isClosedByPopState && window.history.state?.modalId === modalId) {
+        try {
+          window.history.back();
+        } catch {}
+      }
+    };
+  }, [isOpen]);
+}
+
+/**
+ * Global initialization for Android Hardware Back Button & PWA Double-Tap-to-Exit.
+ */
+export function initGlobalBackButtonManager(
+  getActiveTab: () => string,
   onNavigateToHome: () => void,
-  isAtHome: () => boolean,
-  showExitToast: (msg: string) => void
+  showExitToast: (message: string) => void
 ) {
-  if (isInitialized) return;
-  isInitialized = true;
+  if (isGlobalInitialized) return;
+  isGlobalInitialized = true;
 
   try {
-    // Set initial root state
+    // Replace initial state with root marker
     window.history.replaceState({ shiftyar_root: true }, '', '');
-    // Push one initial state so that the first back button press stays within app
-    window.history.pushState({ shiftyar_app: true }, '', '');
+    // Push one buffer entry so the first back press is caught inside the app
+    window.history.pushState({ shiftyar_guard: true, tab: 'graphic_calendar' }, '', '');
   } catch {
-    // Fallback if history manipulation is limited
+    // restricted iframe fallback
   }
 
   window.addEventListener('popstate', () => {
-    // 1. If any modal/subview handler is registered, execute and consume it
+    // 1. If any modal is in the stack, close the top modal
     if (handlerStack.length > 0) {
-      const topHandler = handlerStack.pop();
-      if (topHandler) {
+      const top = handlerStack.pop();
+      if (top) {
         try {
-          const handled = topHandler();
-          if (handled) return;
+          top.handler();
         } catch (e) {
-          console.error('Error executing back handler:', e);
+          console.error('Error executing modal back handler:', e);
         }
+        return;
       }
     }
 
-    // 2. If we are in another tab (not home/graphic_calendar), navigate to home
-    if (!isAtHome()) {
+    // 2. If user is in another tab (not home/graphic_calendar), return to home calendar
+    const currentTab = getActiveTab();
+    if (currentTab !== 'graphic_calendar') {
       onNavigateToHome();
       try {
-        window.history.pushState({ shiftyar_app: true }, '', '');
+        window.history.pushState({ shiftyar_guard: true, tab: 'graphic_calendar' }, '', '');
       } catch {}
       return;
     }
 
-    // 3. We are on home tab and no modals are open:
-    // Handle double-tap back to exit
+    // 3. User is on the home tab with no open modals:
+    // Handle double-tap back to exit guard
     const now = Date.now();
-    if (now - lastBackPressTime < 2500) {
-      // User tapped back twice in 2.5 seconds -> allow exit or closing
+    if (now - lastBackPressTime < 2200) {
+      // User tapped back twice within 2.2 seconds -> allow exit or closing
       return;
     }
 
     lastBackPressTime = now;
-    showExitToast('برای خروج از برنامه، مجدداً دکمه بازگشت را بزنید');
+    showExitToast('برای خروج از شیفت‌یار، مجدداً دکمه بازگشت را بزنید');
 
     try {
-      // Re-push state so next back press triggers exit
-      window.history.pushState({ shiftyar_app: true }, '', '');
+      // Re-push guard state to prevent exiting on the first press
+      window.history.pushState({ shiftyar_guard: true, tab: 'graphic_calendar' }, '', '');
     } catch {}
   });
 }

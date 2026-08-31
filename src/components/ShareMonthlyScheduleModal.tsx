@@ -32,6 +32,7 @@ import {
 import { resolveShiftForDate, calculateProfileMonthStats } from '../utils/patternEngine';
 import { getHolidayForDay } from '../utils/holidays';
 import { generateScheduleDirectCanvas } from '../utils/scheduleCanvasRenderer';
+import { useModalBackButton } from '../utils/backButtonManager';
 
 interface ShareMonthlyScheduleModalProps {
   isOpen: boolean;
@@ -48,6 +49,8 @@ export const ShareMonthlyScheduleModal: React.FC<ShareMonthlyScheduleModalProps>
   activeProfileId,
   dayOverrides,
 }) => {
+  useModalBackButton(isOpen, onClose);
+
   if (!isOpen) return null;
 
   const today = getTodayJalali();

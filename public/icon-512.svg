@@ -2,122 +2,157 @@
   <defs>
     <!-- Background Gradient -->
     <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0f172a" />
-      <stop offset="40%" stop-color="#1e3a8a" />
-      <stop offset="80%" stop-color="#2563eb" />
-      <stop offset="100%" stop-color="#0ea5e9" />
+      <stop offset="0%" stop-color="#090d16" />
+      <stop offset="35%" stop-color="#111c3a" />
+      <stop offset="70%" stop-color="#1e3a8a" />
+      <stop offset="100%" stop-color="#0284c7" />
     </linearGradient>
 
     <!-- Calendar Body Gradient -->
-    <linearGradient id="calGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+    <linearGradient id="cardGrad" x1="0%" y1="0%" x2="0%" y2="100%">
       <stop offset="0%" stop-color="#ffffff" />
-      <stop offset="100%" stop-color="#f1f5f9" />
+      <stop offset="100%" stop-color="#f8fafc" />
     </linearGradient>
 
     <!-- Header Gradient -->
     <linearGradient id="headerGrad" x1="0%" y1="0%" x2="100%" y2="0%">
       <stop offset="0%" stop-color="#1e3a8a" />
-      <stop offset="50%" stop-color="#3b82f6" />
-      <stop offset="100%" stop-color="#06b6d4" />
+      <stop offset="50%" stop-color="#2563eb" />
+      <stop offset="100%" stop-color="#0284c7" />
     </linearGradient>
 
-    <!-- Shift Ring Glow -->
-    <linearGradient id="ringGlow" x1="0%" y1="0%" x2="100%" y2="100%">
+    <!-- Sun Gradient -->
+    <linearGradient id="sunGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fef08a" />
+      <stop offset="40%" stop-color="#f59e0b" />
+      <stop offset="100%" stop-color="#d97706" />
+    </linearGradient>
+
+    <!-- Moon Gradient -->
+    <linearGradient id="moonGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#c7d2fe" />
+      <stop offset="60%" stop-color="#6366f1" />
+      <stop offset="100%" stop-color="#3730a3" />
+    </linearGradient>
+
+    <!-- Shift Orbit Gradient -->
+    <linearGradient id="orbitGrad" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#f59e0b" />
-      <stop offset="35%" stop-color="#10b981" />
-      <stop offset="70%" stop-color="#38bdf8" />
-      <stop offset="100%" stop-color="#ec4899" />
+      <stop offset="33%" stop-color="#10b981" />
+      <stop offset="66%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#8b5cf6" />
     </linearGradient>
 
-    <!-- Drop Shadow -->
-    <filter id="shadow" x="-10%" y="-10%" width="130%" height="130%">
-      <feDropShadow dx="0" dy="16" stdDeviation="20" flood-color="#000000" flood-opacity="0.45" />
+    <!-- Drop Shadows -->
+    <filter id="cardShadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#000000" flood-opacity="0.55" />
     </filter>
 
-    <filter id="innerGlow" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur stdDeviation="8" result="blur" />
-      <feComposite in2="SourceAlpha" operator="arithmetic" k2="-1" k3="1" result="shadowDiff" />
-      <feFlood flood-color="#38bdf8" flood-opacity="0.6" />
-      <feComposite in2="shadowDiff" operator="in" />
-      <feComposite in2="SourceGraphic" operator="over" />
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="6" result="blur" />
+      <feComposite in="SourceGraphic" in2="blur" operator="over" />
     </filter>
   </defs>
 
   <!-- App Rounded Squircle Container -->
-  <rect width="512" height="512" rx="115" fill="url(#bgGrad)" />
+  <rect width="512" height="512" rx="118" fill="url(#bgGrad)" />
+
+  <!-- Outer Border Stroke Glow -->
+  <rect x="2" y="2" width="508" height="508" rx="116" fill="none" stroke="#38bdf8" stroke-width="3" stroke-opacity="0.3" />
 
   <!-- Ambient Light Orbs -->
-  <circle cx="120" cy="110" r="140" fill="#38bdf8" opacity="0.18" filter="blur(40px)" />
-  <circle cx="410" cy="420" r="150" fill="#10b981" opacity="0.15" filter="blur(45px)" />
-  <circle cx="430" cy="120" r="100" fill="#f59e0b" opacity="0.15" filter="blur(35px)" />
+  <circle cx="120" cy="110" r="130" fill="#38bdf8" opacity="0.22" filter="blur(35px)" />
+  <circle cx="400" cy="400" r="140" fill="#10b981" opacity="0.18" filter="blur(40px)" />
+  <circle cx="410" cy="110" r="100" fill="#f59e0b" opacity="0.2" filter="blur(30px)" />
 
-  <!-- Main Calendar Plate with Depth Shadow -->
-  <g filter="url(#shadow)">
-    <!-- Calendar Card Base -->
-    <rect x="86" y="112" width="340" height="296" rx="44" fill="url(#calGrad)" />
+  <!-- Main 3D Calendar Card -->
+  <g filter="url(#cardShadow)">
+    <!-- Calendar Body Base -->
+    <rect x="80" y="105" width="352" height="305" rx="44" fill="url(#cardGrad)" />
 
-    <!-- Calendar Top Header Bar -->
-    <path d="M86 156 C86 131.699 105.699 112 130 112 L382 112 C406.301 112 426 131.699 426 156 L426 198 L86 198 Z" fill="url(#headerGrad)" />
+    <!-- Calendar Top Header Banner -->
+    <path d="M80 152 C80 126 101 105 127 105 L385 105 C411 105 432 126 432 152 L432 195 L80 195 Z" fill="url(#headerGrad)" />
 
-    <!-- Calendar Binder Rings / Pins -->
-    <rect x="156" y="90" width="24" height="42" rx="12" fill="#fbbf24" stroke="#d97706" stroke-width="3" />
-    <rect x="332" y="90" width="24" height="42" rx="12" fill="#fbbf24" stroke="#d97706" stroke-width="3" />
+    <!-- Gold Spiral Binder Rings -->
+    <rect x="145" y="85" width="22" height="42" rx="11" fill="#fef08a" stroke="#d97706" stroke-width="2.5" />
+    <rect x="245" y="85" width="22" height="42" rx="11" fill="#fef08a" stroke="#d97706" stroke-width="2.5" />
+    <rect x="345" y="85" width="22" height="42" rx="11" fill="#fef08a" stroke="#d97706" stroke-width="2.5" />
 
-    <!-- Header Day / Night Shift Micro Dots -->
-    <circle cx="214" cy="155" r="7" fill="#fbbf24" />
-    <circle cx="256" cy="155" r="7" fill="#38bdf8" />
-    <circle cx="298" cy="155" r="7" fill="#34d399" />
+    <!-- Calendar Header Dots / Indicators -->
+    <circle cx="120" cy="150" r="6" fill="#fef08a" />
+    <circle cx="140" cy="150" r="6" fill="#38bdf8" />
+    <circle cx="160" cy="150" r="6" fill="#34d399" />
 
-    <!-- Central Interactive Shift Engine Dial -->
+    <!-- Header App Title Text in Persian Style / English -->
+    <text x="360" y="156" fill="#ffffff" font-size="20" font-weight="900" font-family="system-ui, -apple-system, sans-serif" text-anchor="middle" letter-spacing="1">SHIFT</text>
+
+    <!-- Center Interactive Shift Dial & Clock -->
     <g transform="translate(256, 305)">
-      <!-- Outer Dial Background -->
-      <circle cx="0" cy="0" r="74" fill="#0f172a" />
-      
-      <!-- Colorful 4-Shift Segment Orbit Ring -->
-      <circle cx="0" cy="0" r="66" fill="none" stroke="url(#ringGlow)" stroke-width="9" stroke-linecap="round" stroke-dasharray="85 18 85 18" />
+      <!-- Dark Dial Foundation -->
+      <circle cx="0" cy="0" r="76" fill="#0f172a" stroke="#334155" stroke-width="3" />
 
-      <!-- Center Clock Face -->
+      <!-- 4-Color Shift Orbit Segment Ring -->
+      <circle cx="0" cy="0" r="66" fill="none" stroke="url(#orbitGrad)" stroke-width="10" stroke-linecap="round" stroke-dasharray="88 18 88 18" filter="url(#glow)" />
+
+      <!-- Clock Face Inner Circle -->
       <circle cx="0" cy="0" r="54" fill="#1e293b" />
 
-      <!-- Clock Markers -->
+      <!-- Clock Ticks -->
       <line x1="0" y1="-46" x2="0" y2="-38" stroke="#94a3b8" stroke-width="3" stroke-linecap="round" />
       <line x1="46" y1="0" x2="38" y2="0" stroke="#94a3b8" stroke-width="3" stroke-linecap="round" />
       <line x1="0" y1="46" x2="0" y2="38" stroke="#94a3b8" stroke-width="3" stroke-linecap="round" />
       <line x1="-46" y1="0" x2="-38" y2="0" stroke="#94a3b8" stroke-width="3" stroke-linecap="round" />
 
-      <!-- Clock Hands pointing to 07:00 / 19:00 shift change -->
-      <line x1="0" y1="0" x2="0" y2="-28" stroke="#38bdf8" stroke-width="4.5" stroke-linecap="round" />
-      <line x1="0" y1="0" x2="22" y2="12" stroke="#f59e0b" stroke-width="4.5" stroke-linecap="round" />
-      
-      <!-- Central Jewel Pin -->
+      <!-- Shift Change Clock Hands (07:00 / 19:00) -->
+      <line x1="0" y1="0" x2="0" y2="-30" stroke="#38bdf8" stroke-width="4.5" stroke-linecap="round" />
+      <line x1="0" y1="0" x2="24" y2="12" stroke="#f59e0b" stroke-width="4.5" stroke-linecap="round" />
+
+      <!-- Center Pivot Pin -->
       <circle cx="0" cy="0" r="6" fill="#ffffff" />
       <circle cx="0" cy="0" r="3" fill="#0f172a" />
     </g>
 
-    <!-- Shift Sparkles & Badges on the Calendar Body -->
-    <g transform="translate(130, 240)">
-      <rect width="40" height="34" rx="10" fill="#10b981" opacity="0.9" />
-      <text x="20" y="22" fill="#ffffff" font-size="14" font-weight="bold" font-family="sans-serif" text-anchor="middle">روز</text>
+    <!-- Left Side: Night Shift Moon Badge -->
+    <g transform="translate(136, 280)">
+      <!-- Moon Circle Base -->
+      <circle cx="0" cy="0" r="28" fill="#1e1b4b" stroke="#4338ca" stroke-width="2" />
+      <!-- Crescent Moon -->
+      <path d="M-6 -14 C1 -14 7 -8 7 0 C7 8 1 14 -6 14 C2 12 8 4 6 -6 C5 -10 1 -13 -6 -14 Z" fill="url(#moonGrad)" />
+      <!-- Star -->
+      <circle cx="10" cy="-8" r="2.5" fill="#fef08a" />
+      <circle cx="12" cy="6" r="1.5" fill="#c7d2fe" />
     </g>
 
-    <g transform="translate(130, 320)">
-      <rect width="40" height="34" rx="10" fill="#6366f1" opacity="0.9" />
-      <text x="20" y="22" fill="#ffffff" font-size="14" font-weight="bold" font-family="sans-serif" text-anchor="middle">شب</text>
+    <!-- Right Side: Day Shift Sun Badge -->
+    <g transform="translate(376, 280)">
+      <!-- Sun Circle Base -->
+      <circle cx="0" cy="0" r="28" fill="#451a03" stroke="#b45309" stroke-width="2" />
+      <!-- Glowing Sun Center -->
+      <circle cx="0" cy="0" r="14" fill="url(#sunGrad)" />
+      <!-- Sun Rays -->
+      <line x1="0" y1="-20" x2="0" y2="-16" stroke="#fbbf24" stroke-width="3" stroke-linecap="round" />
+      <line x1="14" y1="-14" x2="11" y2="-11" stroke="#fbbf24" stroke-width="3" stroke-linecap="round" />
+      <line x1="20" y1="0" x2="16" y2="0" stroke="#fbbf24" stroke-width="3" stroke-linecap="round" />
+      <line x1="14" y1="14" x2="11" y2="11" stroke="#fbbf24" stroke-width="3" stroke-linecap="round" />
+      <line x1="0" y1="20" x2="0" y2="16" stroke="#fbbf24" stroke-width="3" stroke-linecap="round" />
+      <line x1="-14" y1="14" x2="-11" y2="11" stroke="#fbbf24" stroke-width="3" stroke-linecap="round" />
+      <line x1="-20" y1="0" x2="-16" y2="0" stroke="#fbbf24" stroke-width="3" stroke-linecap="round" />
+      <line x1="-14" y1="-14" x2="-11" y2="-11" stroke="#fbbf24" stroke-width="3" stroke-linecap="round" />
     </g>
 
-    <g transform="translate(342, 240)">
-      <rect width="40" height="34" rx="10" fill="#06b6d4" opacity="0.9" />
-      <text x="20" y="22" fill="#ffffff" font-size="14" font-weight="bold" font-family="sans-serif" text-anchor="middle">آف</text>
-    </g>
+    <!-- Bottom Shift Pattern Strip (A, B, C, D) -->
+    <g transform="translate(125, 375)">
+      <rect x="0" y="0" width="56" height="20" rx="8" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.5" />
+      <text x="28" y="14" fill="#b45309" font-size="11" font-weight="900" font-family="sans-serif" text-anchor="middle">روز A</text>
 
-    <g transform="translate(342, 320)">
-      <rect width="40" height="34" rx="10" fill="#f59e0b" opacity="0.9" />
-      <text x="20" y="22" fill="#ffffff" font-size="14" font-weight="bold" font-family="sans-serif" text-anchor="middle">کار</text>
+      <rect x="70" y="0" width="56" height="20" rx="8" fill="#e0e7ff" stroke="#6366f1" stroke-width="1.5" />
+      <text x="98" y="14" fill="#4338ca" font-size="11" font-weight="900" font-family="sans-serif" text-anchor="middle">شب B</text>
+
+      <rect x="140" y="0" width="56" height="20" rx="8" fill="#d1fae5" stroke="#10b981" stroke-width="1.5" />
+      <text x="168" y="14" fill="#047857" font-size="11" font-weight="900" font-family="sans-serif" text-anchor="middle">آف C</text>
+
+      <rect x="210" y="0" width="56" height="20" rx="8" fill="#dbeafe" stroke="#3b82f6" stroke-width="1.5" />
+      <text x="238" y="14" fill="#1d4ed8" font-size="11" font-weight="900" font-family="sans-serif" text-anchor="middle">آف D</text>
     </g>
   </g>
-
-  <!-- Persian Typographic Logo Accent at bottom -->
-  <text x="256" y="468" fill="#ffffff" font-size="30" font-weight="900" font-family="sans-serif" text-anchor="middle" letter-spacing="1">شیفت‌یار</text>
-  <circle cx="160" cy="460" r="4" fill="#38bdf8" />
-  <circle cx="352" cy="460" r="4" fill="#38bdf8" />
 </svg>

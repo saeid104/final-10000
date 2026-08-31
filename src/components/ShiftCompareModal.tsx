@@ -30,6 +30,7 @@ import {
 } from '../utils/jalali';
 import { resolveShiftForDate } from '../utils/patternEngine';
 import { getHolidayForDay } from '../utils/holidays';
+import { useModalBackButton } from '../utils/backButtonManager';
 
 interface ShiftCompareModalProps {
   isOpen: boolean;
@@ -46,6 +47,8 @@ export const ShiftCompareModal: React.FC<ShiftCompareModalProps> = ({
   activeProfileId,
   dayOverrides,
 }) => {
+  useModalBackButton(isOpen, onClose);
+
   if (!isOpen) return null;
 
   const today = getTodayJalali();

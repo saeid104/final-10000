@@ -23,6 +23,7 @@ import { resolveShiftForDate, calculateProfileMonthStats } from '../utils/patter
 import { getHolidayForDay } from '../utils/holidays';
 import { downloadIcsFile } from '../utils/icsExport';
 import { generateScheduleDirectCanvas } from '../utils/scheduleCanvasRenderer';
+import { useModalBackButton } from '../utils/backButtonManager';
 
 interface ExportCalendarModalProps {
   isOpen: boolean;
@@ -41,6 +42,8 @@ export const ExportCalendarModal: React.FC<ExportCalendarModalProps> = ({
   activeProfile,
   dayOverrides,
 }) => {
+  useModalBackButton(isOpen, onClose);
+
   const posterRef = useRef<HTMLDivElement>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [generatedImgUrl, setGeneratedImgUrl] = useState<string | null>(null);

@@ -35,6 +35,7 @@ import {
   arePatternsEqual,
   getPatternSummaryLabel,
 } from '../utils/patternEngine';
+import { useModalBackButton } from '../utils/backButtonManager';
 
 interface DayDetailsModalProps {
   isOpen: boolean;
@@ -67,6 +68,9 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
   onDeleteOverride,
   onSelectProfile,
 }) => {
+  // Mobile Back Button Support
+  useModalBackButton(isOpen, onClose);
+
   const [activeAction, setActiveAction] = useState<
     'view' | 'leave' | 'swap' | 'overtime' | 'hourly_work' | 'note'
   >(
@@ -416,13 +420,24 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
     onClose();
   };
 
+  const existingOverride =
+    (dayOverrides || []).find(
+      (o) =>
+        o.profileId === targetProfile.id &&
+        o.jalaliYear === year &&
+        o.jalaliMonth === month &&
+        o.jalaliDay === day
+    ) || currentOverride;
+
   const handleClearOverride = () => {
-    if (currentOverride) {
-      onDeleteOverride(currentOverride.id);
-      if (currentOverride.swapPartnerProfileId) {
-        const partnerOverrideId = `override-${currentOverride.swapPartnerProfileId}-${year}-${month}-${day}`;
+    if (existingOverride) {
+      onDeleteOverride(existingOverride.id);
+      if (existingOverride.swapPartnerProfileId) {
+        const partnerOverrideId = `override-${existingOverride.swapPartnerProfileId}-${year}-${month}-${day}`;
         onDeleteOverride(partnerOverrideId);
       }
+    } else if (currentOverride) {
+      onDeleteOverride(currentOverride.id);
     }
     onClose();
   };
@@ -521,6 +536,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
               <div className="text-[11px] bg-white/20 p-2 rounded-xl text-white font-medium">
                 {resolved.override.type === 'leave' && '✈️ مرخصی برای این روز ثبت شده است.'}
                 {resolved.override.type === 'swap' && `🔄 جابجایی شیفت با ${resolved.override.swapPerson || 'همکار'}`}
+                {resolved.override.type === 'overtime' && `⚡ اضافه‌کاری (${resolved.override.overtimeHours || 0} ساعت)`}
                 {resolved.override.noteText && (
                   <p className="mt-1 text-[10px] opacity-95">
                     یادداشت: {resolved.override.noteText}
@@ -530,20 +546,42 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
             )}
           </div>
 
+          {/* Prominent deletion banner if an override exists for this date */}
+          {existingOverride && (
+            <div className="p-3.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 animate-in fade-in">
+              <div className="text-xs text-rose-900 dark:text-rose-200 space-y-0.5">
+                <strong className="block font-black">
+                  یک مورد تغییر/جابجایی برای روز {toPersianDigits(day)} {MONTH_NAMES_FA[month - 1]} ثبت شده است.
+                </strong>
+                <p className="text-[11px] text-rose-700 dark:text-rose-300">
+                  برای حذف این تغییر و بازگشت نوبت به الگوی اولیه، روی دکمه زیر کلیک کنید:
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleClearOverride}
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-black shrink-0 transition flex items-center gap-1.5 cursor-pointer shadow-sm active:scale-95"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>حذف تغییرات و بازگشت به الگو</span>
+              </button>
+            </div>
+          )}
+
           {/* Action Tabs for this day */}
           <div className="space-y-3 pt-2">
             <div className="flex items-center justify-between">
               <label className="text-xs font-bold text-slate-900 dark:text-white">
                 ثبت مرخصی، جابجایی یا یادداشت کاری:
               </label>
-              {currentOverride && (
+              {existingOverride && (
                 <button
                   type="button"
                   onClick={handleClearOverride}
                   className="text-rose-500 hover:text-rose-600 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
-                  <span>حذف تغییرات و بازگشت به الگو</span>
+                  <span>حذف تغییرات</span>
                 </button>
               )}
             </div>

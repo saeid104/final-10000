@@ -284,24 +284,117 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
       } else {
         onSaveOverride(targetOverride);
       }
-    } else {
-      // One-way swap (give_shift or take_shift)
-      const newOverride: DayOverride = {
+    } else if (swapDirection === 'take_shift') {
+      // User is taking shift FOR colleague (colleague is OFF, user is Working / Overtime)
+      const myTakenShiftTitle = colleagueShift
+        ? colleagueShift.step.title
+        : `${swapStartTime} تا ${swapEndTime}`;
+      const myTakenColor = colleagueShift?.step.color || '#f59e0b'; // Amber/Orange
+
+      // 1. My override: Working colleague's shift
+      const targetOverride: DayOverride = {
         id: currentOverride?.id || `override-${targetProfile.id}-${year}-${month}-${day}`,
         profileId: targetProfile.id,
         jalaliYear: year,
         jalaliMonth: month,
         jalaliDay: day,
         type: 'swap',
-        swapPerson: enteredName,
+        swapPerson: matchedProfile ? matchedProfile.personName : enteredName,
         swapPartnerProfileId: matchedProfile?.id,
-        swapDirection,
-        startTime: swapStartTime,
-        endTime: swapEndTime,
-        noteText,
+        swapDirection: 'take_shift',
+        shiftTitle: myTakenShiftTitle,
+        startTime: colleagueShift ? colleagueShift.step.startTime : swapStartTime,
+        endTime: colleagueShift ? colleagueShift.step.endTime : swapEndTime,
+        customColor: myTakenColor,
+        swapTargetShiftTitle: myTakenShiftTitle,
+        swapOriginShiftTitle: myCurrentShift.step.title,
+        noteText: noteText || `شیفت اضافه بجای ${matchedProfile?.personName || enteredName}`,
         createdAt: new Date().toISOString(),
       };
-      onSaveOverride(newOverride);
+
+      // 2. Colleague's override: Colleague is OFF (Relieved by user)
+      if (matchedProfile) {
+        const partnerOverride: DayOverride = {
+          id: `override-${matchedProfile.id}-${year}-${month}-${day}`,
+          profileId: matchedProfile.id,
+          jalaliYear: year,
+          jalaliMonth: month,
+          jalaliDay: day,
+          type: 'swap',
+          swapPerson: targetProfile.personName,
+          swapPartnerProfileId: targetProfile.id,
+          swapDirection: 'give_shift',
+          shiftTitle: `استراحت / آف (توسط ${targetProfile.personName})`,
+          startTime: '',
+          endTime: '',
+          customColor: '#06b6d4', // Cyan / Off color
+          swapTargetShiftTitle: 'استراحت / آف',
+          swapOriginShiftTitle: colleagueShift?.step.title,
+          noteText: `آف و استراحت (توسط ${targetProfile.personName} پر شده)`,
+          createdAt: new Date().toISOString(),
+        };
+
+        if (onSaveMultipleOverrides) {
+          onSaveMultipleOverrides([targetOverride, partnerOverride]);
+        } else {
+          onSaveOverride(targetOverride);
+          onSaveOverride(partnerOverride);
+        }
+      } else {
+        onSaveOverride(targetOverride);
+      }
+    } else {
+      // User is giving shift TO colleague (User is OFF, colleague is Working)
+      const targetOverride: DayOverride = {
+        id: currentOverride?.id || `override-${targetProfile.id}-${year}-${month}-${day}`,
+        profileId: targetProfile.id,
+        jalaliYear: year,
+        jalaliMonth: month,
+        jalaliDay: day,
+        type: 'swap',
+        swapPerson: matchedProfile ? matchedProfile.personName : enteredName,
+        swapPartnerProfileId: matchedProfile?.id,
+        swapDirection: 'give_shift',
+        shiftTitle: `استراحت / آف (توسط ${matchedProfile?.personName || enteredName})`,
+        startTime: '',
+        endTime: '',
+        customColor: '#06b6d4', // Cyan
+        swapTargetShiftTitle: 'استراحت / آف',
+        swapOriginShiftTitle: myCurrentShift.step.title,
+        noteText: noteText || `آف با جابجایی (${matchedProfile?.personName || enteredName} بجای من آمد)`,
+        createdAt: new Date().toISOString(),
+      };
+
+      if (matchedProfile) {
+        const partnerOverride: DayOverride = {
+          id: `override-${matchedProfile.id}-${year}-${month}-${day}`,
+          profileId: matchedProfile.id,
+          jalaliYear: year,
+          jalaliMonth: month,
+          jalaliDay: day,
+          type: 'swap',
+          swapPerson: targetProfile.personName,
+          swapPartnerProfileId: targetProfile.id,
+          swapDirection: 'take_shift',
+          shiftTitle: myCurrentShift.step.title,
+          startTime: myCurrentShift.step.startTime || swapStartTime,
+          endTime: myCurrentShift.step.endTime || swapEndTime,
+          customColor: myCurrentShift.step.color || '#f59e0b',
+          swapTargetShiftTitle: myCurrentShift.step.title,
+          swapOriginShiftTitle: colleagueShift?.step.title,
+          noteText: `شیفت اضافه بجای ${targetProfile.personName}`,
+          createdAt: new Date().toISOString(),
+        };
+
+        if (onSaveMultipleOverrides) {
+          onSaveMultipleOverrides([targetOverride, partnerOverride]);
+        } else {
+          onSaveOverride(targetOverride);
+          onSaveOverride(partnerOverride);
+        }
+      } else {
+        onSaveOverride(targetOverride);
+      }
     }
 
     onClose();

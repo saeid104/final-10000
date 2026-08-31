@@ -642,8 +642,23 @@ export function calculateProfileMonthStats(
       totalOffDays++;
     } else if (resolved.isSwap) {
       totalSwaps++;
-      if (resolved.isWorkDay) totalWorkDays++;
-      else totalOffDays++;
+      if (resolved.isWorkDay) {
+        totalWorkDays++;
+        // If it was taking shift for colleague, count overtime hours based on shift title or 12h default
+        if (ov?.swapDirection === 'take_shift') {
+          const hours = resolved.displayTitle?.includes('24')
+            ? 24
+            : resolved.displayTitle?.includes('شب') || resolved.displayTitle?.includes('روز')
+            ? 12
+            : 12;
+          totalOvertimeHours += hours;
+          totalHours += hours;
+        } else {
+          totalHours += 12;
+        }
+      } else {
+        totalOffDays++;
+      }
     } else if (resolved.isWorkDay) {
       totalWorkDays++;
       if (resolved.step.type === 'day') {

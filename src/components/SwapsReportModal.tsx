@@ -1,19 +1,19 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import {
   X,
-  Download,
   Share2,
   Copy,
   Printer,
   FileText,
   Calendar,
   Check,
-  Send,
   Building2,
   Users,
   Filter,
   Clock,
   Briefcase,
+  FileDown,
+  Loader2,
 } from 'lucide-react';
 import { ShiftProfile, DayOverride } from '../types';
 import {
@@ -23,7 +23,8 @@ import {
   WEEKDAY_NAMES_FA,
   getWeekdayIndex,
 } from '../utils/jalali';
-import { downloadTextFile, shareOrDownloadFile } from '../utils/fileDownloader';
+import { shareOrDownloadFile, downloadImageFile } from '../utils/fileDownloader';
+import html2canvas from 'html2canvas';
 
 interface SwapsReportModalProps {
   isOpen: boolean;
@@ -46,6 +47,9 @@ export const SwapsReportModal: React.FC<SwapsReportModalProps> = ({
   const [filterType, setFilterType] = useState<'all' | 'swap' | 'leave' | 'overtime' | 'hourly_work'>('all');
   const [copied, setCopied] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
+
+  const reportContainerRef = useRef<HTMLDivElement>(null);
 
   if (!isOpen) return null;
 
@@ -59,9 +63,9 @@ export const SwapsReportModal: React.FC<SwapsReportModalProps> = ({
     return dayOverrides.filter((o) => {
       if (o.profileId !== activeProfile.id) return false;
       if (reportScope === 'month') {
-        return o.jalaliYear === currentYear && o.jalaliMonth === currentMonth;
+        return Number(o.jalaliYear) === Number(currentYear) && Number(o.jalaliMonth) === Number(currentMonth);
       }
-      return o.jalaliYear === currentYear;
+      return Number(o.jalaliYear) === Number(currentYear);
     });
   }, [dayOverrides, activeProfile.id, reportScope, currentYear, currentMonth]);
 
@@ -108,28 +112,25 @@ export const SwapsReportModal: React.FC<SwapsReportModalProps> = ({
       ? `${MONTH_NAMES_FA[currentMonth - 1]} ${toPersianDigits(currentYear)}`
       : `کل سال ${toPersianDigits(currentYear)}`;
 
-  // Generate plain text report content
-  const generatedTextReport = useMemo(() => {
+  // Generate formatted text for sharing
+  const formattedTextForSharing = useMemo(() => {
     const pName = activeProfile.personName || activeProfile.name;
     const cName = activeProfile.companyName || 'شرکت / کارگاه';
 
-    let text = `========================================\n`;
-    text += `📋 گزارش رسمی جابجایی‌ها و مرخصی‌ها\n`;
+    let text = `📋 گزارش رسمی شیفت‌ها و جابجایی‌ها (${scopeTitle})\n`;
     text += `👤 نام پرسنل: ${pName}\n`;
     text += `🏢 محل خدمت: ${cName}\n`;
     text += `📅 بازه گزارش: ${scopeTitle}\n`;
-    text += `🕒 تاریخ صدور: ${toPersianDigits(getTodayJalali().year)}/${toPersianDigits(getTodayJalali().month)}/${toPersianDigits(getTodayJalali().day)}\n`;
-    text += `========================================\n\n`;
+    text += `🕒 تاریخ صدور: ${toPersianDigits(getTodayJalali().year)}/${toPersianDigits(getTodayJalali().month)}/${toPersianDigits(getTodayJalali().day)}\n\n`;
 
-    text += `📊 خلاصه آمار و ارقام:\n`;
-    text += `• تعداد کل جابجایی‌های شیفت: ${toPersianDigits(stats.totalSwaps)} مورد\n`;
+    text += `📊 خلاصه آمار:\n`;
+    text += `• تعداد کل جابجایی‌ها: ${toPersianDigits(stats.totalSwaps)} مورد\n`;
     text += `• مرخصی‌های روزانه: ${toPersianDigits(stats.totalDailyLeaves)} روز\n`;
     text += `• مرخصی‌های ساعتی: ${toPersianDigits(stats.totalHourlyLeaveHours)} ساعت\n`;
-    text += `• مجموع اضافه کاری ثبت شده: ${toPersianDigits(stats.totalOvertimeHours)} ساعت\n`;
-    text += `• پاس ساعتی / ماموریت قانون کار: ${toPersianDigits(stats.totalHourlyWorkHours)} ساعت\n`;
-    text += `----------------------------------------\n\n`;
+    text += `• اضافه کاری ثبت شده: ${toPersianDigits(stats.totalOvertimeHours)} ساعت\n`;
+    text += `• پاس ساعتی / موظف: ${toPersianDigits(stats.totalHourlyWorkHours)} ساعت\n\n`;
 
-    text += `📝 ریز رویدادها و سوابق:\n`;
+    text += `📝 ریز رویدادها:\n`;
     if (filteredOverrides.length === 0) {
       text += `هیچ موردی در این بازه زمانی ثبت نشده است.\n`;
     } else {
@@ -142,81 +143,122 @@ export const SwapsReportModal: React.FC<SwapsReportModalProps> = ({
         if (item.type === 'swap') {
           const dir =
             item.swapDirection === 'give_and_take'
-              ? 'تبادل متقابل دوطرفه'
+              ? 'تبادل متقابل'
               : item.swapDirection === 'take_shift'
               ? 'من بجای همکار رفتم'
               : 'همکار بجای من آمد';
-          text += `   🔄 جابجایی با: ${item.swapPerson || 'همکار'} (${dir})\n`;
+          text += `   🔄 جابجایی: ${item.swapPerson || 'همکار'} (${dir})\n`;
           if (item.shiftTitle) text += `   شیفت: ${item.shiftTitle}\n`;
         } else if (item.type === 'leave') {
           const lType =
             item.leaveType === 'sick'
               ? 'استعلاجی'
               : item.leaveType === 'hourly'
-              ? `ساعتی (${toPersianDigits(item.hourlyLeaveHours || 0)} ساعت)`
+              ? `ساعتی (${toPersianDigits(item.hourlyLeaveHours || 0)} س)`
               : item.leaveType === 'unpaid'
               ? 'بدون حقوق'
-              : 'استحقاقی روزانه';
+              : 'استحقاقی';
           text += `   ✈️ مرخصی: ${lType}\n`;
         } else if (item.type === 'overtime') {
           text += `   ⚡ اضافه‌کاری: ${toPersianDigits(item.overtimeHours || 0)} ساعت\n`;
         } else if (item.type === 'hourly_work') {
-          text += `   💼 پاس ساعتی / موظف: ${toPersianDigits(item.neutralWorkHours || 0)} ساعت (${item.hourlyWorkReason || 'ماموریت/پاس'})\n`;
-        } else {
-          text += `   📝 یادداشت کاری\n`;
+          text += `   💼 پاس ساعتی: ${toPersianDigits(item.neutralWorkHours || 0)} ساعت\n`;
         }
 
         if (item.noteText) {
           text += `   توضیحات: ${item.noteText}\n`;
         }
-        text += `\n`;
       });
     }
 
-    text += `========================================\n`;
-    text += `⚡ تهیه شده توسط نرم‌افزار هوشمند نوبت‌کاری شیفت‌یار\n`;
+    text += `\n⚡ نرم‌افزار نوبت‌کاری شیفت‌یار`;
     return text;
   }, [activeProfile, scopeTitle, stats, filteredOverrides]);
 
-  const handleDownloadTxt = () => {
-    const safePerson = (activeProfile.personName || 'پرسنل').replace(/[/\\?%*:|"<>]/g, '_');
-    const filename = `گزارش_جابجایی_مرخصی_${safePerson}_${currentYear}_${currentMonth}.txt`;
-    const success = downloadTextFile(generatedTextReport, filename);
-    if (success) {
-      showToast('فایل متنی گزارش با موفقیت دانلود و در گوشی شما ذخیره شد.');
-    } else {
-      showToast('خطا در دانلود خودکار، متن کپی شد.');
-      handleCopyText();
+  // Export as High-Quality PDF / Visual Document
+  const handleExportPDF = async () => {
+    if (!reportContainerRef.current) return;
+    setIsExportingPdf(true);
+    showToast('در حال آماده‌سازی سند تصویری و PDF...');
+
+    try {
+      const element = reportContainerRef.current;
+      const canvas = await html2canvas(element, {
+        scale: 2,
+        useCORS: true,
+        backgroundColor: '#ffffff',
+        logging: false,
+      });
+
+      const safePerson = (activeProfile.personName || 'پرسنل').replace(/[/\\?%*:|"<>]/g, '_');
+      const filename = `گزارش_رسمی_${safePerson}_${reportScope === 'month' ? `${currentYear}_${currentMonth}` : currentYear}.png`;
+
+      canvas.toBlob((blob) => {
+        if (blob) {
+          downloadImageFile(blob, filename);
+          showToast('سند رسمی گزارش با کیفیت عالی در حافظه گوشی ذخیره گردید.');
+        } else {
+          window.print();
+        }
+        setIsExportingPdf(false);
+      }, 'image/png');
+    } catch (err) {
+      console.error('PDF export error:', err);
+      window.print();
+      setIsExportingPdf(false);
     }
   };
 
   const handleShare = async () => {
     const safePerson = (activeProfile.personName || 'پرسنل').replace(/[/\\?%*:|"<>]/g, '_');
-    const filename = `گزارش_جابجایی_${safePerson}_${currentYear}.txt`;
+    const filename = `گزارش_جابجایی_${safePerson}_${currentYear}.png`;
+
+    if (reportContainerRef.current) {
+      try {
+        const canvas = await html2canvas(reportContainerRef.current, {
+          scale: 2,
+          useCORS: true,
+          backgroundColor: '#ffffff',
+        });
+        canvas.toBlob(async (blob) => {
+          if (blob) {
+            const res = await shareOrDownloadFile({
+              title: `گزارش جابجایی و مرخصی‌های ${activeProfile.personName}`,
+              text: formattedTextForSharing,
+              filename,
+              imageBlob: blob,
+            });
+            if (res.method === 'native_share') {
+              showToast('گزارش با موفقیت به اشتراک گذاشته شد.');
+            } else {
+              showToast('تصویر گزارش ذخیره شد.');
+            }
+          }
+        });
+        return;
+      } catch (e) {}
+    }
+
     const result = await shareOrDownloadFile({
       title: `گزارش جابجایی و مرخصی‌های ${activeProfile.personName}`,
-      text: generatedTextReport,
-      filename,
-      fileContent: generatedTextReport,
+      text: formattedTextForSharing,
     });
 
     if (result.method === 'native_share') {
       showToast('گزارش با موفقیت به اشتراک گذاشته شد.');
-    } else if (result.method === 'download') {
-      showToast('فایل گزارش در گوشی ذخیره شد.');
     } else {
-      showToast('متن گزارش در کلیپ‌بورد کپی شد.');
+      showToast('متن گزارش در حافظه کپی شد.');
     }
   };
 
   const handleCopyText = () => {
     try {
-      navigator.clipboard.writeText(generatedTextReport);
+      navigator.clipboard.writeText(formattedTextForSharing);
       setCopied(true);
       showToast('متن کامل گزارش در حافظه کپی شد.');
       setTimeout(() => setCopied(false), 2500);
     } catch {
-      showToast('امکان دسترسی به کلیپ‌بورد وجود ندارد.');
+      showToast('امکان دسترسی به حافظه موقت وجود ندارد.');
     }
   };
 
@@ -227,31 +269,31 @@ export const SwapsReportModal: React.FC<SwapsReportModalProps> = ({
   // Messenger links
   const openEitaa = () => {
     handleCopyText();
-    window.open(`https://eitaa.com/share/url?text=${encodeURIComponent(generatedTextReport)}`, '_blank');
+    window.open(`https://eitaa.com/share/url?text=${encodeURIComponent(formattedTextForSharing)}`, '_blank');
   };
 
   const openWhatsApp = () => {
     handleCopyText();
-    window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(generatedTextReport)}`, '_blank');
+    window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(formattedTextForSharing)}`, '_blank');
   };
 
   const openBale = () => {
     handleCopyText();
-    window.open(`https://ble.ir/share/url?text=${encodeURIComponent(generatedTextReport)}`, '_blank');
+    window.open(`https://ble.ir/share/url?text=${encodeURIComponent(formattedTextForSharing)}`, '_blank');
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-2xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden text-right">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-3xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden text-right">
         {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-800/50">
+        <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-800/50 shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold">
+            <div className="w-10 h-10 rounded-2xl bg-blue-900 text-white flex items-center justify-center font-bold shadow-xs">
               <FileText className="w-5 h-5" />
             </div>
             <div>
               <h3 className="text-sm font-black text-slate-900 dark:text-white">
-                خروجی و گزارش رسمی جابجایی‌ها و مرخصی‌ها
+                گزارش رسمی سوابق جابجایی، مرخصی و اضافه‌کاری
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 {activeProfile.personName} — {scopeTitle}
@@ -280,7 +322,7 @@ export const SwapsReportModal: React.FC<SwapsReportModalProps> = ({
             <div className="flex items-center gap-1">
               <button
                 onClick={() => setReportScope('month')}
-                className={`px-3 py-1.5 rounded-xl font-bold transition text-xs cursor-pointer ${
+                className={`px-3.5 py-2 rounded-xl font-bold transition text-xs cursor-pointer ${
                   reportScope === 'month'
                     ? 'bg-blue-900 text-white shadow-xs'
                     : 'text-slate-600 dark:text-slate-300'
@@ -290,7 +332,7 @@ export const SwapsReportModal: React.FC<SwapsReportModalProps> = ({
               </button>
               <button
                 onClick={() => setReportScope('year')}
-                className={`px-3 py-1.5 rounded-xl font-bold transition text-xs cursor-pointer ${
+                className={`px-3.5 py-2 rounded-xl font-bold transition text-xs cursor-pointer ${
                   reportScope === 'year'
                     ? 'bg-blue-900 text-white shadow-xs'
                     : 'text-slate-600 dark:text-slate-300'
@@ -305,7 +347,7 @@ export const SwapsReportModal: React.FC<SwapsReportModalProps> = ({
               <select
                 value={filterType}
                 onChange={(e) => setFilterType(e.target.value as any)}
-                className="px-2 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-bold text-slate-700 dark:text-slate-200"
+                className="px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-bold text-slate-700 dark:text-slate-200"
               >
                 <option value="all">همه رویدادها</option>
                 <option value="swap">فقط جابجایی‌ها</option>
@@ -316,50 +358,139 @@ export const SwapsReportModal: React.FC<SwapsReportModalProps> = ({
             </div>
           </div>
 
-          {/* Stats Badges */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50">
-              <span className="text-[10px] text-amber-700 dark:text-amber-400 block font-bold">جابجایی شیفت</span>
-              <span className="text-sm font-black text-amber-900 dark:text-amber-200 font-mono">
-                {toPersianDigits(stats.totalSwaps)} مورد
-              </span>
+          {/* Printable & Exportable Visual Report Container */}
+          <div
+            ref={reportContainerRef}
+            className="p-5 sm:p-7 rounded-3xl bg-white text-slate-900 border border-slate-200 shadow-sm space-y-5"
+            style={{ direction: 'rtl' }}
+          >
+            {/* Report Header */}
+            <div className="flex items-center justify-between border-b-2 border-slate-800 pb-4">
+              <div className="space-y-1">
+                <h4 className="text-base font-black text-slate-900">
+                  گزارش رسمی نوبت‌کاری، جابجایی و مرخصی
+                </h4>
+                <div className="flex items-center gap-3 text-xs text-slate-600 font-bold">
+                  <span>نام پرسنل: <strong>{activeProfile.personName || activeProfile.name}</strong></span>
+                  <span>•</span>
+                  <span>کارگاه / شرکت: <strong>{activeProfile.companyName || 'مشخص نشده'}</strong></span>
+                </div>
+              </div>
+              <div className="text-left font-mono text-[11px] text-slate-500 space-y-0.5">
+                <div>دوره: <strong>{scopeTitle}</strong></div>
+                <div>تاریخ صدور: {toPersianDigits(getTodayJalali().year)}/{toPersianDigits(getTodayJalali().month)}/{toPersianDigits(getTodayJalali().day)}</div>
+              </div>
             </div>
 
-            <div className="p-3 rounded-2xl bg-pink-50 dark:bg-pink-950/30 border border-pink-200 dark:border-pink-900/50">
-              <span className="text-[10px] text-pink-700 dark:text-pink-400 block font-bold">مرخصی استحقاقی</span>
-              <span className="text-sm font-black text-pink-900 dark:text-pink-200 font-mono">
-                {toPersianDigits(stats.totalDailyLeaves)} روز
-              </span>
+            {/* Quick Stats Grid */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200">
+                <span className="text-[10px] text-amber-800 block font-bold">تعداد کل جابجایی‌ها</span>
+                <span className="text-sm font-black text-amber-950 font-mono">
+                  {toPersianDigits(stats.totalSwaps)} مورد
+                </span>
+              </div>
+
+              <div className="p-3 rounded-2xl bg-pink-50 border border-pink-200">
+                <span className="text-[10px] text-pink-800 block font-bold">مرخصی استحقاقی</span>
+                <span className="text-sm font-black text-pink-950 font-mono">
+                  {toPersianDigits(stats.totalDailyLeaves)} روز
+                </span>
+              </div>
+
+              <div className="p-3 rounded-2xl bg-orange-50 border border-orange-200">
+                <span className="text-[10px] text-orange-800 block font-bold">ساعت اضافه کار</span>
+                <span className="text-sm font-black text-orange-950 font-mono">
+                  {toPersianDigits(stats.totalOvertimeHours)} ساعت
+                </span>
+              </div>
+
+              <div className="p-3 rounded-2xl bg-sky-50 border border-sky-200">
+                <span className="text-[10px] text-sky-800 block font-bold">پاس / کارکرد ساعتی</span>
+                <span className="text-sm font-black text-sky-950 font-mono">
+                  {toPersianDigits(stats.totalHourlyWorkHours)} ساعت
+                </span>
+              </div>
             </div>
 
-            <div className="p-3 rounded-2xl bg-orange-50 dark:bg-orange-950/30 border border-orange-200 dark:border-orange-900/50">
-              <span className="text-[10px] text-orange-700 dark:text-orange-400 block font-bold">ساعت اضافه کار</span>
-              <span className="text-sm font-black text-orange-900 dark:text-orange-200 font-mono">
-                {toPersianDigits(stats.totalOvertimeHours)} ساعت
+            {/* Detailed Table */}
+            <div className="space-y-2">
+              <span className="text-xs font-black text-slate-800 block">
+                ریز سوابق و وقایع ثبت‌شده:
               </span>
+
+              {filteredOverrides.length > 0 ? (
+                <div className="border border-slate-200 rounded-2xl overflow-hidden">
+                  <table className="w-full text-right text-xs">
+                    <thead className="bg-slate-100 border-b border-slate-200 text-slate-700 font-bold">
+                      <tr>
+                        <th className="p-2.5">ردیف</th>
+                        <th className="p-2.5">تاریخ رویداد</th>
+                        <th className="p-2.5">نوع رویداد</th>
+                        <th className="p-2.5">طرف جابجایی / نوع</th>
+                        <th className="p-2.5">ساعت / وضعیت</th>
+                        <th className="p-2.5">توضیحات</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {filteredOverrides.map((item, idx) => {
+                        const wIdx = getWeekdayIndex({ year: item.jalaliYear, month: item.jalaliMonth, day: item.jalaliDay });
+                        const wName = WEEKDAY_NAMES_FA[wIdx];
+                        return (
+                          <tr key={item.id} className="hover:bg-slate-50">
+                            <td className="p-2.5 font-mono font-bold text-slate-400">
+                              {toPersianDigits(idx + 1)}
+                            </td>
+                            <td className="p-2.5 font-bold">
+                              {wName} {toPersianDigits(item.jalaliDay)} {MONTH_NAMES_FA[item.jalaliMonth - 1]} {toPersianDigits(item.jalaliYear)}
+                            </td>
+                            <td className="p-2.5">
+                              {item.type === 'swap' && <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[10px]">جابجایی شیفت</span>}
+                              {item.type === 'leave' && <span className="px-2 py-0.5 rounded bg-pink-100 text-pink-900 font-bold text-[10px]">مرخصی</span>}
+                              {item.type === 'overtime' && <span className="px-2 py-0.5 rounded bg-orange-100 text-orange-900 font-bold text-[10px]">اضافه‌کاری</span>}
+                              {item.type === 'hourly_work' && <span className="px-2 py-0.5 rounded bg-sky-100 text-sky-900 font-bold text-[10px]">پاس ساعتی</span>}
+                              {item.type === 'note' && <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold text-[10px]">یادداشت</span>}
+                            </td>
+                            <td className="p-2.5">
+                              {item.type === 'swap' && (
+                                <span className="font-bold text-slate-800">
+                                  {item.swapPerson || 'همکار'} ({item.swapDirection === 'take_shift' ? 'من بجای همکار' : item.swapDirection === 'give_shift' ? 'همکار بجای من' : 'متقابل'})
+                                </span>
+                              )}
+                              {item.type === 'leave' && (
+                                <span>{item.leaveType === 'sick' ? 'استعلاجی' : item.leaveType === 'hourly' ? `ساعتی (${toPersianDigits(item.hourlyLeaveHours || 0)} س)` : 'استحقاقی'}</span>
+                              )}
+                              {item.type === 'overtime' && (
+                                <span>{toPersianDigits(item.overtimeHours || 0)} ساعت اضافه کار</span>
+                              )}
+                              {item.type === 'hourly_work' && (
+                                <span>{toPersianDigits(item.neutralWorkHours || 0)} ساعت ({item.hourlyWorkReason || 'ماموریت'})</span>
+                              )}
+                            </td>
+                            <td className="p-2.5 font-mono text-[11px] text-slate-600">
+                              {item.startTime && item.endTime ? `${item.startTime} تا ${item.endTime}` : item.shiftTitle || '—'}
+                            </td>
+                            <td className="p-2.5 text-slate-500 text-[11px]">
+                              {item.noteText || '—'}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="p-6 text-center text-slate-400 bg-slate-50 rounded-2xl">
+                  هیچ موردی در این بازه زمانی ({scopeTitle}) ثبت نشده است.
+                </div>
+              )}
             </div>
 
-            <div className="p-3 rounded-2xl bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-900/50">
-              <span className="text-[10px] text-sky-700 dark:text-sky-400 block font-bold">پاس / موظف ساعتی</span>
-              <span className="text-sm font-black text-sky-900 dark:text-sky-200 font-mono">
-                {toPersianDigits(stats.totalHourlyWorkHours)} ساعت
-              </span>
+            {/* Footer stamp */}
+            <div className="flex items-center justify-between pt-3 border-t border-slate-200 text-[10px] text-slate-400 font-bold">
+              <span>سامانه هوشمند تقویم و نوبت‌کاری شیفت‌یار</span>
+              <span>تایید سرپرست / کارگزینی: ....................</span>
             </div>
-          </div>
-
-          {/* Formatted Text Preview Box */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                پیش‌نمایش متن گزارش رسمی (آماده ذخیره و ارسال):
-              </span>
-              <span className="text-[10px] text-slate-400 font-mono">
-                {toPersianDigits(filteredOverrides.length)} سطر
-              </span>
-            </div>
-            <pre className="p-3.5 rounded-2xl bg-slate-900 text-slate-100 font-mono text-[11px] leading-relaxed overflow-x-auto max-h-56 select-all border border-slate-800 whitespace-pre-wrap">
-              {generatedTextReport}
-            </pre>
           </div>
 
           {/* Messenger direct sharing */}
@@ -371,21 +502,21 @@ export const SwapsReportModal: React.FC<SwapsReportModalProps> = ({
               <button
                 type="button"
                 onClick={openEitaa}
-                className="py-2 px-3 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-xs transition cursor-pointer"
+                className="py-2.5 px-3 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-xs transition cursor-pointer"
               >
                 <span>ایتا (Eitaa)</span>
               </button>
               <button
                 type="button"
                 onClick={openBale}
-                className="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-xs transition cursor-pointer"
+                className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-xs transition cursor-pointer"
               >
                 <span>بله (Bale)</span>
               </button>
               <button
                 type="button"
                 onClick={openWhatsApp}
-                className="py-2 px-3 rounded-xl bg-green-600 hover:bg-green-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-xs transition cursor-pointer"
+                className="py-2.5 px-3 rounded-xl bg-green-600 hover:bg-green-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-xs transition cursor-pointer"
               >
                 <span>واتساپ</span>
               </button>
@@ -394,14 +525,19 @@ export const SwapsReportModal: React.FC<SwapsReportModalProps> = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="p-4 sm:p-5 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 flex flex-wrap items-center justify-between gap-2">
+        <div className="p-4 sm:p-5 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 flex-wrap">
             <button
-              onClick={handleDownloadTxt}
-              className="px-4 py-2.5 bg-blue-900 hover:bg-blue-800 text-white font-black text-xs rounded-2xl shadow-md transition flex items-center gap-2 cursor-pointer active:scale-95"
+              onClick={handleExportPDF}
+              disabled={isExportingPdf}
+              className="px-4 py-2.5 bg-blue-900 hover:bg-blue-800 text-white font-black text-xs rounded-2xl shadow-md transition flex items-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50"
             >
-              <Download className="w-4 h-4" />
-              <span>📥 دانلود فایل (.txt) در گوشی</span>
+              {isExportingPdf ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <FileDown className="w-4 h-4" />
+              )}
+              <span>خروجی PDF و سند رسمی</span>
             </button>
 
             <button
@@ -409,7 +545,7 @@ export const SwapsReportModal: React.FC<SwapsReportModalProps> = ({
               className="px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-2xl shadow-xs transition flex items-center gap-1.5 cursor-pointer active:scale-95"
             >
               <Share2 className="w-4 h-4" />
-              <span>📱 اشتراک‌گذاری عمومی (Share)</span>
+              <span>اشتراک‌گذاری سند</span>
             </button>
           </div>
 
@@ -425,7 +561,7 @@ export const SwapsReportModal: React.FC<SwapsReportModalProps> = ({
             <button
               onClick={handlePrint}
               className="p-2.5 bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-200 font-bold text-xs rounded-2xl transition cursor-pointer"
-              title="پرینت"
+              title="چاپ و پرینت مستقیم"
             >
               <Printer className="w-4 h-4" />
             </button>

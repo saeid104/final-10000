@@ -172,7 +172,7 @@ export const LUNAR_HOLIDAYS_BY_YEAR: Record<number, CalendarEvent[]> = {
     { year: 1405, month: 5, day: 21, title: 'رحلت رسول اکرم (ص) و شهادت امام حسن مجتبی (ع)', isHoliday: true, category: 'religious' },
     { year: 1405, month: 5, day: 23, title: 'شهادت امام رضا (ع)', isHoliday: true, category: 'religious' },
     { year: 1405, month: 5, day: 31, title: 'شهادت امام حسن عسکری (ع)', isHoliday: true, category: 'religious' },
-    { year: 1405, month: 6, day: 9, title: 'میلاد رسول اکرم (ص) و امام جعفر صادق (ع)', isHoliday: true, category: 'religious' },
+    { year: 1405, month: 6, day: 8, title: 'میلاد رسول اکرم (ص) و امام جعفر صادق (ع)', isHoliday: true, category: 'religious' },
     { year: 1405, month: 8, day: 23, title: 'شهادت حضرت فاطمه زهرا (س)', isHoliday: true, category: 'religious' },
     { year: 1405, month: 10, day: 3, title: 'ولادت امام علی (ع) و روز پدر', isHoliday: true, category: 'religious' },
     { year: 1405, month: 10, day: 17, title: 'مبعث حضرت رسول اکرم (ص)', isHoliday: true, category: 'religious' },

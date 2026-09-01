@@ -140,6 +140,7 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
   const [actionType, setActionType] = useState<'leave' | 'swap' | 'overtime'>('leave');
   const [actionLeaveType, setActionLeaveType] = useState<'annual' | 'sick' | 'unpaid' | 'hourly'>('annual');
   const [actionHourlyHours, setActionHourlyHours] = useState<number>(2);
+  const [actionOvertimeHours, setActionOvertimeHours] = useState<number>(12);
   const [actionSwapWithStaffId, setActionSwapWithStaffId] = useState<string>('');
   const [actionDay, setActionDay] = useState<number>(today.day);
   const [actionMonth, setActionMonth] = useState<number>(today.month);
@@ -394,6 +395,9 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
     setSelectedStaffForAction(staff);
     setActionType('leave');
     setActionLeaveType('annual');
+    setActionHourlyHours(2);
+    setActionOvertimeHours(12);
+    setActionSwapWithStaffId('');
     setActionDay(today.day);
     setActionMonth(today.month);
     setActionYear(today.year);
@@ -422,6 +426,7 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
       type: actionType,
       leaveType: actionType === 'leave' ? actionLeaveType : undefined,
       hourlyLeaveHours: actionType === 'leave' && actionLeaveType === 'hourly' ? actionHourlyHours : undefined,
+      overtimeHours: actionType === 'overtime' ? actionOvertimeHours : undefined,
       swapWithStaffId: actionType === 'swap' ? actionSwapWithStaffId : undefined,
       swapWithStaffName: swapPartnerName,
       notes: actionNotes.trim() || undefined,
@@ -1403,7 +1408,7 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
 
               {/* Swap specific fields: Select Substitute colleague */}
               {actionType === 'swap' && (
-                <div>
+                <div className="space-y-2">
                   <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
                     همکار جانشین (چه کسی در این روز به جای {selectedStaffForAction.name} می‌آید؟):
                   </label>
@@ -1421,6 +1426,56 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
                         </option>
                       ))}
                   </select>
+                  <p className="text-[10px] text-blue-600 dark:text-sky-400">
+                    💡 با انتخاب جانشین، نام این همکار به صورت خودکار به عنوان حاضر در گزارش شیفت ثبت شده و نیازی به تغییر الگوی گروه کاری نیست.
+                  </p>
+                </div>
+              )}
+
+              {/* Overtime specific fields */}
+              {actionType === 'overtime' && (
+                <div className="space-y-2">
+                  <div>
+                    <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                      میزان ساعت اضافه‌کاری:
+                    </label>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {[
+                        { hours: 6, label: '۶ ساعت' },
+                        { hours: 12, label: '۱۲ ساعت (شیفت کامل)' },
+                        { hours: 4, label: '۴ ساعت' },
+                      ].map((item) => (
+                        <button
+                          key={item.hours}
+                          type="button"
+                          onClick={() => setActionOvertimeHours(item.hours)}
+                          className={`p-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                            actionOvertimeHours === item.hours
+                              ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300'
+                              : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                          }`}
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                      تعداد ساعت دلخواه:
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={24}
+                      value={actionOvertimeHours}
+                      onChange={(e) => setActionOvertimeHours(parseInt(e.target.value, 10) || 1)}
+                      className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-bold"
+                    />
+                  </div>
+                  <p className="text-[10px] text-amber-600 dark:text-amber-400">
+                    💡 پرسنل به همراه برچسب «اضافه‌کار» در گزارش حاضرین امروز ثبت می‌شود.
+                  </p>
                 </div>
               )}
 

@@ -382,9 +382,13 @@ export function resolveDayAttendanceForGroup(
   const swappedStaff: { staffId: string; name: string; substituteName: string }[] = [];
   const overtimeStaff: { staffId: string; name: string; hours?: number }[] = [];
 
-  // 1. Process regular scheduled members if group is working
+  // Track staff IDs already processed for this group to avoid duplicates
+  const processedWorkingStaffIds = new Set<string>();
+
+  // 1. Process regular scheduled members of this group
   members.forEach((member) => {
-    const override = workshopOverrides.find(
+    // Check if this member has an override on this date
+    const memberOverride = workshopOverrides.find(
       (o) =>
         o.staffId === member.id &&
         o.jalaliYear === targetDate.year &&
@@ -392,42 +396,56 @@ export function resolveDayAttendanceForGroup(
         o.jalaliDay === targetDate.day
     );
 
-    if (override) {
-      if (override.type === 'leave') {
+    if (memberOverride) {
+      if (memberOverride.type === 'leave') {
         onLeaveStaff.push({
           staffId: member.id,
           name: member.name,
-          leaveType: override.leaveType || 'annual',
-          hourlyHours: override.hourlyLeaveHours,
+          leaveType: memberOverride.leaveType || 'annual',
+          hourlyHours: memberOverride.hourlyLeaveHours,
         });
-        if (override.leaveType === 'hourly') {
+
+        if (memberOverride.leaveType === 'hourly') {
           // Hourly leave: still works partial shift
-          workingStaff.push(`${member.name} (${toPersianDigits(override.hourlyLeaveHours || 2)}س مرخصی)`);
+          if (scheduledShiftKind !== 'OFF') {
+            workingStaff.push(`${member.name} (${toPersianDigits(memberOverride.hourlyLeaveHours || 2)}س مرخصی)`);
+            processedWorkingStaffIds.add(member.id);
+          }
         }
-      } else if (override.type === 'swap') {
-        const subName = override.swapWithStaffName || 'جانشین';
+        // If daily leave (annual/sick/unpaid): they do not work today
+      } else if (memberOverride.type === 'swap') {
+        // This member gave their shift to a substitute or swapped with someone
+        const subName = memberOverride.swapWithStaffName || 'همکار جانشین';
         swappedStaff.push({
           staffId: member.id,
           name: member.name,
           substituteName: subName,
         });
-        workingStaff.push(`${subName} (بجای ${member.name})`);
-      } else if (override.type === 'overtime') {
+
+        // The substitute comes to work in this group on this shift
+        workingStaff.push(`${subName} (جانشین بجای ${member.name})`);
+        if (memberOverride.swapWithStaffId) {
+          processedWorkingStaffIds.add(memberOverride.swapWithStaffId);
+        }
+      } else if (memberOverride.type === 'overtime') {
         overtimeStaff.push({
           staffId: member.id,
           name: member.name,
-          hours: override.overtimeHours,
+          hours: memberOverride.overtimeHours,
         });
         workingStaff.push(`${member.name} (اضافه‌کار)`);
+        processedWorkingStaffIds.add(member.id);
       }
     } else {
+      // Normal scheduled attendance: if group is on duty (not OFF), member is working
       if (scheduledShiftKind !== 'OFF') {
         workingStaff.push(member.name);
+        processedWorkingStaffIds.add(member.id);
       }
     }
   });
 
-  // 2. Also check if members from other groups/shifts came to THIS group on overtime/swap today
+  // 2. Also check if members from OTHER groups in this workshop came to work in THIS group today (e.g. via direct overtime assignment)
   workshopOverrides.forEach((o) => {
     if (
       o.workshopId === workshopId &&
@@ -436,11 +454,12 @@ export function resolveDayAttendanceForGroup(
       o.jalaliDay === targetDate.day
     ) {
       if (o.type === 'overtime' && !members.some((m) => m.id === o.staffId)) {
-        // Staff from another group doing overtime
-        const st = staffList.find((s) => s.id === o.staffId);
-        if (st && st.groupId === group.id) {
+        const staffObj = staffList.find((s) => s.id === o.staffId);
+        // If assigned specifically to this group or targeting this shift
+        if (staffObj && staffObj.groupId === group.id && !processedWorkingStaffIds.has(o.staffId)) {
           workingStaff.push(`${o.staffName} (اضافه‌کار)`);
           overtimeStaff.push({ staffId: o.staffId, name: o.staffName, hours: o.overtimeHours });
+          processedWorkingStaffIds.add(o.staffId);
         }
       }
     }

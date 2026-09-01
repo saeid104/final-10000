@@ -167,6 +167,14 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
     }
   });
 
+  // Station Filter: 'all' or specific station name
+  const [selectedStationFilter, setSelectedStationFilter] = useState<string>('all');
+
+  const displayedStations = useMemo(() => {
+    if (selectedStationFilter === 'all') return stations;
+    return stations.filter((st) => st.stationName === selectedStationFilter);
+  }, [stations, selectedStationFilter]);
+
   // Modal / Inline Editing States
   const [editingCell, setEditingCell] = useState<{ day: number; shiftKey: 'A' | 'B' | 'C' | 'D' } | null>(null);
   const [isEditingStationsOpen, setIsEditingStationsOpen] = useState(false);
@@ -539,6 +547,23 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
             >
               ماه جاری ({MONTH_NAMES_FA[today.month - 1]} {toPersianDigits(today.year)})
             </button>
+
+            {/* Single Workshop vs All Workshops Selector */}
+            <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl border border-slate-200 dark:border-slate-700">
+              <span className="text-[11px] font-bold text-slate-500 px-1.5">نحوه گزارش:</span>
+              <select
+                value={selectedStationFilter}
+                onChange={(e) => setSelectedStationFilter(e.target.value)}
+                className="bg-white dark:bg-slate-900 text-xs font-black text-slate-900 dark:text-white px-2 py-1 rounded-xl border border-slate-300 dark:border-slate-700 cursor-pointer"
+              >
+                <option value="all">🏢 تمام کارگاه‌ها / ایستگاه‌ها (جامع مجتمع)</option>
+                {stations.map((st, sIdx) => (
+                  <option key={sIdx} value={st.stationName}>
+                    📌 تک کارگاهی: {st.stationName}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           {/* Quick Editing Toggles */}
@@ -627,7 +652,7 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-black/40 text-[11px]">
-                  {stations.map((st, sIdx) => (
+                  {displayedStations.map((st, sIdx) => (
                     <tr key={sIdx} className="hover:bg-slate-50">
                       <td className="p-2 font-black bg-slate-50 border-l border-black text-center align-middle">
                         {st.stationName}

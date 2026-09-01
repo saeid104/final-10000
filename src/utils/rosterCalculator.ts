@@ -196,7 +196,7 @@ export function getGroupShiftForDate(
  */
 export function getShiftKindMeta(
   kind: GroupShiftKind,
-  config: GroupRosterConfig
+  config: GroupRosterConfig = DEFAULT_ROSTER_CONFIG
 ): {
   label: string;
   shortLabel: string;
@@ -205,6 +205,8 @@ export function getShiftKindMeta(
   borderColor: string;
   hours: number;
   timeRange: string;
+  bgColor: string;
+  textColor: string;
 } {
   switch (kind) {
     case 'DAY_12H':
@@ -214,8 +216,10 @@ export function getShiftKindMeta(
         badgeBg: 'bg-amber-100 dark:bg-amber-950/70',
         badgeText: 'text-amber-800 dark:text-amber-300',
         borderColor: 'border-amber-400 dark:border-amber-700',
+        bgColor: '#fef3c7',
+        textColor: '#92400e',
         hours: 12,
-        timeRange: `${config.dayShiftStart} تا ${config.dayShiftEnd}`,
+        timeRange: `${config?.dayShiftStart || '07:00'} تا ${config?.dayShiftEnd || '19:00'}`,
       };
     case 'NIGHT_12H':
       return {
@@ -224,8 +228,10 @@ export function getShiftKindMeta(
         badgeBg: 'bg-indigo-100 dark:bg-indigo-950/70',
         badgeText: 'text-indigo-800 dark:text-indigo-300',
         borderColor: 'border-indigo-400 dark:border-indigo-700',
+        bgColor: '#e0e7ff',
+        textColor: '#3730a3',
         hours: 12,
-        timeRange: `${config.nightShiftStart} تا ${config.nightShiftEnd}`,
+        timeRange: `${config?.nightShiftStart || '19:00'} تا ${config?.nightShiftEnd || '07:00'}`,
       };
     case 'OFF':
     default:
@@ -235,6 +241,8 @@ export function getShiftKindMeta(
         badgeBg: 'bg-slate-100 dark:bg-slate-800/80',
         badgeText: 'text-slate-600 dark:text-slate-400',
         borderColor: 'border-slate-200 dark:border-slate-700',
+        bgColor: '#f1f5f9',
+        textColor: '#475569',
         hours: 0,
         timeRange: 'تعطیل',
       };

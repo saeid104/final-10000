@@ -5,9 +5,8 @@
 /**
  * Downloads a string content as a text file (UTF-8 with BOM for correct Persian display)
  */
-export function downloadTextFile(content: string, filename: string, mimeType = 'text/plain;charset=utf-8') {
+export function downloadTextFile(content: string, filename: string, mimeType = 'application/json;charset=utf-8'): boolean {
   try {
-    // Add UTF-8 BOM so Persian / Arabic letters render correctly in Excel and Notepad
     const bom = '\uFEFF';
     const blob = new Blob([bom + content], { type: mimeType });
     const url = URL.createObjectURL(blob);
@@ -15,21 +14,39 @@ export function downloadTextFile(content: string, filename: string, mimeType = '
     const link = document.createElement('a');
     link.href = url;
     link.download = filename;
-    link.setAttribute('target', '_blank');
     link.style.display = 'none';
+    
+    // Add to body and trigger click
     document.body.appendChild(link);
     link.click();
     
+    // Also try direct data URI fallback if needed
     setTimeout(() => {
       if (document.body.contains(link)) {
         document.body.removeChild(link);
       }
-      URL.revokeObjectURL(url);
-    }, 1500);
+      try {
+        URL.revokeObjectURL(url);
+      } catch {}
+    }, 2500);
     return true;
   } catch (err) {
-    console.error('Error downloading text file:', err);
-    return false;
+    console.error('Error in blob download, attempting data URI fallback:', err);
+    try {
+      const encodedUri = encodeURI(`data:${mimeType},` + content);
+      const link = document.createElement('a');
+      link.setAttribute('href', encodedUri);
+      link.setAttribute('download', filename);
+      document.body.appendChild(link);
+      link.click();
+      setTimeout(() => {
+        if (document.body.contains(link)) document.body.removeChild(link);
+      }, 1500);
+      return true;
+    } catch (fallbackErr) {
+      console.error('Data URI fallback failed:', fallbackErr);
+      return false;
+    }
   }
 }
 

@@ -11,6 +11,9 @@ import {
   ShieldCheck,
   Activity,
   Check,
+  Copy,
+  Share2,
+  ClipboardCheck,
 } from 'lucide-react';
 import {
   Shift,
@@ -136,11 +139,15 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
     };
   };
 
-  const handleExportBackup = () => {
+  const [copiedSuccess, setCopiedSuccess] = useState(false);
+  const [manualJsonText, setManualJsonText] = useState('');
+  const [showManualPaste, setShowManualPaste] = useState(false);
+
+  const generateBackupData = () => {
     const today = getTodayJalali();
     const extraData = gatherFullStorageData();
 
-    const backupData = {
+    return {
       app: 'ShiftYar',
       version: '2.5.0',
       exportedAt: new Date().toISOString(),
@@ -153,7 +160,11 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
       transitExpenses,
       ...extraData,
     };
+  };
 
+  const handleExportBackup = () => {
+    const today = getTodayJalali();
+    const backupData = generateBackupData();
     const jsonContent = JSON.stringify(backupData, null, 2);
     const fileName = `shiftyar_backup_${today.year}_${today.month}_${today.day}.json`;
 
@@ -162,27 +173,102 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
 
     if (success) {
       setMessage({
-        text: `فایل پشتیبان کامل (${fileName}) با موفقیت دانلود شد. آن را در محلی امن نگهداری کنید.`,
+        text: `فایل پشتیبان (${fileName}) با موفقیت دانلود شد.`,
         type: 'success',
       });
     } else {
-      // Fallback
-      const blob = new Blob([jsonContent], { type: 'application/json;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fileName;
-      document.body.appendChild(a);
-      a.click();
-      setTimeout(() => {
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-      }, 1000);
       setMessage({
-        text: 'فایل پشتیبان تولید و دانلود شد.',
+        text: 'دانلود فایل انجام شد. در صورت عدم دریافت، از دکمه کپی کد یا اشتراک‌گذاری استفاده نمایید.',
         type: 'success',
       });
     }
+  };
+
+  const handleCopyBackupText = async () => {
+    try {
+      const backupData = generateBackupData();
+      const jsonContent = JSON.stringify(backupData, null, 2);
+      await navigator.clipboard.writeText(jsonContent);
+      setCopiedSuccess(true);
+      setTimeout(() => setCopiedSuccess(false), 3000);
+      setMessage({
+        text: 'کد پشتیبان کامل در حافظه کپی شد! می‌توانید آن را در یک فایل متنی یا پیام ذخیره کنید.',
+        type: 'success',
+      });
+    } catch {
+      setMessage({
+        text: 'مرورگر اجازه کپی خودکار نداد. لطفاً از دکمه دانلود فایل استفاده نمایید.',
+        type: 'error',
+      });
+    }
+  };
+
+  const handleShareBackup = async () => {
+    const today = getTodayJalali();
+    const backupData = generateBackupData();
+    const jsonContent = JSON.stringify(backupData, null, 2);
+    const fileName = `shiftyar_backup_${today.year}_${today.month}_${today.day}.json`;
+
+    const res = await shareOrDownloadFile({
+      title: `فایل پشتیبان شیفت‌یار (${today.year}/${today.month}/${today.day})`,
+      text: jsonContent,
+      filename: fileName,
+      fileContent: jsonContent,
+      fileMimeType: 'application/json',
+    });
+
+    if (res.success) {
+      setMessage({
+        text: 'پشتیبان با موفقیت به اشتراک گذاشته شد.',
+        type: 'success',
+      });
+    }
+  };
+
+  const processParsedBackup = (parsed: any) => {
+    if (!parsed || typeof parsed !== 'object') {
+      throw new Error('فرمت فایل یا متن نامعتبر است.');
+    }
+
+    const shiftsCount = Array.isArray(parsed.shifts) ? parsed.shifts.length : 0;
+    const profilesCount = Array.isArray(parsed.profiles) ? parsed.profiles.length : 0;
+    const overridesCount = Array.isArray(parsed.dayOverrides) ? parsed.dayOverrides.length : 0;
+    const expensesCount = Array.isArray(parsed.transitExpenses) ? parsed.transitExpenses.length : 0;
+    const workshopsCount = Array.isArray(parsed.workshops) ? parsed.workshops.length : 0;
+    const staffCount = Array.isArray(parsed.workshopStaff) ? parsed.workshopStaff.length : 0;
+    const hasReportConfig = Boolean(parsed.officialReport);
+
+    setDiagnosticReport({
+      valid: true,
+      shiftsCount,
+      profilesCount,
+      overridesCount,
+      expensesCount,
+      workshopsCount,
+      staffCount,
+      hasReportConfig,
+      date: parsed.jalaliDate || parsed.exportedAt || 'نامشخص',
+    });
+
+    onRestoreAll({
+      shifts: Array.isArray(parsed.shifts) ? parsed.shifts : undefined,
+      profiles: Array.isArray(parsed.profiles) ? parsed.profiles : undefined,
+      dayOverrides: Array.isArray(parsed.dayOverrides) ? parsed.dayOverrides : undefined,
+      rosterConfig: parsed.rosterConfig ? parsed.rosterConfig : undefined,
+      settings: parsed.settings ? parsed.settings : undefined,
+      transitExpenses: Array.isArray(parsed.transitExpenses) ? parsed.transitExpenses : undefined,
+      workshops: Array.isArray(parsed.workshops) ? parsed.workshops : undefined,
+      workshopStaff: Array.isArray(parsed.workshopStaff) ? parsed.workshopStaff : undefined,
+      workshopOverrides: Array.isArray(parsed.workshopOverrides) ? parsed.workshopOverrides : undefined,
+      workshopMinQuorum: typeof parsed.workshopMinQuorum === 'number' ? parsed.workshopMinQuorum : undefined,
+      officialReport: parsed.officialReport || undefined,
+      customPresetPatterns: Array.isArray(parsed.customPresetPatterns) ? parsed.customPresetPatterns : undefined,
+    });
+
+    setMessage({
+      text: 'تمامی اطلاعات (شیفت‌ها، کارگاه‌ها، پرسنل، تنظیمات و گزارش رسمی) با موفقیت بازگردانی شدند.',
+      type: 'success',
+    });
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -194,62 +280,32 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
       try {
         const content = evt.target?.result as string;
         const parsed = JSON.parse(content);
-
-        if (!parsed || typeof parsed !== 'object') {
-          throw new Error('فرمت فایل نامعتبر است.');
-        }
-
-        // Run validation diagnostic
-        const shiftsCount = Array.isArray(parsed.shifts) ? parsed.shifts.length : 0;
-        const profilesCount = Array.isArray(parsed.profiles) ? parsed.profiles.length : 0;
-        const overridesCount = Array.isArray(parsed.dayOverrides) ? parsed.dayOverrides.length : 0;
-        const expensesCount = Array.isArray(parsed.transitExpenses) ? parsed.transitExpenses.length : 0;
-        const workshopsCount = Array.isArray(parsed.workshops) ? parsed.workshops.length : 0;
-        const staffCount = Array.isArray(parsed.workshopStaff) ? parsed.workshopStaff.length : 0;
-        const hasReportConfig = Boolean(parsed.officialReport);
-
-        setDiagnosticReport({
-          valid: true,
-          shiftsCount,
-          profilesCount,
-          overridesCount,
-          expensesCount,
-          workshopsCount,
-          staffCount,
-          hasReportConfig,
-          date: parsed.jalaliDate || parsed.exportedAt || 'نامشخص',
-        });
-
-        // Perform the restoration
-        onRestoreAll({
-          shifts: Array.isArray(parsed.shifts) ? parsed.shifts : undefined,
-          profiles: Array.isArray(parsed.profiles) ? parsed.profiles : undefined,
-          dayOverrides: Array.isArray(parsed.dayOverrides) ? parsed.dayOverrides : undefined,
-          rosterConfig: parsed.rosterConfig ? parsed.rosterConfig : undefined,
-          settings: parsed.settings ? parsed.settings : undefined,
-          transitExpenses: Array.isArray(parsed.transitExpenses) ? parsed.transitExpenses : undefined,
-          workshops: Array.isArray(parsed.workshops) ? parsed.workshops : undefined,
-          workshopStaff: Array.isArray(parsed.workshopStaff) ? parsed.workshopStaff : undefined,
-          workshopOverrides: Array.isArray(parsed.workshopOverrides) ? parsed.workshopOverrides : undefined,
-          workshopMinQuorum: typeof parsed.workshopMinQuorum === 'number' ? parsed.workshopMinQuorum : undefined,
-          officialReport: parsed.officialReport || undefined,
-          customPresetPatterns: Array.isArray(parsed.customPresetPatterns) ? parsed.customPresetPatterns : undefined,
-        });
-
-        setMessage({
-          text: 'تمامی اطلاعات (شیفت‌ها، کارگاه‌ها، پرسنل، تنظیمات و گزارش رسمی) با موفقیت بازگردانی شدند.',
-          type: 'success',
-        });
+        processParsedBackup(parsed);
       } catch (err) {
         console.error('Failed to import backup:', err);
         setMessage({
-          text: 'خطا در خواندن فایل پشتیبان. لطفاً مطمئن شوید فایل انتخابی معتبر و دست‌نخورده است.',
+          text: 'خطا در خواندن فایل پشتیبان. لطفاً مطمئن شوید فایل انتخابی معتبر است.',
           type: 'error',
         });
         setDiagnosticReport(null);
       }
     };
     reader.readAsText(file);
+  };
+
+  const handleManualTextRestore = () => {
+    if (!manualJsonText.trim()) {
+      setMessage({ text: 'لطفاً کد متنی پشتیبان را در کادر وارد کنید.', type: 'error' });
+      return;
+    }
+    try {
+      const parsed = JSON.parse(manualJsonText);
+      processParsedBackup(parsed);
+      setManualJsonText('');
+      setShowManualPaste(false);
+    } catch {
+      setMessage({ text: 'متن وارد شده ساختار JSON معتبر ندارد.', type: 'error' });
+    }
   };
 
   // Live health self-test of local storage
@@ -372,60 +428,127 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
 
         {/* Action Blocks */}
         <div className="space-y-3">
-          {/* Export Button */}
-          <div className="bg-slate-50 dark:bg-slate-800/40 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-sky-300 flex items-center justify-center shrink-0">
-                <Download className="w-4 h-4" />
+          {/* Export Button & Multi-Channel Tools */}
+          <div className="bg-slate-50 dark:bg-slate-800/40 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2.5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-sky-300 flex items-center justify-center shrink-0">
+                  <Download className="w-4 h-4" />
+                </div>
+                <div>
+                  <h4 className="text-xs font-black text-slate-800 dark:text-slate-100">
+                    دریافت فایل پشتیبان (بکاپ کامل)
+                  </h4>
+                  <p className="text-[10px] text-slate-400">
+                    شامل تمام شیفت‌ها، کارگاه‌ها، پرسنل، مرخصی‌ها و فرم گزارش رسمی
+                  </p>
+                </div>
               </div>
-              <div>
-                <h4 className="text-xs font-black text-slate-800 dark:text-slate-100">
-                  دریافت فایل پشتیبان (بکاپ کامل)
-                </h4>
-                <p className="text-[10px] text-slate-400">
-                  شامل تمام شیفت‌ها، کارگاه‌ها، پرسنل، مرخصی‌ها و فرم گزارش رسمی
-                </p>
-              </div>
+
+              <button
+                onClick={handleExportBackup}
+                className="px-3.5 py-2 rounded-xl bg-blue-900 dark:bg-sky-500 text-white dark:text-slate-950 text-xs font-black shadow-md hover:opacity-90 transition cursor-pointer shrink-0 flex items-center gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>دانلود فایل</span>
+              </button>
             </div>
 
-            <button
-              onClick={handleExportBackup}
-              className="px-3.5 py-2 rounded-xl bg-blue-900 dark:bg-sky-500 text-white dark:text-slate-950 text-xs font-black shadow-md hover:opacity-90 transition cursor-pointer shrink-0"
-            >
-              دانلود فایل پشتیبان
-            </button>
+            {/* Quick Copy & Share buttons */}
+            <div className="flex items-center gap-2 pt-1 border-t border-slate-200/60 dark:border-slate-700/60">
+              <button
+                onClick={handleCopyBackupText}
+                className="flex-1 py-1.5 px-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-[11px] font-bold hover:bg-slate-100 dark:hover:bg-slate-700/60 transition flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                {copiedSuccess ? (
+                  <>
+                    <ClipboardCheck className="w-3.5 h-3.5 text-emerald-500" />
+                    <span className="text-emerald-600 dark:text-emerald-400">کپی شد!</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5 text-blue-500" />
+                    <span>کپی کد پشتیبان (متنی)</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                onClick={handleShareBackup}
+                className="py-1.5 px-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-[11px] font-bold hover:bg-slate-100 dark:hover:bg-slate-700/60 transition flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+              >
+                <Share2 className="w-3.5 h-3.5 text-indigo-500" />
+                <span>ارسال در پیام‌رسان‌ها</span>
+              </button>
+            </div>
           </div>
 
           {/* Import Button */}
-          <div className="bg-slate-50 dark:bg-slate-800/40 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 flex items-center justify-center shrink-0">
-                <Upload className="w-4 h-4" />
+          <div className="bg-slate-50 dark:bg-slate-800/40 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2.5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                  <Upload className="w-4 h-4" />
+                </div>
+                <div>
+                  <h4 className="text-xs font-black text-slate-800 dark:text-slate-100">
+                    بازیابی فایل پشتیبان
+                  </h4>
+                  <p className="text-[10px] text-slate-400">
+                    بارگذاری فایل ذخیره‌شده و بازنشانی دقیق تمامی بخش‌ها
+                  </p>
+                </div>
               </div>
-              <div>
-                <h4 className="text-xs font-black text-slate-800 dark:text-slate-100">
-                  بازیابی و تست فایل پشتیبان
-                </h4>
-                <p className="text-[10px] text-slate-400">
-                  بارگذاری فایل ذخیره‌شده و بازنشانی دقیق تمامی بخش‌ها
-                </p>
+
+              <input
+                type="file"
+                ref={fileInputRef}
+                accept=".json,application/json,text/plain"
+                onChange={handleFileChange}
+                className="hidden"
+              />
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  onClick={() => fileInputRef.current?.click()}
+                  className="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-black shadow-md hover:bg-emerald-500 transition cursor-pointer flex items-center gap-1.5"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>انتخاب فایل</span>
+                </button>
               </div>
             </div>
 
-            <input
-              type="file"
-              ref={fileInputRef}
-              accept=".json,application/json,text/plain"
-              onChange={handleFileChange}
-              className="hidden"
-            />
+            {/* Manual text paste toggle */}
+            <div className="pt-1 border-t border-slate-200/60 dark:border-slate-700/60">
+              <button
+                type="button"
+                onClick={() => setShowManualPaste(!showManualPaste)}
+                className="text-[11px] text-emerald-700 dark:text-emerald-400 font-bold hover:underline cursor-pointer flex items-center gap-1"
+              >
+                <span>{showManualPaste ? '▲ بستن کادر وارد کردن متن' : '▼ یا وارد کردن مستقیم کد پشتیبان (Paste)'}</span>
+              </button>
 
-            <button
-              onClick={() => fileInputRef.current?.click()}
-              className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-black shadow-md hover:bg-emerald-500 transition cursor-pointer shrink-0"
-            >
-              انتخاب و بازگردانی
-            </button>
+              {showManualPaste && (
+                <div className="mt-2 space-y-2">
+                  <textarea
+                    value={manualJsonText}
+                    onChange={(e) => setManualJsonText(e.target.value)}
+                    placeholder="کد متنی JSON پشتیبان را در اینجا جای‌گذاری (Paste) کنید..."
+                    rows={3}
+                    dir="ltr"
+                    className="w-full p-2 text-[10px] font-mono rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                  />
+                  <button
+                    onClick={handleManualTextRestore}
+                    disabled={!manualJsonText.trim()}
+                    className="w-full py-1.5 bg-emerald-600 disabled:opacity-50 text-white text-xs font-bold rounded-xl hover:bg-emerald-500 transition cursor-pointer"
+                  >
+                    اعمال و بازیابی از متن
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Diagnostic Check Button */}

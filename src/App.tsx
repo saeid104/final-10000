@@ -22,6 +22,7 @@ import {
   Database,
   Car,
   ShieldCheck,
+  Building2,
 } from 'lucide-react';
 import {
   Shift,
@@ -64,7 +65,7 @@ const STORAGE_TRANSIT_EXPENSES_KEY = 'shiftyar_transit_expenses_v1';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<
-    'graphic_calendar' | 'swaps_leaves' | 'transit' | 'roster' | 'supervisor' | 'shifts' | 'dashboard' | 'settings'
+    'graphic_calendar' | 'swaps_leaves' | 'transit' | 'roster' | 'shifts' | 'dashboard' | 'settings'
   >('graphic_calendar');
 
   const [shifts, setShifts] = useState<Shift[]>([]);
@@ -643,19 +644,6 @@ export default function App() {
               <Users2 className="w-4 h-4" />
             </button>
 
-            {/* Supervisor Quick Button */}
-            <button
-              onClick={() => navigateToTab('supervisor')}
-              className={`p-2 rounded-2xl transition cursor-pointer ${
-                activeTab === 'supervisor'
-                  ? 'bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 font-bold'
-                  : 'text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/60'
-              }`}
-              title="داشبورد و میز کار سرپرست شیفت"
-            >
-              <ShieldCheck className="w-4 h-4" />
-            </button>
-
             {/* Quick Dark Mode Toggle */}
             <button
               id="header-toggle-theme"
@@ -743,16 +731,6 @@ export default function App() {
               dayOverrides={dayOverrides}
               onSaveOverride={handleSaveOverride}
               onDeleteOverride={handleDeleteOverride}
-            />
-          )}
-
-          {activeTab === 'supervisor' && (
-            <SupervisorPlanningCalendar
-              profiles={profiles}
-              dayOverrides={dayOverrides}
-              onSaveOverride={handleSaveOverride}
-              onDeleteOverride={handleDeleteOverride}
-              rosterConfig={rosterConfig}
             />
           )}
 
@@ -879,7 +857,7 @@ export default function App() {
             <span className="text-[10px]">سرویس و اسنپ</span>
           </button>
 
-          {/* Tab 4: Group Roster Matrix */}
+          {/* Tab 4: Workshops & Group Roster Matrix */}
           <button
             id="nav-tab-roster"
             onClick={() => navigateToTab('roster')}
@@ -896,9 +874,9 @@ export default function App() {
                   : ''
               }`}
             >
-              <Users className="w-4 h-4" />
+              <Building2 className="w-4 h-4" />
             </div>
-            <span className="text-[10px]">گروهی</span>
+            <span className="text-[10px]">کارگاه و گروهی</span>
           </button>
 
           {/* Tab 5: Settings & Tools */}

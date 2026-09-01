@@ -45,6 +45,7 @@ import {
   WEEKDAY_NAMES_FA,
   getDaysInJalaliMonth,
   toPersianDigits,
+  getWeekdayIndex,
 } from '../utils/jalali';
 import {
   getGroupShiftForDate,

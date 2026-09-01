@@ -19,7 +19,7 @@ export interface Shift {
   updatedAt: string;
 }
 
-export type GroupShiftKind = 'DAY_12H' | 'NIGHT_12H' | 'OFF';
+export type GroupShiftKind = 'DAY_12H' | 'EVENING_8H' | 'NIGHT_12H' | 'SHIFT_24H' | 'OFF';
 
 export interface ShiftGroup {
   id: string;

@@ -107,7 +107,7 @@ export const ShiftPatternLibraryModal: React.FC<ShiftPatternLibraryModalProps> =
 
   // Helper to toggle step kind in creation
   const handleToggleStepKind = (idx: number) => {
-    const kinds: GroupShiftKind[] = ['DAY_12H', 'NIGHT_12H', 'OFF'];
+    const kinds: GroupShiftKind[] = ['DAY_12H', 'EVENING_8H', 'NIGHT_12H', 'SHIFT_24H', 'OFF'];
     setNewPatternSequence((prev) => {
       const next = [...prev];
       const cur = next[idx];
@@ -119,6 +119,10 @@ export const ShiftPatternLibraryModal: React.FC<ShiftPatternLibraryModalProps> =
 
   const handleAddStep = (kind: GroupShiftKind) => {
     setNewPatternSequence((prev) => [...prev, kind]);
+  };
+
+  const handleClearPatternSequence = () => {
+    setNewPatternSequence([]);
   };
 
   const handleRemoveStep = (idx: number) => {
@@ -314,21 +318,31 @@ export const ShiftPatternLibraryModal: React.FC<ShiftPatternLibraryModalProps> =
               </div>
 
               <div className="flex flex-wrap gap-2 p-3 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 min-h-[70px] items-center">
-                {newPatternSequence.map((kind, idx) => {
-                  const meta = getShiftKindMeta(kind);
-                  return (
-                    <div
-                      key={idx}
-                      onClick={() => handleToggleStepKind(idx)}
-                      className="group relative px-3 py-2 rounded-xl text-xs font-black cursor-pointer shadow-xs transition-transform active:scale-95 flex items-center gap-1.5 select-none"
-                      style={{ backgroundColor: meta.bgColor, color: meta.textColor }}
-                      title="کلیک برای تغییر نوبت"
-                    >
-                      <span>{toPersianDigits(idx + 1)}.</span>
-                      <span>
-                        {kind === 'DAY_12H' ? '☀️ روزکار' : kind === 'NIGHT_12H' ? '🌙 شب‌کار' : '🏖️ استراحت'}
-                      </span>
-                      {newPatternSequence.length > 1 && (
+                {newPatternSequence.length === 0 ? (
+                  <div className="text-xs text-slate-400 p-2">هنوز روزی اضافه نشده است. از دکمه‌های زیر ضربه بزنید.</div>
+                ) : (
+                  newPatternSequence.map((kind, idx) => {
+                    const meta = getShiftKindMeta(kind);
+                    return (
+                      <div
+                        key={idx}
+                        onClick={() => handleToggleStepKind(idx)}
+                        className="group relative px-3 py-2 rounded-xl text-xs font-black cursor-pointer shadow-xs transition-transform active:scale-95 flex items-center gap-1.5 select-none"
+                        style={{ backgroundColor: meta.bgColor, color: meta.textColor }}
+                        title="کلیک برای تغییر نوبت"
+                      >
+                        <span>{toPersianDigits(idx + 1)}.</span>
+                        <span>
+                          {kind === 'DAY_12H'
+                            ? '☀️ روزکار'
+                            : kind === 'EVENING_8H'
+                            ? '🌇 عصرکار'
+                            : kind === 'NIGHT_12H'
+                            ? '🌙 شب‌کار'
+                            : kind === 'SHIFT_24H'
+                            ? '⏰ ۲۴ ساعته'
+                            : '🏖️ استراحت'}
+                        </span>
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
@@ -339,21 +353,28 @@ export const ShiftPatternLibraryModal: React.FC<ShiftPatternLibraryModalProps> =
                         >
                           <X className="w-3 h-3" />
                         </button>
-                      )}
-                    </div>
-                  );
-                })}
+                      </div>
+                    );
+                  })
+                )}
               </div>
 
               {/* Add Steps */}
-              <div className="flex items-center gap-1.5 pt-1">
-                <span className="text-[11px] text-slate-400">افزودن روز:</span>
+              <div className="flex items-center gap-1.5 pt-1 flex-wrap">
+                <span className="text-[11px] text-slate-400">افزودن با ضربه زدن:</span>
                 <button
                   type="button"
                   onClick={() => handleAddStep('DAY_12H')}
-                  className="px-2.5 py-1 rounded-lg bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 text-xs font-bold cursor-pointer"
+                  className="px-2.5 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 text-xs font-bold cursor-pointer"
                 >
                   + ☀️ روزکار
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleAddStep('EVENING_8H')}
+                  className="px-2.5 py-1 rounded-lg bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 text-xs font-bold cursor-pointer"
+                >
+                  + 🌇 عصرکار
                 </button>
                 <button
                   type="button"
@@ -364,10 +385,24 @@ export const ShiftPatternLibraryModal: React.FC<ShiftPatternLibraryModalProps> =
                 </button>
                 <button
                   type="button"
+                  onClick={() => handleAddStep('SHIFT_24H')}
+                  className="px-2.5 py-1 rounded-lg bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-300 text-xs font-bold cursor-pointer"
+                >
+                  + ⏰ ۲۴ ساعته
+                </button>
+                <button
+                  type="button"
                   onClick={() => handleAddStep('OFF')}
-                  className="px-2.5 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 text-xs font-bold cursor-pointer"
+                  className="px-2.5 py-1 rounded-lg bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300 text-xs font-bold cursor-pointer"
                 >
                   + 🏖️ استراحت
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClearPatternSequence}
+                  className="px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 text-xs font-bold cursor-pointer ml-auto"
+                >
+                  پاکسازی
                 </button>
               </div>
             </div>

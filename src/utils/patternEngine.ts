@@ -274,14 +274,22 @@ export function getAllPresetTemplates(): {
   return [...PRESET_PATTERN_TEMPLATES, ...customTemplates];
 }
 
+export function getPatternDaySequence(steps: ShiftPatternStep[]): ('day' | 'evening' | 'night' | '24h' | 'off' | 'custom')[] {
+  if (!steps || steps.length === 0) return [];
+  const result: ('day' | 'evening' | 'night' | '24h' | 'off' | 'custom')[] = [];
+  for (const s of steps) {
+    const d = Math.max(1, s.durationDays || 1);
+    for (let i = 0; i < d; i++) {
+      result.push(s.type);
+    }
+  }
+  return result;
+}
+
 export function getPatternFingerprint(steps: ShiftPatternStep[]): string {
   if (!steps || steps.length === 0) return '';
-  return steps
-    .map(
-      (s) =>
-        `${s.type}_${s.durationDays || 1}_${s.startTime || ''}_${s.endTime || ''}`
-    )
-    .join('|');
+  const seq = getPatternDaySequence(steps);
+  return seq.join('-');
 }
 
 export function arePatternsEqual(stepsA: ShiftPatternStep[], stepsB: ShiftPatternStep[]): boolean {
@@ -289,7 +297,7 @@ export function arePatternsEqual(stepsA: ShiftPatternStep[], stepsB: ShiftPatter
 }
 
 export function getPatternSummaryLabel(steps: ShiftPatternStep[]): string {
-  if (!steps || steps.length === 0) return 'الگوی نامشخص';
+  if (!steps || steps.length === 0) return 'الگوی خالی';
   const parts = steps.map((s) => {
     const days = s.durationDays || 1;
     let label = '';
@@ -304,7 +312,18 @@ export function getPatternSummaryLabel(steps: ShiftPatternStep[]): string {
   return parts.join(' / ');
 }
 
-export function saveCustomPresetTemplate(name: string, description: string, steps: ShiftPatternStep[]): { success: boolean; template?: any; error?: string } {
+export function findMatchingPreset(steps: ShiftPatternStep[]) {
+  const existing = getAllPresetTemplates();
+  const targetFingerprint = getPatternFingerprint(steps);
+  if (!targetFingerprint) return null;
+  return existing.find((t) => getPatternFingerprint(t.steps) === targetFingerprint) || null;
+}
+
+export function saveCustomPresetTemplate(
+  name: string,
+  description: string,
+  steps: ShiftPatternStep[]
+): { success: boolean; template?: any; isDuplicate?: boolean; error?: string } {
   try {
     const existing = getAllPresetTemplates();
     const newFingerprint = getPatternFingerprint(steps);
@@ -313,14 +332,16 @@ export function saveCustomPresetTemplate(name: string, description: string, step
     // Check for duplicates by structure or identical name
     const duplicate = existing.find(
       (t) =>
-        t.name.trim().toLowerCase() === newNameClean ||
-        getPatternFingerprint(t.steps) === newFingerprint
+        getPatternFingerprint(t.steps) === newFingerprint ||
+        t.name.trim().toLowerCase() === newNameClean
     );
 
     if (duplicate) {
       return {
-        success: false,
-        error: `این الگو قبلاً با عنوان «${duplicate.name}» در لیست الگوهای آماده وجود دارد و الگوی تکراری ذخیره نمی‌شود.`,
+        success: true,
+        template: duplicate,
+        isDuplicate: true,
+        error: `این الگو قبلاً با عنوان «${duplicate.name}» در لیست الگوها وجود دارد.`,
       };
     }
 
@@ -334,11 +355,36 @@ export function saveCustomPresetTemplate(name: string, description: string, step
     };
     const updated = [newTemplate, ...customOnly];
     localStorage.setItem('shiftyar_custom_preset_patterns', JSON.stringify(updated));
-    return { success: true, template: newTemplate };
+    return { success: true, template: newTemplate, isDuplicate: false };
   } catch (e) {
     console.error('Failed to save custom preset:', e);
     return { success: false, error: 'خطا در ذخیره‌سازی الگو در حافظه مرورگر.' };
   }
+}
+
+/**
+ * Automatically checks if a pattern sequence is not in quick presets, and if unique, saves it!
+ */
+export function autoRegisterPatternIfNew(
+  titleOrPersonName: string,
+  steps: ShiftPatternStep[]
+): { added: boolean; templateName?: string } {
+  if (!steps || steps.length === 0) return { added: false };
+  const matching = findMatchingPreset(steps);
+  if (matching) {
+    return { added: false, templateName: matching.name };
+  }
+
+  const summary = getPatternSummaryLabel(steps);
+  const totalDays = steps.reduce((acc, s) => acc + (s.durationDays || 1), 0);
+  const templateName = `${summary} (${toPersianDigits(totalDays)} روزه)`;
+  const desc = `الگوی ساخته‌شده برای ${titleOrPersonName.trim() || 'کاربر'}`;
+
+  const res = saveCustomPresetTemplate(templateName, desc, steps);
+  if (res.success && !res.isDuplicate) {
+    return { added: true, templateName };
+  }
+  return { added: false };
 }
 
 export function deleteCustomPresetTemplate(id: string) {

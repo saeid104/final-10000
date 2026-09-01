@@ -485,6 +485,18 @@ export function getShiftKindMeta(
         hours: 12,
         timeRange: `${config?.dayShiftStart || '07:00'} تا ${config?.dayShiftEnd || '19:00'}`,
       };
+    case 'EVENING_8H':
+      return {
+        label: 'عصرکار (۸ ساعته)',
+        shortLabel: 'عصر',
+        badgeBg: 'bg-orange-100 dark:bg-orange-950/70',
+        badgeText: 'text-orange-800 dark:text-orange-300',
+        borderColor: 'border-orange-400 dark:border-orange-700',
+        bgColor: '#ffedd5',
+        textColor: '#9a3412',
+        hours: 8,
+        timeRange: '۱۵:۰۰ تا ۲۳:۰۰',
+      };
     case 'NIGHT_12H':
       return {
         label: 'شب‌کار (۱۲ ساعته)',
@@ -496,6 +508,18 @@ export function getShiftKindMeta(
         textColor: '#3730a3',
         hours: 12,
         timeRange: `${config?.nightShiftStart || '19:00'} تا ${config?.nightShiftEnd || '07:00'}`,
+      };
+    case 'SHIFT_24H':
+      return {
+        label: 'شیفت ۲۴ ساعته',
+        shortLabel: '۲۴س',
+        badgeBg: 'bg-purple-100 dark:bg-purple-950/70',
+        badgeText: 'text-purple-800 dark:text-purple-300',
+        borderColor: 'border-purple-400 dark:border-purple-700',
+        bgColor: '#f3e8ff',
+        textColor: '#6b21a8',
+        hours: 24,
+        timeRange: '۰۸:۰۰ تا ۰۸:۰۰',
       };
     case 'OFF':
     default:

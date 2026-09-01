@@ -19,6 +19,7 @@ import {
   Bookmark,
   RotateCcw,
   ChevronDown,
+  Repeat,
 } from 'lucide-react';
 import { ShiftPatternStep, ShiftProfile } from '../types';
 import {
@@ -33,7 +34,8 @@ import {
   getAllPresetTemplates,
   saveCustomPresetTemplate,
   deleteCustomPresetTemplate,
-  PSYCHOLOGY_COLOR_PALETTES,
+  autoRegisterPatternIfNew,
+  getPatternSummaryLabel,
 } from '../utils/patternEngine';
 import { useModalBackButton } from '../utils/backButtonManager';
 
@@ -126,9 +128,8 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
         ]
   );
 
-  const [saveAsQuickPreset, setSaveAsQuickPreset] = useState(false);
+  const [saveAsQuickPreset, setSaveAsQuickPreset] = useState(true);
   const [presetList, setPresetList] = useState(getAllPresetTemplates());
-  const [isTemplateListOpen, setIsTemplateListOpen] = useState(false);
   const [isTemplateDropdownOpen, setIsTemplateDropdownOpen] = useState(false);
   const [selectedPresetId, setSelectedPresetId] = useState<string>('');
   const [templateSearchQuery, setTemplateSearchQuery] = useState('');
@@ -150,11 +151,10 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
         id: `s-${Date.now()}-${idx}`,
       }))
     );
-    setIsTemplateListOpen(false);
     setIsTemplateDropdownOpen(false);
   };
 
-  // Quick One-Click Step Appenders (e.g. user clicks +1 DayShift twice -> 2 day shifts)
+  // Quick One-Click Day Appender (Tapping on words: روزکاری، عصرکاری، شب‌کاری، ۲۴س، استراحت)
   const handleQuickAddSingleShift = (type: 'day' | 'night' | 'evening' | '24h' | 'off') => {
     let title = 'روزکار';
     let sTime = defaultDayStart;
@@ -172,45 +172,164 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
       eTime = defaultEveEnd;
       color = '#f59e0b';
     } else if (type === '24h') {
-      title = 'شیفت ۲۴ ساعته';
+      title = 'شیفت ۲۴س';
       sTime = '08:00';
       eTime = '08:00';
       color = '#8b5cf6';
     } else if (type === 'off') {
-      title = 'استراحت (آف)';
+      title = 'استراحت';
       sTime = '';
       eTime = '';
       color = '#06b6d4';
     }
 
-    // Check if the last step is of the same type -> increment duration, or add new single-day step
-    setSteps((prev) => {
-      if (prev.length > 0 && prev[prev.length - 1].type === type) {
-        const last = prev[prev.length - 1];
-        const updated = [...prev];
-        updated[updated.length - 1] = {
-          ...last,
-          durationDays: last.durationDays + 1,
+    setSteps((prev) => [
+      ...prev,
+      {
+        id: `step-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+        title,
+        type,
+        durationDays: 1,
+        startTime: sTime,
+        endTime: eTime,
+        color,
+      },
+    ]);
+  };
+
+  // Convert compact steps to flat daily array for interactive tapping
+  const flatDays: {
+    dayIndex: number;
+    stepId: string;
+    stepIndex: number;
+    subDayIndex: number;
+    type: ShiftPatternStep['type'];
+    title: string;
+    startTime: string;
+    endTime: string;
+    color: string;
+  }[] = [];
+
+  let dayCounter = 0;
+  steps.forEach((step, sIdx) => {
+    const dur = Math.max(1, step.durationDays || 1);
+    for (let d = 0; d < dur; d++) {
+      dayCounter++;
+      flatDays.push({
+        dayIndex: dayCounter,
+        stepId: step.id,
+        stepIndex: sIdx,
+        subDayIndex: d,
+        type: step.type,
+        title: step.title,
+        startTime: step.startTime,
+        endTime: step.endTime,
+        color: step.color,
+      });
+    }
+  });
+
+  // Cycle a single flat day on tap (روزکار ➡️ عصرکار ➡️ شب‌کار ➡️ ۲۴س ➡️ استراحت ➡️ روزکار)
+  const handleCycleFlatDay = (flatIndex: number) => {
+    const dayOrder: ShiftPatternStep['type'][] = ['day', 'evening', 'night', '24h', 'off'];
+    const currentFlat = flatDays[flatIndex];
+    if (!currentFlat) return;
+
+    const curType = currentFlat.type;
+    const nextType = dayOrder[(dayOrder.indexOf(curType) + 1) % dayOrder.length];
+
+    // Reconstruct steps
+    const newFlatList = flatDays.map((fd, idx) => {
+      if (idx === flatIndex) {
+        let t = 'روزکار';
+        let c = '#10b981';
+        let sT = defaultDayStart;
+        let eT = defaultDayEnd;
+        if (nextType === 'evening') {
+          t = 'عصرکار';
+          c = '#f59e0b';
+          sT = defaultEveStart;
+          eT = defaultEveEnd;
+        } else if (nextType === 'night') {
+          t = 'شب‌کار';
+          c = '#4f46e5';
+          sT = defaultNightStart;
+          eT = defaultNightEnd;
+        } else if (nextType === '24h') {
+          t = 'شیفت ۲۴س';
+          c = '#8b5cf6';
+          sT = '08:00';
+          eT = '08:00';
+        } else if (nextType === 'off') {
+          t = 'استراحت';
+          c = '#06b6d4';
+          sT = '';
+          eT = '';
+        }
+        return {
+          ...fd,
+          type: nextType,
+          title: t,
+          color: c,
+          startTime: sT,
+          endTime: eT,
         };
-        return updated;
       }
-      return [
-        ...prev,
-        {
-          id: `step-${Date.now()}-${Math.random()}`,
-          title,
-          type,
-          durationDays: 1,
-          startTime: sTime,
-          endTime: eTime,
-          color,
-        },
-      ];
+      return fd;
     });
+
+    // Compact consecutive identical types into steps
+    const compacted: ShiftPatternStep[] = [];
+    newFlatList.forEach((item) => {
+      if (compacted.length > 0 && compacted[compacted.length - 1].type === item.type) {
+        compacted[compacted.length - 1].durationDays += 1;
+      } else {
+        compacted.push({
+          id: `step-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+          title: item.title,
+          type: item.type,
+          durationDays: 1,
+          startTime: item.startTime,
+          endTime: item.endTime,
+          color: item.color,
+        });
+      }
+    });
+
+    setSteps(compacted);
+  };
+
+  // Remove a specific day by flat index
+  const handleRemoveFlatDay = (flatIndex: number) => {
+    if (flatDays.length <= 1) return;
+    const remaining = flatDays.filter((_, idx) => idx !== flatIndex);
+    const compacted: ShiftPatternStep[] = [];
+    remaining.forEach((item) => {
+      if (compacted.length > 0 && compacted[compacted.length - 1].type === item.type) {
+        compacted[compacted.length - 1].durationDays += 1;
+      } else {
+        compacted.push({
+          id: `step-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+          title: item.title,
+          type: item.type,
+          durationDays: 1,
+          startTime: item.startTime,
+          endTime: item.endTime,
+          color: item.color,
+        });
+      }
+    });
+    setSteps(compacted);
   };
 
   const handleClearSteps = () => {
     setSteps([]);
+  };
+
+  // Duplicate cycle
+  const handleDuplicateCycle = () => {
+    if (steps.length === 0) return;
+    setSteps([...steps, ...steps.map((s, idx) => ({ ...s, id: `step-dup-${Date.now()}-${idx}` }))]);
   };
 
   // Step manipulation
@@ -241,37 +360,26 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
     0
   );
 
-  const [templateSaveError, setTemplateSaveError] = useState<string | null>(null);
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setTemplateSaveError(null);
 
     if (!personName.trim()) {
       alert('لطفاً نام شخص یا دارنده الگو را وارد کنید.');
       return;
     }
     if (steps.length === 0) {
-      alert('الگو باید حداقل دارای یک گام باشد.');
+      alert('الگو باید حداقل دارای یک روز یا گام کاری باشد.');
       return;
     }
 
+    // Automatically check if pattern is unique and add it to quick presets list
     if (saveAsQuickPreset) {
-      const saveResult = saveCustomPresetTemplate(
-        profileName || `الگوی ${personName.trim()}`,
-        `الگوی سفارشی ساخته شده برای ${personName.trim()}`,
-        steps
-      );
-      if (!saveResult.success) {
-        setTemplateSaveError(saveResult.error || 'این الگو قبلاً در لیست الگوهای سریع وجود دارد.');
-        alert(saveResult.error || 'الگوی تکراری نمی‌تواند به لیست الگوهای سریع اضافه شود.');
-        return;
-      }
+      autoRegisterPatternIfNew(personName || profileName, steps);
     }
 
     const savedProfile: ShiftProfile = {
       id: initialProfile?.id || `profile-${Date.now()}`,
-      name: profileName || `شیفت ${personName}`,
+      name: profileName || `شیفت ${personName.trim()}`,
       personName: personName.trim(),
       companyName: companyName.trim(),
       isSelf: initialProfile?.isSelf ?? false,
@@ -318,7 +426,7 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
                 {initialProfile ? 'ویرایش و شخصی‌سازی الگوی شیفت' : 'تعریف الگوی جدید برای خود / دوست'}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                تنظیم دقیق تاریخ مبدأ، تعداد روزهای کار و استراحت، و ساعات شروع و پایان
+                تعیین نوبت‌ها با ضربه زدن، تنظیم تاریخ مبدأ، و ذخیره خودکار الگوهای جدید
               </p>
             </div>
           </div>
@@ -336,10 +444,10 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
             <Sparkles className="w-4 h-4 text-amber-500" />
             <div>
               <span className="text-xs font-black text-blue-950 dark:text-sky-200 block">
-                انتخاب سریع نوع الگو
+                انتخاب از الگوهای آماده یا الگوهای سریع
               </span>
               <span className="text-[11px] text-blue-800/80 dark:text-sky-400">
-                برای اعمال فوری چرخه شیفت، از منوی بازشونده زیر الگوی کاری خود را انتخاب فرمایید:
+                می‌توانید یکی از الگوهای رایج را انتخاب نمایید یا در بخش پایین با کلیک روی کلمات الگوی اختصاصی خود را بسازید:
               </span>
             </div>
           </div>
@@ -359,7 +467,7 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
                   <span className="text-xs font-black text-slate-900 dark:text-white block truncate">
                     {presetList.find((p) => p.id === selectedPresetId)?.name
                       ? `الگوی انتخاب‌شده: ${presetList.find((p) => p.id === selectedPresetId)?.name}`
-                      : '▼ برای انتخاب سریع الگو کلیک کنید...'}
+                      : '▼ برای انتخاب از الگوهای آماده کلیک کنید...'}
                   </span>
                   <span className="text-[10px] text-slate-500 dark:text-slate-400 block truncate">
                     {presetList.find((p) => p.id === selectedPresetId)?.description ||
@@ -427,7 +535,6 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
                                 {preset.description}
                               </p>
                             )}
-                            {/* Visual Shift Steps Pills */}
                             <div className="flex items-center gap-1 flex-wrap pt-0.5">
                               {preset.steps.map((step, sIdx) => (
                                 <span
@@ -460,7 +567,7 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
                   {filteredPresets.some((p) => p.isCustom) && (
                     <>
                       <div className="text-[10px] font-black text-slate-400 px-2 pt-2">
-                        👤 الگوهای شخصی و سفارشی شما:
+                        👤 الگوهای شخصی و سریع اضافه شده:
                       </div>
                       {filteredPresets
                         .filter((p) => p.isCustom)
@@ -515,7 +622,7 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
                                   type="button"
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    if (window.confirm(`آیا از حذف الگوی «${preset.name}» اطمینان دارید؟`)) {
+                                    if (confirm(`آیا از حذف الگوی «${preset.name}» اطمینان دارید؟`)) {
                                       deleteCustomPresetTemplate(preset.id);
                                       setPresetList(getAllPresetTemplates());
                                     }
@@ -727,84 +834,185 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
             )}
           </div>
 
-          {/* 4. One-Click Rapid Shift Builder & Shift Hours Settings */}
-          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+          {/* 4. One-Click Rapid Shift Builder (ضربه‌زدن روی کلمات روزکاری، عصرکاری، شب‌کاری، ۲۴س، استراحت) */}
+          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border-2 border-emerald-500/40 dark:border-emerald-700/50 shadow-md space-y-3.5">
             <div className="flex items-center justify-between flex-wrap gap-2">
               <div>
                 <span className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-                  <Clock className="w-4 h-4 text-blue-900 dark:text-sky-400" />
-                  <span>ساخت سریع الگو با کلیک‌های متوالی (۱ کلیک = ۱ نوبت):</span>
+                  <Clock className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  <span>تعیین الگو با ضربه زدن روی نوبت‌ها (۱ ضربه = ۱ روز نوبت):</span>
                 </span>
-                <span className="text-[11px] text-slate-400">
-                  مثلاً با ۲ بار زدن «روزکار» و ۲ بار زدن «شب‌کار» و ۴ بار زدن «استراحت»، الگوی ۸ روزه شما ساخته می‌شود.
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 block mt-0.5">
+                  با زدن روی هر دکمه، آن نوبت به ترتیب به چرخه اضافه می‌شود (مثلاً ۲ بار روزکاری، ۲ بار شب‌کاری، ۴ بار استراحت):
                 </span>
               </div>
 
-              <button
-                type="button"
-                onClick={handleClearSteps}
-                className="px-2.5 py-1 text-[11px] font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 rounded-lg transition flex items-center gap-1"
-              >
-                <RotateCcw className="w-3 h-3" />
-                <span>پاکسازی گام‌ها</span>
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleDuplicateCycle}
+                  disabled={steps.length === 0}
+                  className="px-2.5 py-1 text-[11px] font-bold text-blue-700 dark:text-sky-300 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 rounded-lg transition flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                  title="تکرار مجدد همین چرخه"
+                >
+                  <Repeat className="w-3 h-3" />
+                  <span>تکرار چرخه</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleClearSteps}
+                  className="px-2.5 py-1 text-[11px] font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 rounded-lg transition flex items-center gap-1 cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>پاکسازی و شروع مجدد</span>
+                </button>
+              </div>
             </div>
 
-            {/* Quick action buttons */}
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+            {/* Prominent Tap Buttons */}
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
               <button
                 type="button"
                 onClick={() => handleQuickAddSingleShift('day')}
-                className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800/80 text-emerald-800 dark:text-emerald-300 font-black text-xs flex flex-col items-center gap-1 transition shadow-xs cursor-pointer active:scale-95"
+                className="p-3 rounded-2xl bg-emerald-100 dark:bg-emerald-950/70 hover:bg-emerald-200 dark:hover:bg-emerald-900 border-2 border-emerald-500 dark:border-emerald-600 text-emerald-900 dark:text-emerald-200 font-black text-xs flex flex-col items-center gap-1 transition shadow-sm cursor-pointer active:scale-95"
               >
-                <Sun className="w-4 h-4 text-emerald-600" />
-                <span>+ ۱ روزکار</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleQuickAddSingleShift('night')}
-                className="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800/80 text-indigo-800 dark:text-indigo-300 font-black text-xs flex flex-col items-center gap-1 transition shadow-xs cursor-pointer active:scale-95"
-              >
-                <Moon className="w-4 h-4 text-indigo-600" />
-                <span>+ ۱ شب‌کار</span>
+                <Sun className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+                <span className="text-sm font-black">☀️ روزکاری</span>
+                <span className="text-[10px] opacity-75 font-normal">ساعت ۰۷:۰۰ تا ۱۹:۰۰</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleQuickAddSingleShift('evening')}
-                className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/60 border border-amber-200 dark:border-amber-800/80 text-amber-800 dark:text-amber-300 font-black text-xs flex flex-col items-center gap-1 transition shadow-xs cursor-pointer active:scale-95"
+                className="p-3 rounded-2xl bg-amber-100 dark:bg-amber-950/70 hover:bg-amber-200 dark:hover:bg-amber-900 border-2 border-amber-500 dark:border-amber-600 text-amber-900 dark:text-amber-200 font-black text-xs flex flex-col items-center gap-1 transition shadow-sm cursor-pointer active:scale-95"
               >
-                <Sun className="w-4 h-4 text-amber-600" />
-                <span>+ ۱ عصرکار</span>
+                <Sun className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+                <span className="text-sm font-black">🌇 عصرکاری</span>
+                <span className="text-[10px] opacity-75 font-normal">ساعت ۱۵:۰۰ تا ۲۳:۰۰</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleQuickAddSingleShift('night')}
+                className="p-3 rounded-2xl bg-indigo-100 dark:bg-indigo-950/70 hover:bg-indigo-200 dark:hover:bg-indigo-900 border-2 border-indigo-500 dark:border-indigo-600 text-indigo-900 dark:text-indigo-200 font-black text-xs flex flex-col items-center gap-1 transition shadow-sm cursor-pointer active:scale-95"
+              >
+                <Moon className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+                <span className="text-sm font-black">🌙 شب‌کاری</span>
+                <span className="text-[10px] opacity-75 font-normal">ساعت ۱۹:۰۰ تا ۰۷:۰۰</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleQuickAddSingleShift('24h')}
-                className="p-2.5 rounded-xl bg-purple-50 dark:bg-purple-950/50 hover:bg-purple-100 dark:hover:bg-purple-900/60 border border-purple-200 dark:border-purple-800/80 text-purple-800 dark:text-purple-300 font-black text-xs flex flex-col items-center gap-1 transition shadow-xs cursor-pointer active:scale-95"
+                className="p-3 rounded-2xl bg-purple-100 dark:bg-purple-950/70 hover:bg-purple-200 dark:hover:bg-purple-900 border-2 border-purple-500 dark:border-purple-600 text-purple-900 dark:text-purple-200 font-black text-xs flex flex-col items-center gap-1 transition shadow-sm cursor-pointer active:scale-95"
               >
-                <Clock className="w-4 h-4 text-purple-600" />
-                <span>+ ۱ شیفت ۲۴س</span>
+                <Clock className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+                <span className="text-sm font-black">⏰ ۲۴ ساعته</span>
+                <span className="text-[10px] opacity-75 font-normal">شبانه روز کامل</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleQuickAddSingleShift('off')}
-                className="p-2.5 rounded-xl bg-cyan-50 dark:bg-cyan-950/50 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 border border-cyan-200 dark:border-cyan-800/80 text-cyan-800 dark:text-cyan-300 font-black text-xs flex flex-col items-center gap-1 transition shadow-xs cursor-pointer active:scale-95"
+                className="p-3 rounded-2xl bg-cyan-100 dark:bg-cyan-950/70 hover:bg-cyan-200 dark:hover:bg-cyan-900 border-2 border-cyan-500 dark:border-cyan-600 text-cyan-900 dark:text-cyan-200 font-black text-xs flex flex-col items-center gap-1 transition shadow-sm cursor-pointer active:scale-95"
               >
-                <Coffee className="w-4 h-4 text-cyan-600" />
-                <span>+ ۱ استراحت (آف)</span>
+                <Coffee className="w-5 h-5 text-cyan-600 dark:text-cyan-400" />
+                <span className="text-sm font-black">🏖️ استراحت</span>
+                <span className="text-[10px] opacity-75 font-normal">آف / تعطیل</span>
               </button>
+            </div>
+
+            {/* Interactive Day-by-Day Ribbon (نوار روزهای چرخه) */}
+            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
+              <div className="flex items-center justify-between flex-wrap gap-1">
+                <span className="text-xs font-black text-slate-800 dark:text-slate-200 flex items-center gap-1">
+                  <span>نوار توالی روزهای چرخه ({toPersianDigits(flatDays.length)} روز):</span>
+                </span>
+                <span className="text-[10px] text-blue-600 dark:text-sky-400 font-bold">
+                  💡 برای تغییر نوع نوبت، روی هر روز کلیک کنید
+                </span>
+              </div>
+
+              {flatDays.length === 0 ? (
+                <div className="p-4 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 text-center space-y-1">
+                  <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                    هنوز نوبتی به چرخه اضافه نشده است!
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    روی دکمه‌های بالا (روزکاری، عصرکاری، شب‌کاری یا استراحت) ضربه بزنید تا چرخه‌تان ساخته شود.
+                  </p>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-2 pt-1">
+                  {flatDays.map((fd, idx) => {
+                    const isDay = fd.type === 'day';
+                    const isEve = fd.type === 'evening';
+                    const isNight = fd.type === 'night';
+                    const is24 = fd.type === '24h';
+                    const isOff = fd.type === 'off';
+
+                    return (
+                      <div
+                        key={`flat-${idx}`}
+                        onClick={() => handleCycleFlatDay(idx)}
+                        className={`relative group shrink-0 p-2 rounded-2xl border-2 transition-all cursor-pointer select-none text-center min-w-[76px] hover:scale-105 shadow-xs ${
+                          isDay
+                            ? 'bg-emerald-50 dark:bg-emerald-950/80 border-emerald-400 text-emerald-900 dark:text-emerald-200'
+                            : isEve
+                            ? 'bg-amber-50 dark:bg-amber-950/80 border-amber-400 text-amber-900 dark:text-amber-200'
+                            : isNight
+                            ? 'bg-indigo-50 dark:bg-indigo-950/80 border-indigo-400 text-indigo-900 dark:text-indigo-200'
+                            : is24
+                            ? 'bg-purple-50 dark:bg-purple-950/80 border-purple-400 text-purple-900 dark:text-purple-200'
+                            : 'bg-cyan-50 dark:bg-cyan-950/80 border-cyan-400 text-cyan-900 dark:text-cyan-200'
+                        }`}
+                        title="برای تغییر نوع شیفت کلیک کنید"
+                      >
+                        <span className="block text-[10px] font-bold opacity-75">
+                          روز {toPersianDigits(fd.dayIndex)}
+                        </span>
+                        <span className="block text-xs font-black my-0.5">
+                          {isDay
+                            ? '☀️ روزکار'
+                            : isEve
+                            ? '🌇 عصرکار'
+                            : isNight
+                            ? '🌙 شب‌کار'
+                            : is24
+                            ? '⏰ ۲۴س'
+                            : '🏖️ استراحت'}
+                        </span>
+                        <span className="block text-[9px] opacity-70 truncate">
+                          {fd.startTime && fd.endTime ? `${fd.startTime}` : 'آف'}
+                        </span>
+
+                        {/* Quick Delete Day Button */}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleRemoveFlatDay(idx);
+                          }}
+                          className="absolute -top-1.5 -left-1.5 w-4 h-4 bg-rose-500 hover:bg-rose-600 text-white rounded-full flex items-center justify-center text-[10px] font-black shadow-xs opacity-0 group-hover:opacity-100 transition"
+                          title="حذف این روز"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
 
-          {/* 5. Sequence Steps Detailed List */}
+          {/* 5. Sequence Steps Detailed List (ویرایش ساعات و رنگ‌ها) */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <label className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                 <Layers className="w-4 h-4 text-blue-900 dark:text-sky-400" />
-                <span>گام‌های چرخه شیفت (طول کل چرخه: {toPersianDigits(totalCycleLength)} روز)</span>
+                <span>تنظیمات ساعات و گام‌های چرخه (طول چرخه: {toPersianDigits(totalCycleLength)} روز)</span>
               </label>
               <button
                 type="button"
@@ -908,61 +1116,40 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
                             endTime: eTime,
                           });
                         }}
-                        className="w-full px-2 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold"
+                        className="w-full px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs"
                       >
-                        <option value="day">☀️ روزکار (۱۲ یا ۸ ساعته)</option>
-                        <option value="night">🌙 شب‌کار (۱۲ یا ۸ ساعته)</option>
-                        <option value="evening">🌇 عصرکار (۸ ساعته)</option>
-                        <option value="24h">⏱️ ۲۴ ساعته (شبانه روزی)</option>
-                        <option value="off">☕ استراحت / آف (Off)</option>
+                        <option value="day">☀️ روزکار</option>
+                        <option value="evening">🌇 عصرکار</option>
+                        <option value="night">🌙 شب‌کار</option>
+                        <option value="24h">⏰ ۲۴ ساعته</option>
+                        <option value="off">🏖️ استراحت (آف)</option>
                       </select>
                     </div>
 
                     <div>
-                      <span className="text-[10px] text-slate-400 block mb-0.5">ساعات شیفت:</span>
-                      {step.type === 'off' ? (
-                        <div className="px-2 py-1 bg-slate-100 dark:bg-slate-800 rounded-lg text-slate-400 text-xs">
-                          استراحت / تعطیل
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-1">
-                          <input
-                            type="time"
-                            value={step.startTime}
-                            onChange={(e) =>
-                              handleUpdateStep(step.id, {
-                                startTime: e.target.value,
-                              })
-                            }
-                            className="px-2 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono w-1/2"
-                          />
-                          <span className="text-slate-400 text-[10px]">تا</span>
-                          <input
-                            type="time"
-                            value={step.endTime}
-                            onChange={(e) =>
-                              handleUpdateStep(step.id, {
-                                endTime: e.target.value,
-                              })
-                            }
-                            className="px-2 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono w-1/2"
-                          />
-                        </div>
-                      )}
+                      <span className="text-[10px] text-slate-400 block mb-0.5">ساعت شروع نوبت:</span>
+                      <input
+                        type="time"
+                        value={step.startTime}
+                        disabled={step.type === 'off'}
+                        onChange={(e) =>
+                          handleUpdateStep(step.id, { startTime: e.target.value })
+                        }
+                        className="w-full px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs disabled:opacity-40"
+                      />
                     </div>
 
                     <div>
-                      <span className="text-[10px] text-slate-400 block mb-0.5">رنگ در تقویم:</span>
-                      <div className="flex items-center gap-1.5">
-                        <input
-                          type="color"
-                          value={step.color}
-                          onChange={(e) =>
-                            handleUpdateStep(step.id, { color: e.target.value })
-                          }
-                          className="w-7 h-7 rounded-lg cursor-pointer border border-slate-200 dark:border-slate-700 p-0.5 bg-transparent"
-                        />
-                      </div>
+                      <span className="text-[10px] text-slate-400 block mb-0.5">ساعت پایان نوبت:</span>
+                      <input
+                        type="time"
+                        value={step.endTime}
+                        disabled={step.type === 'off'}
+                        onChange={(e) =>
+                          handleUpdateStep(step.id, { endTime: e.target.value })
+                        }
+                        className="w-full px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs disabled:opacity-40"
+                      />
                     </div>
                   </div>
                 </div>
@@ -970,34 +1157,40 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
             </div>
           </div>
 
-          {/* 6. Save as Quick Preset Option */}
-          <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-200 dark:border-slate-800 flex items-center justify-between">
-            <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-700 dark:text-slate-300">
+          {/* Auto Quick Presets Note */}
+          <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 rounded-2xl border border-emerald-200 dark:border-emerald-900/60 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-emerald-900 dark:text-emerald-300 text-xs font-bold">
+              <Sparkles className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>
+                در صورت جدید بودن این الگو، به طور خودکار به لیست الگوهای سریع اضافه خواهد شد تا همیشه در دسترس باشد.
+              </span>
+            </div>
+            <label className="flex items-center gap-1 text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer shrink-0">
               <input
                 type="checkbox"
                 checked={saveAsQuickPreset}
                 onChange={(e) => setSaveAsQuickPreset(e.target.checked)}
-                className="rounded border-slate-300 text-blue-900 focus:ring-blue-900 w-4 h-4"
+                className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
               />
-              <span>ذخیره این الگو در لیست الگوهای آماده و سریع (جهت استفاده‌های بعدی)</span>
+              <span>ذخیره در الگوهای سریع</span>
             </label>
           </div>
 
-          {/* 7. Action Buttons */}
-          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
+          {/* Action buttons */}
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition"
+              className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-800 transition"
             >
               انصراف
             </button>
             <button
               type="submit"
-              className="px-6 py-2.5 bg-blue-900 hover:bg-blue-800 text-white text-xs font-black rounded-xl shadow-md transition flex items-center gap-2 cursor-pointer"
+              className="px-5 py-2.5 rounded-xl bg-blue-900 hover:bg-blue-800 text-white text-xs font-black shadow-md transition flex items-center gap-1.5 cursor-pointer"
             >
               <Save className="w-4 h-4" />
-              <span>ثبت و ذخیره نهایی الگو</span>
+              <span>ذخیره و اعمال الگوی نوبت‌کاری</span>
             </button>
           </div>
         </form>

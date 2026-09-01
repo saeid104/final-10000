@@ -835,7 +835,7 @@ export default function App() {
             <span className="text-[10px]">جابجایی</span>
           </button>
 
-          {/* Tab 3: Transit & Snapp */}
+          {/* Tab 3: Transit & Transportation */}
           <button
             id="nav-tab-transit"
             onClick={() => navigateToTab('transit')}
@@ -854,7 +854,7 @@ export default function App() {
             >
               <Car className="w-4 h-4 text-amber-600 dark:text-amber-400" />
             </div>
-            <span className="text-[10px]">سرویس و اسنپ</span>
+            <span className="text-[10px]">سرویس و حمل و نقل</span>
           </button>
 
           {/* Tab 4: Workshops & Group Roster Matrix */}

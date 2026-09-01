@@ -389,7 +389,7 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-2 px-3 py-1 bg-blue-500/20 rounded-full text-sky-200 text-xs font-bold border border-blue-400/30">
               <Bus className="w-3.5 h-3.5 text-sky-300" />
-              <span>مدیریت هوشمند ایاب و ذهاب، سرویس‌ها و اسنپ</span>
+              <span>مدیریت هوشمند سرویس و حمل و نقل</span>
             </div>
             <h2 className="text-xl sm:text-2xl font-black">
               ثبت چند راننده سرویس و مدیریت هزینه‌های ایاب و ذهاب

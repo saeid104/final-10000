@@ -225,13 +225,17 @@ export const RosterTab: React.FC<RosterTabProps> = ({
   // Individual Swap / Leave CRUD
   const handleSaveOverride = (override: WorkshopDayOverride) => {
     setWorkshopOverrides((prev) => {
-      const idx = prev.findIndex((o) => o.id === override.id);
-      if (idx >= 0) {
-        const next = [...prev];
-        next[idx] = override;
-        return next;
-      }
-      return [...prev, override];
+      // Clean previous override for the exact same staff member on this date if exists
+      const filtered = prev.filter(
+        (o) =>
+          !(
+            o.staffId === override.staffId &&
+            Number(o.jalaliYear) === Number(override.jalaliYear) &&
+            Number(o.jalaliMonth) === Number(override.jalaliMonth) &&
+            Number(o.jalaliDay) === Number(override.jalaliDay)
+          )
+      );
+      return [...filtered, override];
     });
   };
 
@@ -284,9 +288,9 @@ export const RosterTab: React.FC<RosterTabProps> = ({
       const override = workshopOverrides.find(
         (o) =>
           o.staffId === member.id &&
-          o.jalaliYear === currentYear &&
-          o.jalaliMonth === currentMonth &&
-          o.jalaliDay === day
+          Number(o.jalaliYear) === Number(currentYear) &&
+          Number(o.jalaliMonth) === Number(currentMonth) &&
+          Number(o.jalaliDay) === Number(day)
       );
 
       if (override) {

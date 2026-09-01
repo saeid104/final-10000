@@ -30,6 +30,8 @@ import {
   RotateCcw,
   BookOpen,
   CalendarCheck2,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import {
   Workshop,
@@ -425,13 +427,13 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
       workshopId: selectedStaffForAction.workshopId,
       staffId: selectedStaffForAction.id,
       staffName: selectedStaffForAction.name,
-      jalaliYear: actionYear,
-      jalaliMonth: actionMonth,
-      jalaliDay: actionDay,
+      jalaliYear: Number(actionYear),
+      jalaliMonth: Number(actionMonth),
+      jalaliDay: Number(actionDay),
       type: actionType,
       leaveType: actionType === 'leave' ? actionLeaveType : undefined,
-      hourlyLeaveHours: actionType === 'leave' && actionLeaveType === 'hourly' ? actionHourlyHours : undefined,
-      overtimeHours: actionType === 'overtime' ? actionOvertimeHours : undefined,
+      hourlyLeaveHours: actionType === 'leave' && actionLeaveType === 'hourly' ? Number(actionHourlyHours) : undefined,
+      overtimeHours: actionType === 'overtime' ? Number(actionOvertimeHours) : undefined,
       swapWithStaffId: actionSwapWithStaffId || undefined,
       swapWithStaffName: swapPartnerName,
       notes: actionNotes.trim() || undefined,
@@ -1329,112 +1331,331 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
                 </button>
               </div>
 
-              {/* Target Date with Weekday info and quick selection */}
-              <div className="space-y-2 bg-slate-50 dark:bg-slate-800/60 p-3 rounded-2xl border border-slate-200 dark:border-slate-700">
-                <div className="flex items-center justify-between">
-                  <label className="font-black text-slate-800 dark:text-slate-200 text-xs flex items-center gap-1.5">
-                    <Calendar className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400" />
-                    <span>تاریخ دقیق شیفت مورد نظر:</span>
-                  </label>
-                  <span className="text-[11px] font-black px-2 py-0.5 rounded-lg bg-blue-100 dark:bg-blue-950/70 text-blue-700 dark:text-sky-300">
-                    {WEEKDAY_NAMES_FA[getWeekdayIndex({ year: actionYear, month: actionMonth, day: actionDay })]}، {toPersianDigits(actionDay)} {MONTH_NAMES_FA[actionMonth - 1]} {toPersianDigits(actionYear)}
-                  </span>
-                </div>
+              {/* Target Date with Visual Monthly Calendar Grid & Shift status */}
+              {(() => {
+                const daysInActionM = getDaysInJalaliMonth(actionYear, actionMonth);
+                const firstDayWd = getWeekdayIndex({ year: actionYear, month: actionMonth, day: 1 });
+                const staffGroup = selectedStaffForAction
+                  ? rosterConfig.groups.find((g) => g.id === selectedStaffForAction.groupId)
+                  : undefined;
+                const scheduledShiftOnActionDate =
+                  selectedStaffForAction && staffGroup
+                    ? getGroupShiftForDate(rosterConfig, staffGroup, {
+                        year: Number(actionYear),
+                        month: Number(actionMonth),
+                        day: Number(actionDay),
+                      })
+                    : 'OFF';
 
-                <div className="grid grid-cols-3 gap-2">
-                  <div>
-                    <label className="font-bold text-slate-600 dark:text-slate-400 block mb-1 text-[11px]">روز ماه (۱ تا ۳۱):</label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={getDaysInJalaliMonth(actionYear, actionMonth)}
-                      value={actionDay}
-                      onChange={(e) => {
-                        const val = parseInt(e.target.value, 10) || 1;
-                        const maxD = getDaysInJalaliMonth(actionYear, actionMonth);
-                        setActionDay(Math.min(Math.max(val, 1), maxD));
-                      }}
-                      className="w-full p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-center font-black"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-bold text-slate-600 dark:text-slate-400 block mb-1 text-[11px]">ماه:</label>
-                    <select
-                      value={actionMonth}
-                      onChange={(e) => {
-                        const m = parseInt(e.target.value, 10);
-                        setActionMonth(m);
-                        const maxD = getDaysInJalaliMonth(actionYear, m);
-                        if (actionDay > maxD) setActionDay(maxD);
-                      }}
-                      className="w-full p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold"
+                const existingOverrideOnActionDate = selectedStaffForAction
+                  ? workshopOverrides.find(
+                      (o) =>
+                        o.staffId === selectedStaffForAction.id &&
+                        Number(o.jalaliYear) === Number(actionYear) &&
+                        Number(o.jalaliMonth) === Number(actionMonth) &&
+                        Number(o.jalaliDay) === Number(actionDay)
+                    )
+                  : undefined;
+
+                const staffAllRegisteredOverrides = selectedStaffForAction
+                  ? workshopOverrides.filter((o) => o.staffId === selectedStaffForAction.id)
+                  : [];
+
+                return (
+                  <div className="space-y-2.5">
+                    {/* Visual Month Calendar Picker Box */}
+                    <div className="bg-slate-50 dark:bg-slate-800/70 p-3 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-2.5">
+                      {/* Calendar Header with navigation and selectors */}
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-1.5">
+                          <Calendar className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+                          <span className="text-xs font-black text-slate-800 dark:text-slate-100">
+                            انتخاب تاریخ از تقویم:
+                          </span>
+                        </div>
+
+                        {/* Month & Year Controls */}
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (actionMonth === 1) {
+                                const newY = actionYear - 1;
+                                const newM = 12;
+                                setActionYear(newY);
+                                setActionMonth(newM);
+                                const maxD = getDaysInJalaliMonth(newY, newM);
+                                if (actionDay > maxD) setActionDay(maxD);
+                              } else {
+                                const newM = actionMonth - 1;
+                                setActionMonth(newM);
+                                const maxD = getDaysInJalaliMonth(actionYear, newM);
+                                if (actionDay > maxD) setActionDay(maxD);
+                              }
+                            }}
+                            className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition cursor-pointer"
+                            title="ماه قبل"
+                          >
+                            <ChevronRight className="w-3.5 h-3.5" />
+                          </button>
+
+                          <select
+                            value={actionMonth}
+                            onChange={(e) => {
+                              const m = parseInt(e.target.value, 10);
+                              setActionMonth(m);
+                              const maxD = getDaysInJalaliMonth(actionYear, m);
+                              if (actionDay > maxD) setActionDay(maxD);
+                            }}
+                            className="p-1 text-[11px] font-bold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 cursor-pointer"
+                          >
+                            {MONTH_NAMES_FA.map((m, idx) => (
+                              <option key={idx} value={idx + 1}>
+                                {m}
+                              </option>
+                            ))}
+                          </select>
+
+                          <select
+                            value={actionYear}
+                            onChange={(e) => {
+                              const y = parseInt(e.target.value, 10);
+                              setActionYear(y);
+                              const maxD = getDaysInJalaliMonth(y, actionMonth);
+                              if (actionDay > maxD) setActionDay(maxD);
+                            }}
+                            className="p-1 text-[11px] font-bold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 cursor-pointer"
+                          >
+                            {[1403, 1404, 1405, 1406, 1407, 1408].map((y) => (
+                              <option key={y} value={y}>
+                                {toPersianDigits(y)}
+                              </option>
+                            ))}
+                          </select>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (actionMonth === 12) {
+                                const newY = actionYear + 1;
+                                const newM = 1;
+                                setActionYear(newY);
+                                setActionMonth(newM);
+                                const maxD = getDaysInJalaliMonth(newY, newM);
+                                if (actionDay > maxD) setActionDay(maxD);
+                              } else {
+                                const newM = actionMonth + 1;
+                                setActionMonth(newM);
+                                const maxD = getDaysInJalaliMonth(actionYear, newM);
+                                if (actionDay > maxD) setActionDay(maxD);
+                              }
+                            }}
+                            className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition cursor-pointer"
+                            title="ماه بعد"
+                          >
+                            <ChevronLeft className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Weekday headers */}
+                      <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-slate-400 dark:text-slate-500">
+                        {['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'].map((w, idx) => (
+                          <div key={idx} className="py-0.5">{w}</div>
+                        ))}
+                      </div>
+
+                      {/* Day cells grid */}
+                      <div className="grid grid-cols-7 gap-1">
+                        {/* Empty padding cells for start of month */}
+                        {Array.from({ length: firstDayWd }).map((_, idx) => (
+                          <div key={`empty-${idx}`} className="h-9 rounded-lg bg-transparent pointer-events-none" />
+                        ))}
+
+                        {/* Month Days */}
+                        {Array.from({ length: daysInActionM }).map((_, idx) => {
+                          const d = idx + 1;
+                          const isSelected = d === actionDay;
+                          const isToday =
+                            d === today.day &&
+                            actionMonth === today.month &&
+                            actionYear === today.year;
+
+                          const dayShift = staffGroup
+                            ? getGroupShiftForDate(rosterConfig, staffGroup, {
+                                year: actionYear,
+                                month: actionMonth,
+                                day: d,
+                              })
+                            : 'OFF';
+
+                          const dayOverride = selectedStaffForAction
+                            ? workshopOverrides.find(
+                                (o) =>
+                                  o.staffId === selectedStaffForAction.id &&
+                                  Number(o.jalaliYear) === Number(actionYear) &&
+                                  Number(o.jalaliMonth) === Number(actionMonth) &&
+                                  Number(o.jalaliDay) === Number(d)
+                              )
+                            : undefined;
+
+                          return (
+                            <button
+                              key={d}
+                              type="button"
+                              onClick={() => setActionDay(d)}
+                              className={`h-10 rounded-lg p-0.5 flex flex-col items-center justify-between text-center transition cursor-pointer relative border ${
+                                isSelected
+                                  ? 'border-blue-600 dark:border-sky-400 bg-blue-100/70 dark:bg-sky-950 text-blue-900 dark:text-sky-200 ring-2 ring-blue-500/40 shadow-xs'
+                                  : isToday
+                                  ? 'border-emerald-400 bg-emerald-50/60 dark:bg-emerald-950/20 text-slate-800 dark:text-slate-100'
+                                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:border-blue-300'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between w-full px-0.5 text-[10px]">
+                                <span className={`font-black ${isSelected ? 'text-blue-900 dark:text-white' : ''}`}>
+                                  {toPersianDigits(d)}
+                                </span>
+                                <span className="text-[8px]">
+                                  {dayShift === 'DAY_12H' ? '☀️' : dayShift === 'NIGHT_12H' ? '🌙' : '🏖️'}
+                                </span>
+                              </div>
+
+                              {/* Active override pill or shift mini label */}
+                              {dayOverride ? (
+                                <span
+                                  className={`text-[7px] px-1 rounded font-black truncate w-full ${
+                                    dayOverride.type === 'leave'
+                                      ? 'bg-rose-500 text-white'
+                                      : dayOverride.type === 'swap'
+                                      ? 'bg-blue-600 text-white'
+                                      : 'bg-amber-500 text-white'
+                                  }`}
+                                >
+                                  {dayOverride.type === 'leave' ? 'مرخصی' : dayOverride.type === 'swap' ? 'جابجا' : 'اضافه'}
+                                </span>
+                              ) : (
+                                <span className="text-[7px] text-slate-400 font-bold truncate">
+                                  {dayShift === 'DAY_12H' ? 'روزکار' : dayShift === 'NIGHT_12H' ? 'شب‌کار' : 'استراحت'}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Quick Shortcuts */}
+                      <div className="flex items-center gap-1.5 pt-1 overflow-x-auto text-[11px]">
+                        <span className="text-slate-400 font-bold text-[10px] shrink-0">میانبرها:</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActionYear(today.year);
+                            setActionMonth(today.month);
+                            setActionDay(today.day);
+                          }}
+                          className={`px-2 py-0.5 rounded-lg border font-bold transition cursor-pointer shrink-0 ${
+                            actionDay === today.day && actionMonth === today.month && actionYear === today.year
+                              ? 'border-blue-500 bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-sky-300'
+                              : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          امروز ({WEEKDAY_NAMES_FA[getWeekdayIndex(today)]} {toPersianDigits(today.day)})
+                        </button>
+                        {/* Tomorrow shortcut */}
+                        {(() => {
+                          const daysInM = getDaysInJalaliMonth(today.year, today.month);
+                          const tomorrowDay = today.day + 1 <= daysInM ? today.day + 1 : 1;
+                          const tomorrowMonth =
+                            today.day + 1 <= daysInM ? today.month : today.month === 12 ? 1 : today.month + 1;
+                          const tomorrowYear =
+                            today.day + 1 > daysInM && today.month === 12 ? today.year + 1 : today.year;
+                          const tomorrowObj = { year: tomorrowYear, month: tomorrowMonth, day: tomorrowDay };
+                          const tomorrowW = WEEKDAY_NAMES_FA[getWeekdayIndex(tomorrowObj)];
+
+                          return (
+                            <button
+                              key="tomorrow"
+                              type="button"
+                              onClick={() => {
+                                setActionYear(tomorrowYear);
+                                setActionMonth(tomorrowMonth);
+                                setActionDay(tomorrowDay);
+                              }}
+                              className={`px-2 py-0.5 rounded-lg border font-bold transition cursor-pointer shrink-0 ${
+                                actionDay === tomorrowDay && actionMonth === tomorrowMonth && actionYear === tomorrowYear
+                                  ? 'border-blue-500 bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-sky-300'
+                                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                              }`}
+                            >
+                              فردا ({tomorrowW} {toPersianDigits(tomorrowDay)})
+                            </button>
+                          );
+                        })()}
+                      </div>
+                    </div>
+
+                    {/* Selected Day Status & Shift Card */}
+                    <div
+                      className={`p-3 rounded-2xl border transition ${
+                        scheduledShiftOnActionDate === 'DAY_12H'
+                          ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900/60'
+                          : scheduledShiftOnActionDate === 'NIGHT_12H'
+                          ? 'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-900/60'
+                          : 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900/60'
+                      }`}
                     >
-                      {MONTH_NAMES_FA.map((m, idx) => (
-                        <option key={idx} value={idx + 1}>
-                          {m}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="font-bold text-slate-600 dark:text-slate-400 block mb-1 text-[11px]">سال:</label>
-                    <input
-                      type="number"
-                      value={actionYear}
-                      onChange={(e) => setActionYear(parseInt(e.target.value, 10) || today.year)}
-                      className="w-full p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-center font-bold"
-                    />
-                  </div>
-                </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xl">
+                            {scheduledShiftOnActionDate === 'DAY_12H'
+                              ? '☀️'
+                              : scheduledShiftOnActionDate === 'NIGHT_12H'
+                              ? '🌙'
+                              : '🏖️'}
+                          </span>
+                          <div>
+                            <div className="text-xs font-black text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                              <span>
+                                {WEEKDAY_NAMES_FA[getWeekdayIndex({ year: actionYear, month: actionMonth, day: actionDay })]}
+                              </span>
+                              <span>
+                                {toPersianDigits(actionDay)} {MONTH_NAMES_FA[actionMonth - 1]} {toPersianDigits(actionYear)}
+                              </span>
+                              <span className="text-[10px] text-slate-500">
+                                ({staffGroup?.name || 'گروه'})
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
+                              شیفت رسمی گروه در این روز:{' '}
+                              <strong className="font-black text-slate-900 dark:text-white">
+                                {scheduledShiftOnActionDate === 'DAY_12H'
+                                  ? 'روزکار (۱۲ ساعته ۰۷:۰۰ الی ۱۹:۰۰)'
+                                  : scheduledShiftOnActionDate === 'NIGHT_12H'
+                                  ? 'شب‌کار (۱۲ ساعته ۱۹:۰۰ الی ۰۷:۰۰)'
+                                  : 'استراحت / آف'}
+                              </strong>
+                            </p>
+                          </div>
+                        </div>
 
-                {/* Quick Date Shortcuts */}
-                <div className="flex items-center gap-1.5 pt-1 overflow-x-auto text-[11px]">
-                  <span className="text-slate-400 font-bold text-[10px] shrink-0">میانبر:</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActionYear(today.year);
-                      setActionMonth(today.month);
-                      setActionDay(today.day);
-                    }}
-                    className={`px-2 py-0.5 rounded-lg border font-bold transition cursor-pointer shrink-0 ${
-                      actionDay === today.day && actionMonth === today.month && actionYear === today.year
-                        ? 'border-blue-500 bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-sky-300'
-                        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600'
-                    }`}
-                  >
-                    امروز ({WEEKDAY_NAMES_FA[getWeekdayIndex(today)]})
-                  </button>
-                  {/* Tomorrow shortcut */}
-                  {(() => {
-                    const daysInM = getDaysInJalaliMonth(today.year, today.month);
-                    const tomorrowDay = today.day + 1 <= daysInM ? today.day + 1 : 1;
-                    const tomorrowMonth = today.day + 1 <= daysInM ? today.month : (today.month === 12 ? 1 : today.month + 1);
-                    const tomorrowYear = (today.day + 1 > daysInM && today.month === 12) ? today.year + 1 : today.year;
-                    const tomorrowObj = { year: tomorrowYear, month: tomorrowMonth, day: tomorrowDay };
-                    const tomorrowW = WEEKDAY_NAMES_FA[getWeekdayIndex(tomorrowObj)];
-
-                    return (
-                      <button
-                        key="tomorrow"
-                        type="button"
-                        onClick={() => {
-                          setActionYear(tomorrowYear);
-                          setActionMonth(tomorrowMonth);
-                          setActionDay(tomorrowDay);
-                        }}
-                        className={`px-2 py-0.5 rounded-lg border font-bold transition cursor-pointer shrink-0 ${
-                          actionDay === tomorrowDay && actionMonth === tomorrowMonth && actionYear === tomorrowYear
-                            ? 'border-blue-500 bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-sky-300'
-                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600'
-                        }`}
-                      >
-                        فردا ({tomorrowW})
-                      </button>
-                    );
-                  })()}
-                </div>
-              </div>
+                        {/* If an override already exists on this day, provide delete action */}
+                        {existingOverrideOnActionDate && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteOverride(existingOverrideOnActionDate.id)}
+                            className="px-2 py-1 bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 hover:bg-rose-200 dark:hover:bg-rose-900 rounded-xl font-black text-[10px] flex items-center gap-1 cursor-pointer shrink-0 transition"
+                            title="حذف تغییر ثبت‌شده و بازگشت به روال عادی شیفت"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>حذف تغییر این روز</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Leave specific fields */}
               {actionType === 'leave' && (
@@ -1597,20 +1818,64 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
                   className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
                 />
               </div>
+
+              {/* Registered Overrides History for this staff member */}
+              {(() => {
+                const staffOverrides = workshopOverrides.filter((o) => o.staffId === selectedStaffForAction.id);
+                if (staffOverrides.length === 0) return null;
+
+                return (
+                  <div className="pt-2 border-t border-slate-200 dark:border-slate-700 space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] font-black text-slate-700 dark:text-slate-300">
+                      <span>تغییرات ثبت‌شده قبلی برای این پرسنل ({toPersianDigits(staffOverrides.length)} مورد):</span>
+                    </div>
+                    <div className="max-h-32 overflow-y-auto space-y-1 pr-0.5">
+                      {staffOverrides.map((ov) => (
+                        <div
+                          key={ov.id}
+                          className="p-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2 text-[10px]"
+                        >
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono font-black text-blue-700 dark:text-sky-300">
+                              {toPersianDigits(ov.jalaliYear)}/{toPersianDigits(ov.jalaliMonth)}/{toPersianDigits(ov.jalaliDay)}
+                            </span>
+                            <span className="font-bold">
+                              {ov.type === 'leave'
+                                ? `مرخصی (${ov.swapWithStaffName ? `جانشین: ${ov.swapWithStaffName}` : 'عادی'})`
+                                : ov.type === 'swap'
+                                ? `جابجا با ${ov.swapWithStaffName || 'همکار'}`
+                                : `اضافه‌کار (${ov.overtimeHours || 12}س)`}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onDeleteOverride(ov.id)}
+                            className="p-1 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-md cursor-pointer transition"
+                            title="حذف"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
               <button
                 onClick={() => setIsSwapLeaveModalOpen(false)}
-                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold cursor-pointer hover:bg-slate-200"
               >
                 انصراف
               </button>
               <button
                 onClick={handleSaveActionSubmit}
-                className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-black shadow-md hover:bg-emerald-500 transition cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-black shadow-md hover:bg-emerald-500 transition cursor-pointer flex items-center gap-1.5"
               >
-                ثبت و اعمال در گزارش
+                <Check className="w-4 h-4" />
+                <span>ثبت و اعمال تغییر در شیفت</span>
               </button>
             </div>
           </div>

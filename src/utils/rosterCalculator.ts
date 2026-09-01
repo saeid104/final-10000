@@ -391,9 +391,9 @@ export function resolveDayAttendanceForGroup(
     const memberOverride = workshopOverrides.find(
       (o) =>
         o.staffId === member.id &&
-        o.jalaliYear === targetDate.year &&
-        o.jalaliMonth === targetDate.month &&
-        o.jalaliDay === targetDate.day
+        Number(o.jalaliYear) === Number(targetDate.year) &&
+        Number(o.jalaliMonth) === Number(targetDate.month) &&
+        Number(o.jalaliDay) === Number(targetDate.day)
     );
 
     if (memberOverride) {
@@ -462,9 +462,9 @@ export function resolveDayAttendanceForGroup(
   workshopOverrides.forEach((o) => {
     if (
       o.workshopId === workshopId &&
-      o.jalaliYear === targetDate.year &&
-      o.jalaliMonth === targetDate.month &&
-      o.jalaliDay === targetDate.day
+      Number(o.jalaliYear) === Number(targetDate.year) &&
+      Number(o.jalaliMonth) === Number(targetDate.month) &&
+      Number(o.jalaliDay) === Number(targetDate.day)
     ) {
       if (o.type === 'overtime' && !members.some((m) => m.id === o.staffId)) {
         const staffObj = staffList.find((s) => s.id === o.staffId);

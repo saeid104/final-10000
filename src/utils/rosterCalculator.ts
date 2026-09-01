@@ -1,4 +1,4 @@
-import { GroupRosterConfig, GroupShiftKind, ShiftGroup, Shift } from '../types';
+import { GroupRosterConfig, GroupShiftKind, ShiftGroup, Shift, CustomShiftPattern, WorkshopStaffMember, WorkshopDayOverride } from '../types';
 import {
   JalaliDateObj,
   jalaliToGregorian,
@@ -6,6 +6,165 @@ import {
   gregorianToJalali,
   toPersianDigits,
 } from './jalali';
+
+const STORAGE_CUSTOM_PATTERNS_KEY = 'shiftyar_custom_shift_patterns';
+
+export const BUILTIN_SHIFT_PATTERNS: CustomShiftPattern[] = [
+  {
+    id: '2D_2N_4OFF',
+    name: '۲ روزکار / ۲ شب‌کار / ۴ استراحت (۸ روزه استاندارد)',
+    description: 'استانداردترین الگوی ۱۲ ساعته نوبت‌کاری (پوشش ۲۴ ساعته کامل)',
+    cycleLength: 8,
+    sequence: ['DAY_12H', 'DAY_12H', 'NIGHT_12H', 'NIGHT_12H', 'OFF', 'OFF', 'OFF', 'OFF'],
+    dayShiftStart: '07:00',
+    dayShiftEnd: '19:00',
+    nightShiftStart: '19:00',
+    nightShiftEnd: '07:00',
+    isBuiltIn: true,
+  },
+  {
+    id: '2D_2N_2OFF',
+    name: '۲ روزکار / ۲ شب‌کار / ۲ استراحت (۶ روزه فشرده)',
+    description: 'الگوی چرخشی متراکم برای کارگاه‌های با شیفت پیوسته سریع',
+    cycleLength: 6,
+    sequence: ['DAY_12H', 'DAY_12H', 'NIGHT_12H', 'NIGHT_12H', 'OFF', 'OFF'],
+    dayShiftStart: '07:00',
+    dayShiftEnd: '19:00',
+    nightShiftStart: '19:00',
+    nightShiftEnd: '07:00',
+    isBuiltIn: true,
+  },
+  {
+    id: '3D_3N_3OFF',
+    name: '۳ روزکار / ۳ شب‌کار / ۳ استراحت (۹ روزه)',
+    description: 'الگوی شیفت‌های ۳ روز متوالی در صنایع مادر و معادن',
+    cycleLength: 9,
+    sequence: ['DAY_12H', 'DAY_12H', 'DAY_12H', 'NIGHT_12H', 'NIGHT_12H', 'NIGHT_12H', 'OFF', 'OFF', 'OFF'],
+    dayShiftStart: '07:00',
+    dayShiftEnd: '19:00',
+    nightShiftStart: '19:00',
+    nightShiftEnd: '07:00',
+    isBuiltIn: true,
+  },
+  {
+    id: '4D_4N_4OFF',
+    name: '۴ روزکار / ۴ شب‌کار / ۴ استراحت (۱۲ روزه نفت و پتروشیمی)',
+    description: 'الگوی شیفت‌های ۴ روزه در مناطق عملیاتی و پالایشگاه‌ها',
+    cycleLength: 12,
+    sequence: [
+      'DAY_12H', 'DAY_12H', 'DAY_12H', 'DAY_12H',
+      'NIGHT_12H', 'NIGHT_12H', 'NIGHT_12H', 'NIGHT_12H',
+      'OFF', 'OFF', 'OFF', 'OFF'
+    ],
+    dayShiftStart: '07:00',
+    dayShiftEnd: '19:00',
+    nightShiftStart: '19:00',
+    nightShiftEnd: '07:00',
+    isBuiltIn: true,
+  },
+  {
+    id: '1D_1N_2OFF',
+    name: '۱ روزکار / ۱ شب‌کار / ۲ استراحت (۴ روزه چرخشی)',
+    description: 'الگوی چرخش سریع روز و شب بیمارستانی و حراست',
+    cycleLength: 4,
+    sequence: ['DAY_12H', 'NIGHT_12H', 'OFF', 'OFF'],
+    dayShiftStart: '07:00',
+    dayShiftEnd: '19:00',
+    nightShiftStart: '19:00',
+    nightShiftEnd: '07:00',
+    isBuiltIn: true,
+  },
+  {
+    id: '24_48',
+    name: '۲۴ ساعت کار / ۴۸ ساعت استراحت (۳ روزه)',
+    description: 'الگوی آتش‌نشانی، اورژانس و ایستگاه‌های نگهبانی',
+    cycleLength: 3,
+    sequence: ['DAY_12H', 'OFF', 'OFF'],
+    dayShiftStart: '07:00',
+    dayShiftEnd: '07:00',
+    isBuiltIn: true,
+  },
+  {
+    id: '24_72',
+    name: '۲۴ ساعت کار / ۷۲ ساعت استراحت (۴ روزه)',
+    description: 'الگوی امداد و حراست با استراحت طولانی',
+    cycleLength: 4,
+    sequence: ['DAY_12H', 'OFF', 'OFF', 'OFF'],
+    dayShiftStart: '07:00',
+    dayShiftEnd: '07:00',
+    isBuiltIn: true,
+  },
+  {
+    id: '12_24_12_48',
+    name: '۱۲ روزکار / ۲۴ آف / ۱۲ شب‌کار / ۴۸ آف (۴ روزه متناوب)',
+    description: 'الگوی متناوب روز و شب با فاصله زمانی منظم',
+    cycleLength: 4,
+    sequence: ['DAY_12H', 'OFF', 'NIGHT_12H', 'OFF'],
+    dayShiftStart: '07:00',
+    dayShiftEnd: '19:00',
+    nightShiftStart: '19:00',
+    nightShiftEnd: '07:00',
+    isBuiltIn: true,
+  },
+  {
+    id: 'DAY_ONLY',
+    name: 'روزکار اداری و صنعتی (شنبه تا ۴شنبه کار، ۵شنبه و جمعه آف)',
+    description: 'الگوی شیفت‌های ثابت روزانه اداری و تعمیرات',
+    cycleLength: 7,
+    sequence: ['DAY_12H', 'DAY_12H', 'DAY_12H', 'DAY_12H', 'DAY_12H', 'OFF', 'OFF'],
+    dayShiftStart: '07:30',
+    dayShiftEnd: '16:00',
+    isBuiltIn: true,
+  },
+];
+
+/**
+ * Load all shift patterns (Built-in + Custom Saved)
+ */
+export function getAllShiftPatterns(): CustomShiftPattern[] {
+  try {
+    const saved = localStorage.getItem(STORAGE_CUSTOM_PATTERNS_KEY);
+    const customList: CustomShiftPattern[] = saved ? JSON.parse(saved) : [];
+    return [...BUILTIN_SHIFT_PATTERNS, ...customList];
+  } catch {
+    return BUILTIN_SHIFT_PATTERNS;
+  }
+}
+
+/**
+ * Save a custom shift pattern to local library
+ */
+export function saveCustomShiftPattern(pattern: CustomShiftPattern): CustomShiftPattern[] {
+  try {
+    const saved = localStorage.getItem(STORAGE_CUSTOM_PATTERNS_KEY);
+    let customList: CustomShiftPattern[] = saved ? JSON.parse(saved) : [];
+    const idx = customList.findIndex((p) => p.id === pattern.id);
+    if (idx >= 0) {
+      customList[idx] = pattern;
+    } else {
+      customList.push(pattern);
+    }
+    localStorage.setItem(STORAGE_CUSTOM_PATTERNS_KEY, JSON.stringify(customList));
+    return [...BUILTIN_SHIFT_PATTERNS, ...customList];
+  } catch {
+    return BUILTIN_SHIFT_PATTERNS;
+  }
+}
+
+/**
+ * Delete a custom shift pattern
+ */
+export function deleteCustomShiftPattern(patternId: string): CustomShiftPattern[] {
+  try {
+    const saved = localStorage.getItem(STORAGE_CUSTOM_PATTERNS_KEY);
+    let customList: CustomShiftPattern[] = saved ? JSON.parse(saved) : [];
+    customList = customList.filter((p) => p.id !== patternId);
+    localStorage.setItem(STORAGE_CUSTOM_PATTERNS_KEY, JSON.stringify(customList));
+    return [...BUILTIN_SHIFT_PATTERNS, ...customList];
+  } catch {
+    return BUILTIN_SHIFT_PATTERNS;
+  }
+}
 
 export const PRESET_PATTERNS: Record<
   string,
@@ -24,7 +183,7 @@ export const PRESET_PATTERNS: Record<
     description: 'استانداردترین الگوی ۱۲ ساعته ۴ گروهی (پوشش ۲۴ ساعته کامل بدون خلاء)',
     cycleLength: 8,
     sequence: ['DAY_12H', 'DAY_12H', 'NIGHT_12H', 'NIGHT_12H', 'OFF', 'OFF', 'OFF', 'OFF'],
-    defaultOffsets: [0, 6, 4, 2], // Ensures exact 1 day, 1 night, 2 off every single day
+    defaultOffsets: [0, 6, 4, 2],
   },
   '4D_4N_4OFF': {
     id: '4D_4N_4OFF',
@@ -156,7 +315,7 @@ export function getJalaliDaysDiff(from: JalaliDateObj, to: JalaliDateObj): numbe
  */
 export function getGroupShiftForDate(
   config: GroupRosterConfig,
-  group: ShiftGroup,
+  group: { id: string; patternOffset?: number; startDayInCycle?: number; customSequence?: GroupShiftKind[]; patternId?: string },
   targetDate: JalaliDateObj
 ): GroupShiftKind {
   const dateKey = `${targetDate.year}-${String(targetDate.month).padStart(2, '0')}-${String(targetDate.day).padStart(2, '0')}_${group.id}`;
@@ -165,30 +324,135 @@ export function getGroupShiftForDate(
   }
 
   const baseDate: JalaliDateObj = {
-    year: config.baseYear,
-    month: config.baseMonth,
-    day: config.baseDay,
+    year: config.baseYear || 1404,
+    month: config.baseMonth || 1,
+    day: config.baseDay || 1,
   };
 
   const daysDiff = getJalaliDaysDiff(baseDate, targetDate);
-  // Support per-group custom sequence or per-group patternId, fallback to global config patternSequence
+  
+  // Resolve sequence: Check group custom sequence -> group patternId -> config patternSequence
   let seq = config.patternSequence;
   if (group.customSequence && group.customSequence.length > 0) {
     seq = group.customSequence;
-  } else if (group.patternId && PRESET_PATTERNS[group.patternId]) {
-    seq = PRESET_PATTERNS[group.patternId].sequence;
+  } else if (group.patternId) {
+    const allPatterns = getAllShiftPatterns();
+    const found = allPatterns.find((p) => p.id === group.patternId);
+    if (found && found.sequence.length > 0) {
+      seq = found.sequence;
+    } else if (PRESET_PATTERNS[group.patternId]) {
+      seq = PRESET_PATTERNS[group.patternId].sequence;
+    }
   }
 
   const cycleLen = seq.length;
-
   if (cycleLen === 0) return 'OFF';
 
-  // calculate modulo taking offset into account (supports negative day diffs)
-  const offset = group.patternOffset || 0;
+  // Calculate modulo with offset
+  const offset = group.patternOffset || (group.startDayInCycle ? group.startDayInCycle - 1 : 0);
   const rawIdx = (daysDiff + offset) % cycleLen;
   const normalizedIdx = (rawIdx + cycleLen) % cycleLen;
 
   return seq[normalizedIdx] || 'OFF';
+}
+
+/**
+ * Resolves exact active working personnel for a workshop & group on a specific date
+ * Accurately computing Leaves, Swaps, and Overtimes!
+ */
+export function resolveDayAttendanceForGroup(
+  workshopId: string,
+  group: { id: string; name: string; patternOffset?: number; customSequence?: GroupShiftKind[]; patternId?: string },
+  targetDate: JalaliDateObj,
+  staffList: WorkshopStaffMember[],
+  workshopOverrides: WorkshopDayOverride[],
+  rosterConfig: GroupRosterConfig = DEFAULT_ROSTER_CONFIG
+): {
+  scheduledShiftKind: GroupShiftKind;
+  workingStaff: string[]; // List of names currently working (including substitutes & overtimes)
+  onLeaveStaff: { staffId: string; name: string; leaveType: string; hourlyHours?: number }[];
+  swappedStaff: { staffId: string; name: string; substituteName: string }[];
+  overtimeStaff: { staffId: string; name: string; hours?: number }[];
+} {
+  const scheduledShiftKind = getGroupShiftForDate(rosterConfig, group, targetDate);
+  const members = staffList.filter((s) => s.workshopId === workshopId && s.groupId === group.id);
+
+  const workingStaff: string[] = [];
+  const onLeaveStaff: { staffId: string; name: string; leaveType: string; hourlyHours?: number }[] = [];
+  const swappedStaff: { staffId: string; name: string; substituteName: string }[] = [];
+  const overtimeStaff: { staffId: string; name: string; hours?: number }[] = [];
+
+  // 1. Process regular scheduled members if group is working
+  members.forEach((member) => {
+    const override = workshopOverrides.find(
+      (o) =>
+        o.staffId === member.id &&
+        o.jalaliYear === targetDate.year &&
+        o.jalaliMonth === targetDate.month &&
+        o.jalaliDay === targetDate.day
+    );
+
+    if (override) {
+      if (override.type === 'leave') {
+        onLeaveStaff.push({
+          staffId: member.id,
+          name: member.name,
+          leaveType: override.leaveType || 'annual',
+          hourlyHours: override.hourlyLeaveHours,
+        });
+        if (override.leaveType === 'hourly') {
+          // Hourly leave: still works partial shift
+          workingStaff.push(`${member.name} (${toPersianDigits(override.hourlyLeaveHours || 2)}س مرخصی)`);
+        }
+      } else if (override.type === 'swap') {
+        const subName = override.swapWithStaffName || 'جانشین';
+        swappedStaff.push({
+          staffId: member.id,
+          name: member.name,
+          substituteName: subName,
+        });
+        workingStaff.push(`${subName} (بجای ${member.name})`);
+      } else if (override.type === 'overtime') {
+        overtimeStaff.push({
+          staffId: member.id,
+          name: member.name,
+          hours: override.overtimeHours,
+        });
+        workingStaff.push(`${member.name} (اضافه‌کار)`);
+      }
+    } else {
+      if (scheduledShiftKind !== 'OFF') {
+        workingStaff.push(member.name);
+      }
+    }
+  });
+
+  // 2. Also check if members from other groups/shifts came to THIS group on overtime/swap today
+  workshopOverrides.forEach((o) => {
+    if (
+      o.workshopId === workshopId &&
+      o.jalaliYear === targetDate.year &&
+      o.jalaliMonth === targetDate.month &&
+      o.jalaliDay === targetDate.day
+    ) {
+      if (o.type === 'overtime' && !members.some((m) => m.id === o.staffId)) {
+        // Staff from another group doing overtime
+        const st = staffList.find((s) => s.id === o.staffId);
+        if (st && st.groupId === group.id) {
+          workingStaff.push(`${o.staffName} (اضافه‌کار)`);
+          overtimeStaff.push({ staffId: o.staffId, name: o.staffName, hours: o.overtimeHours });
+        }
+      }
+    }
+  });
+
+  return {
+    scheduledShiftKind,
+    workingStaff,
+    onLeaveStaff,
+    swappedStaff,
+    overtimeStaff,
+  };
 }
 
 /**

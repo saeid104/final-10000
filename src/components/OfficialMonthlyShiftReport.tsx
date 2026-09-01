@@ -347,6 +347,46 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
     }
   };
 
+  // Sync stations and staff from registered workshops
+  const handleSyncFromWorkshopsAndStaff = () => {
+    try {
+      const savedWs = localStorage.getItem('shiftyar_workshops');
+      const savedStaff = localStorage.getItem('shiftyar_workshop_staff');
+      if (!savedWs || !savedStaff) {
+        showToast('هنوز کارگاه یا پرسنلی در تب کارگاه‌ها تعریف نشده است.');
+        return;
+      }
+      const parsedWs: any[] = JSON.parse(savedWs);
+      const parsedStaff: any[] = JSON.parse(savedStaff);
+
+      if (parsedWs.length === 0) {
+        showToast('لیست کارگاه‌ها خالی است.');
+        return;
+      }
+
+      const newStations: StationPersonnelGroup[] = parsedWs.map((ws) => {
+        const wsStaff = parsedStaff.filter((s) => s.workshopId === ws.id);
+        const shiftA = wsStaff.filter((s) => s.groupId === 'group-a' || s.groupId.includes('a')).map((s) => s.name);
+        const shiftB = wsStaff.filter((s) => s.groupId === 'group-b' || s.groupId.includes('b')).map((s) => s.name);
+        const shiftC = wsStaff.filter((s) => s.groupId === 'group-c' || s.groupId.includes('c')).map((s) => s.name);
+        const shiftD = wsStaff.filter((s) => s.groupId === 'group-d' || s.groupId.includes('d')).map((s) => s.name);
+
+        return {
+          stationName: ws.name,
+          shiftA: shiftA.length > 0 ? shiftA : ['-'],
+          shiftB: shiftB.length > 0 ? shiftB : ['-'],
+          shiftC: shiftC.length > 0 ? shiftC : ['-'],
+          shiftD: shiftD.length > 0 ? shiftD : ['-'],
+        };
+      });
+
+      setStations(newStations);
+      showToast(`${toPersianDigits(newStations.length)} کارگاه و پرسنل با موفقیت به جدول گزارش همگام شدند.`);
+    } catch (e) {
+      showToast('خطا در همگام‌سازی اطلاعات.');
+    }
+  };
+
   // Print function
   const handlePrint = () => {
     window.print();
@@ -568,6 +608,15 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
 
           {/* Quick Editing Toggles */}
           <div className="flex items-center gap-2">
+            <button
+              onClick={handleSyncFromWorkshopsAndStaff}
+              className="flex items-center gap-1 px-3 py-1.5 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 text-blue-700 dark:text-sky-300 border border-blue-200 dark:border-blue-800 rounded-xl text-xs font-bold transition cursor-pointer"
+              title="بارگذاری اسامی و ساختار کارگاه‌ها از بخش مدیریت کارگاه‌ها"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>همگام‌سازی از کارگاه‌ها</span>
+            </button>
+
             <button
               onClick={() => setIsEditingStationsOpen(true)}
               className="flex items-center gap-1 px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold transition cursor-pointer"

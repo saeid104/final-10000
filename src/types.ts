@@ -122,12 +122,37 @@ export interface DayOverride {
   createdAt: string;
 }
 
+export interface CustomShiftPattern {
+  id: string;
+  name: string;
+  description?: string;
+  sequence: GroupShiftKind[];
+  cycleLength: number; // تعداد روزهای چرخه
+  dayShiftStart?: string;
+  dayShiftEnd?: string;
+  nightShiftStart?: string;
+  nightShiftEnd?: string;
+  isBuiltIn?: boolean;
+}
+
+export interface WorkshopGroup {
+  id: string;
+  workshopId: string;
+  name: string; // مثلا: گروه A، گروه B، گروه نوبت الف، شیفت مکانیک ۱
+  color: string;
+  patternId?: string; // شناسه الگوی کاری متصل
+  customSequence?: GroupShiftKind[]; // الگوی سفارشی مستقیم
+  startOffsetDays?: number; // شروع نوبت در چرخه
+}
+
 export interface Workshop {
   id: string;
   name: string;
   description?: string;
   managerName?: string;
   color?: string;
+  defaultPatternId?: string;
+  customGroups?: WorkshopGroup[];
 }
 
 export interface WorkshopStaffMember {

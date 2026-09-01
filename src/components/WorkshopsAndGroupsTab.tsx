@@ -150,6 +150,32 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
   const [actionYear, setActionYear] = useState<number>(today.year);
   const [actionNotes, setActionNotes] = useState<string>('');
 
+  // Close modals safely on Escape key
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (isSwapLeaveModalOpen) {
+          setIsSwapLeaveModalOpen(false);
+          setSelectedStaffForAction(null);
+        }
+        if (editingPatternGroup) setEditingPatternGroup(null);
+        if (isAddStaffOpen) setIsAddStaffOpen(false);
+        if (isAddWorkshopOpen) setIsAddWorkshopOpen(false);
+        if (isGroupModalOpen) setIsGroupModalOpen(false);
+        if (isDailyDutyModalOpen) setIsDailyDutyModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [
+    isSwapLeaveModalOpen,
+    editingPatternGroup,
+    isAddStaffOpen,
+    isAddWorkshopOpen,
+    isGroupModalOpen,
+    isDailyDutyModalOpen,
+  ]);
+
   const allPatterns = useMemo(() => getAllShiftPatterns(), [isPatternLibraryOpen]);
 
   // Toggle workshop accordion
@@ -1274,26 +1300,40 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
 
       {/* Modal: Individual Member Swap / Leave */}
       {isSwapLeaveModalOpen && selectedStaffForAction && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 max-w-md w-full border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4 text-right">
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+        <div
+          onClick={() => {
+            setIsSwapLeaveModalOpen(false);
+            setSelectedStaffForAction(null);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs overflow-y-auto animate-in fade-in"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-5 max-w-lg w-full border border-slate-200 dark:border-slate-800 shadow-2xl space-y-3.5 text-right my-auto max-h-[92vh] flex flex-col"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3 flex-shrink-0">
               <div>
-                <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
                   ثبت مرخصی، جابجایی یا اضافه‌کاری برای «{selectedStaffForAction.name}»
                 </h3>
                 <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">
-                  ✓ الگوی کلی گروه دست‌نخورده باقی می‌ماند و حضور این فرد در گزارشات و تقویم آپدیت می‌شود.
+                  ✓ تغییرات بدون به‌هم‌ریختن چرخه اصلی گروه کاری در تقویم و گزارش روزانه ثبت می‌شوند.
                 </p>
               </div>
               <button
-                onClick={() => setIsSwapLeaveModalOpen(false)}
-                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer"
+                type="button"
+                onClick={() => {
+                  setIsSwapLeaveModalOpen(false);
+                  setSelectedStaffForAction(null);
+                }}
+                className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer transition"
+                title="بستن پنجره"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="space-y-3 text-xs">
+            <div className="space-y-3 text-xs flex-1 overflow-y-auto pr-1 pl-1">
               {/* Action Type: Leave / Swap / Overtime */}
               <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-2xl">
                 <button
@@ -1863,19 +1903,24 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
               })()}
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800 flex-shrink-0 bg-white dark:bg-slate-900">
               <button
-                onClick={() => setIsSwapLeaveModalOpen(false)}
-                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold cursor-pointer hover:bg-slate-200"
+                type="button"
+                onClick={() => {
+                  setIsSwapLeaveModalOpen(false);
+                  setSelectedStaffForAction(null);
+                }}
+                className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold transition cursor-pointer"
               >
-                انصراف
+                انصراف و بازگشت
               </button>
               <button
+                type="button"
                 onClick={handleSaveActionSubmit}
-                className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-black shadow-md hover:bg-emerald-500 transition cursor-pointer flex items-center gap-1.5"
+                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow-md transition cursor-pointer flex items-center gap-1.5"
               >
                 <Check className="w-4 h-4" />
-                <span>ثبت و اعمال تغییر در شیفت</span>
+                <span>ثبت و بازگشت به کارگاه</span>
               </button>
             </div>
           </div>

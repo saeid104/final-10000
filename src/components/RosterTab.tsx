@@ -291,11 +291,16 @@ export const RosterTab: React.FC<RosterTabProps> = ({
 
       if (override) {
         if (override.type === 'leave') {
-          // Member is on leave: indicate leave
-          activeStaffNames.push(`(مرخصی: ${member.name})`);
+          if (override.swapWithStaffName) {
+            activeStaffNames.push(`${override.swapWithStaffName} (جانشین ${member.name})`);
+          } else {
+            activeStaffNames.push(`(مرخصی: ${member.name})`);
+          }
         } else if (override.type === 'swap') {
           // Member swapped: replacement name comes to work
           activeStaffNames.push(`${override.swapWithStaffName || 'جانشین'} (بجای ${member.name})`);
+        } else if (override.type === 'overtime') {
+          activeStaffNames.push(`${member.name} (اضافه‌کار)`);
         } else {
           activeStaffNames.push(member.name);
         }

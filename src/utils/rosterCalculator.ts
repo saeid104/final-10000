@@ -411,8 +411,21 @@ export function resolveDayAttendanceForGroup(
             workingStaff.push(`${member.name} (${toPersianDigits(memberOverride.hourlyLeaveHours || 2)}س مرخصی)`);
             processedWorkingStaffIds.add(member.id);
           }
+        } else {
+          // Daily leave: if a substitute was assigned for this leave, substitute works today!
+          if (memberOverride.swapWithStaffName) {
+            const subName = memberOverride.swapWithStaffName;
+            swappedStaff.push({
+              staffId: member.id,
+              name: member.name,
+              substituteName: subName,
+            });
+            workingStaff.push(`${subName} (جانشین بجای ${member.name})`);
+            if (memberOverride.swapWithStaffId) {
+              processedWorkingStaffIds.add(memberOverride.swapWithStaffId);
+            }
+          }
         }
-        // If daily leave (annual/sick/unpaid): they do not work today
       } else if (memberOverride.type === 'swap') {
         // This member gave their shift to a substitute or swapped with someone
         const subName = memberOverride.swapWithStaffName || 'همکار جانشین';

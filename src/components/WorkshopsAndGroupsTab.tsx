@@ -390,17 +390,21 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
   };
 
   // Open Individual Swap / Leave Modal
-  const handleOpenSwapLeave = (staff: WorkshopStaffMember, e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleOpenSwapLeave = (
+    staff: WorkshopStaffMember,
+    e?: React.MouseEvent,
+    defaultDate?: { year: number; month: number; day: number }
+  ) => {
+    if (e) e.stopPropagation();
     setSelectedStaffForAction(staff);
     setActionType('leave');
     setActionLeaveType('annual');
     setActionHourlyHours(2);
     setActionOvertimeHours(12);
     setActionSwapWithStaffId('');
-    setActionDay(today.day);
-    setActionMonth(today.month);
-    setActionYear(today.year);
+    setActionDay(defaultDate ? defaultDate.day : today.day);
+    setActionMonth(defaultDate ? defaultDate.month : today.month);
+    setActionYear(defaultDate ? defaultDate.year : today.year);
     setActionNotes('');
     setIsSwapLeaveModalOpen(true);
   };
@@ -410,7 +414,7 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
     if (!selectedStaffForAction) return;
 
     let swapPartnerName: string | undefined = undefined;
-    if (actionType === 'swap' && actionSwapWithStaffId) {
+    if (actionSwapWithStaffId) {
       const partner = staffList.find((s) => s.id === actionSwapWithStaffId);
       if (partner) swapPartnerName = partner.name;
     }
@@ -427,7 +431,7 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
       leaveType: actionType === 'leave' ? actionLeaveType : undefined,
       hourlyLeaveHours: actionType === 'leave' && actionLeaveType === 'hourly' ? actionHourlyHours : undefined,
       overtimeHours: actionType === 'overtime' ? actionOvertimeHours : undefined,
-      swapWithStaffId: actionType === 'swap' ? actionSwapWithStaffId : undefined,
+      swapWithStaffId: actionSwapWithStaffId || undefined,
       swapWithStaffName: swapPartnerName,
       notes: actionNotes.trim() || undefined,
       createdAt: new Date().toISOString(),
@@ -1324,68 +1328,139 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
                 </button>
               </div>
 
-              {/* Target Date */}
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">روز:</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={31}
-                    value={actionDay}
-                    onChange={(e) => setActionDay(parseInt(e.target.value, 10) || 1)}
-                    className="w-full p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-center font-bold"
-                  />
+              {/* Target Date with Weekday info and quick selection */}
+              <div className="space-y-2 bg-slate-50 dark:bg-slate-800/60 p-3 rounded-2xl border border-slate-200 dark:border-slate-700">
+                <div className="flex items-center justify-between">
+                  <label className="font-black text-slate-800 dark:text-slate-200 text-xs flex items-center gap-1.5">
+                    <Calendar className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400" />
+                    <span>تاریخ دقیق شیفت مورد نظر:</span>
+                  </label>
+                  <span className="text-[11px] font-black px-2 py-0.5 rounded-lg bg-blue-100 dark:bg-blue-950/70 text-blue-700 dark:text-sky-300">
+                    {WEEKDAY_NAMES_FA[getWeekdayIndex({ year: actionYear, month: actionMonth, day: actionDay })]}، {toPersianDigits(actionDay)} {MONTH_NAMES_FA[actionMonth - 1]} {toPersianDigits(actionYear)}
+                  </span>
                 </div>
-                <div>
-                  <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">ماه:</label>
-                  <select
-                    value={actionMonth}
-                    onChange={(e) => setActionMonth(parseInt(e.target.value, 10))}
-                    className="w-full p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold"
+
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="font-bold text-slate-600 dark:text-slate-400 block mb-1 text-[11px]">روز ماه (۱ تا ۳۱):</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={getDaysInJalaliMonth(actionYear, actionMonth)}
+                      value={actionDay}
+                      onChange={(e) => {
+                        const val = parseInt(e.target.value, 10) || 1;
+                        const maxD = getDaysInJalaliMonth(actionYear, actionMonth);
+                        setActionDay(Math.min(Math.max(val, 1), maxD));
+                      }}
+                      className="w-full p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-center font-black"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-bold text-slate-600 dark:text-slate-400 block mb-1 text-[11px]">ماه:</label>
+                    <select
+                      value={actionMonth}
+                      onChange={(e) => {
+                        const m = parseInt(e.target.value, 10);
+                        setActionMonth(m);
+                        const maxD = getDaysInJalaliMonth(actionYear, m);
+                        if (actionDay > maxD) setActionDay(maxD);
+                      }}
+                      className="w-full p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold"
+                    >
+                      {MONTH_NAMES_FA.map((m, idx) => (
+                        <option key={idx} value={idx + 1}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="font-bold text-slate-600 dark:text-slate-400 block mb-1 text-[11px]">سال:</label>
+                    <input
+                      type="number"
+                      value={actionYear}
+                      onChange={(e) => setActionYear(parseInt(e.target.value, 10) || today.year)}
+                      className="w-full p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-center font-bold"
+                    />
+                  </div>
+                </div>
+
+                {/* Quick Date Shortcuts */}
+                <div className="flex items-center gap-1.5 pt-1 overflow-x-auto text-[11px]">
+                  <span className="text-slate-400 font-bold text-[10px] shrink-0">میانبر:</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActionYear(today.year);
+                      setActionMonth(today.month);
+                      setActionDay(today.day);
+                    }}
+                    className={`px-2 py-0.5 rounded-lg border font-bold transition cursor-pointer shrink-0 ${
+                      actionDay === today.day && actionMonth === today.month && actionYear === today.year
+                        ? 'border-blue-500 bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-sky-300'
+                        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600'
+                    }`}
                   >
-                    {MONTH_NAMES_FA.map((m, idx) => (
-                      <option key={idx} value={idx + 1}>
-                        {m}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">سال:</label>
-                  <input
-                    type="number"
-                    value={actionYear}
-                    onChange={(e) => setActionYear(parseInt(e.target.value, 10) || today.year)}
-                    className="w-full p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-center font-bold"
-                  />
+                    امروز ({WEEKDAY_NAMES_FA[getWeekdayIndex(today)]})
+                  </button>
+                  {/* Tomorrow shortcut */}
+                  {(() => {
+                    const daysInM = getDaysInJalaliMonth(today.year, today.month);
+                    const tomorrowDay = today.day + 1 <= daysInM ? today.day + 1 : 1;
+                    const tomorrowMonth = today.day + 1 <= daysInM ? today.month : (today.month === 12 ? 1 : today.month + 1);
+                    const tomorrowYear = (today.day + 1 > daysInM && today.month === 12) ? today.year + 1 : today.year;
+                    const tomorrowObj = { year: tomorrowYear, month: tomorrowMonth, day: tomorrowDay };
+                    const tomorrowW = WEEKDAY_NAMES_FA[getWeekdayIndex(tomorrowObj)];
+
+                    return (
+                      <button
+                        key="tomorrow"
+                        type="button"
+                        onClick={() => {
+                          setActionYear(tomorrowYear);
+                          setActionMonth(tomorrowMonth);
+                          setActionDay(tomorrowDay);
+                        }}
+                        className={`px-2 py-0.5 rounded-lg border font-bold transition cursor-pointer shrink-0 ${
+                          actionDay === tomorrowDay && actionMonth === tomorrowMonth && actionYear === tomorrowYear
+                            ? 'border-blue-500 bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-sky-300'
+                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600'
+                        }`}
+                      >
+                        فردا ({tomorrowW})
+                      </button>
+                    );
+                  })()}
                 </div>
               </div>
 
               {/* Leave specific fields */}
               {actionType === 'leave' && (
-                <div className="space-y-2">
-                  <label className="font-bold text-slate-700 dark:text-slate-300 block">نوع مرخصی:</label>
-                  <div className="grid grid-cols-2 gap-2">
-                    {[
-                      { id: 'annual', label: 'استحقاقی' },
-                      { id: 'sick', label: 'استعلاجی' },
-                      { id: 'unpaid', label: 'بدون حقوق' },
-                      { id: 'hourly', label: 'ساعتی' },
-                    ].map((l) => (
-                      <button
-                        key={l.id}
-                        type="button"
-                        onClick={() => setActionLeaveType(l.id as any)}
-                        className={`p-2 rounded-xl border font-bold transition cursor-pointer text-right ${
-                          actionLeaveType === l.id
-                            ? 'border-rose-500 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300'
-                            : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                        }`}
-                      >
-                        {l.label}
-                      </button>
-                    ))}
+                <div className="space-y-3">
+                  <div>
+                    <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">نوع مرخصی:</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      {[
+                        { id: 'annual', label: 'استحقاقی' },
+                        { id: 'sick', label: 'استعلاجی' },
+                        { id: 'unpaid', label: 'بدون حقوق' },
+                        { id: 'hourly', label: 'ساعتی' },
+                      ].map((l) => (
+                        <button
+                          key={l.id}
+                          type="button"
+                          onClick={() => setActionLeaveType(l.id as any)}
+                          className={`p-2 rounded-xl border font-bold transition cursor-pointer text-right ${
+                            actionLeaveType === l.id
+                              ? 'border-rose-500 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300'
+                              : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                          }`}
+                        >
+                          {l.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
 
                   {actionLeaveType === 'hourly' && (
@@ -1403,6 +1478,35 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
                       />
                     </div>
                   )}
+
+                  {/* Substitute selection during Leave */}
+                  <div className="bg-rose-50/60 dark:bg-rose-950/20 p-3 rounded-2xl border border-rose-200 dark:border-rose-900/50 space-y-1.5">
+                    <label className="font-black text-rose-900 dark:text-rose-300 block">
+                      تعیین همکار جانشین برای این روز مرخصی (پوشش شیفت):
+                    </label>
+                    <p className="text-[11px] text-rose-700 dark:text-rose-400">
+                      چه کسی در این روز به جای {selectedStaffForAction.name} در شیفت حاضر می‌شود؟
+                    </p>
+                    <select
+                      value={actionSwapWithStaffId}
+                      onChange={(e) => setActionSwapWithStaffId(e.target.value)}
+                      className="w-full p-2.5 rounded-xl border border-rose-300 dark:border-rose-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-bold"
+                    >
+                      <option value="">-- بدون جانشین (کسری شیفت / مرخصی عادی) --</option>
+                      {staffList
+                        .filter((s) => s.id !== selectedStaffForAction.id)
+                        .map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name} ({s.role} - {rosterConfig.groups.find((g) => g.id === s.groupId)?.name})
+                          </option>
+                        ))}
+                    </select>
+                    {actionSwapWithStaffId && (
+                      <p className="text-[10px] text-emerald-700 dark:text-emerald-400 font-bold">
+                        ✓ همکار جانشین به جای {selectedStaffForAction.name} به عنوان حاضر در گزارش شیفت درج خواهد شد.
+                      </p>
+                    )}
+                  </div>
                 </div>
               )}
 

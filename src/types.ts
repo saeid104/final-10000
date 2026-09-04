@@ -104,6 +104,9 @@ export interface DayOverride {
   type: 'leave' | 'swap' | 'custom_shift' | 'note' | 'overtime' | 'hourly_work';
   leaveType?: 'annual' | 'sick' | 'unpaid' | 'hourly'; // مرخصی استحقاقی، استعلاجی، بدون حقوق، ساعتی
   hourlyLeaveHours?: number; // تعداد ساعت مرخصی ساعتی
+  hasSubstitute?: boolean; // آیا مرخصی با تعیین جانشین است یا بدون جانشین
+  substituteName?: string; // نام همکار جانشین برای مرخصی
+  substituteProfileId?: string; // آیدی پروفایل همکار جانشین
   swapPerson?: string; // نام همکار جابجاشونده
   swapPartnerProfileId?: string; // آیدی پروفایل همکار در صورت انتخاب از لیست
   swapDirection?: 'give_shift' | 'take_shift' | 'give_and_take'; // من بجای همکار رفتم یا همکار بجای من یا تبادل دوطرفه

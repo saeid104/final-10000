@@ -36,7 +36,13 @@ interface DayShiftPreviewModalProps {
   activeProfile: ShiftProfile;
   allProfiles: ShiftProfile[];
   dayOverrides: DayOverride[];
-  onNavigateToSwapsTab: (targetProfileId?: string, targetDay?: number) => void;
+  onNavigateToSwapsTab: (
+    targetProfileId?: string,
+    targetDay?: number,
+    targetMonth?: number,
+    targetYear?: number,
+    targetAction?: 'swap' | 'leave'
+  ) => void;
   onSelectProfile: (id: string) => void;
 }
 
@@ -193,17 +199,31 @@ export const DayShiftPreviewModal: React.FC<DayShiftPreviewModalProps> = ({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onNavigateToSwapsTab(activeProfile.id, day);
-              }}
-              className="w-full py-2.5 px-4 bg-blue-900 hover:bg-blue-800 text-white rounded-xl font-black text-xs transition shadow-sm flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <ArrowRightLeft className="w-4 h-4" />
-              <span>انتقال به بخش جابجایی و ثبت تغییرات برای این روز</span>
-            </button>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onNavigateToSwapsTab(activeProfile.id, day, month, year, 'swap');
+                }}
+                className="w-full py-2.5 px-3 bg-blue-900 hover:bg-blue-800 text-white rounded-xl font-black text-xs transition shadow-sm flex items-center justify-center gap-1.5 cursor-pointer active:scale-98"
+              >
+                <ArrowRightLeft className="w-4 h-4 text-sky-300" />
+                <span>انتقال به جابجایی این روز</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onNavigateToSwapsTab(activeProfile.id, day, month, year, 'leave');
+                }}
+                className="w-full py-2.5 px-3 bg-pink-700 hover:bg-pink-600 text-white rounded-xl font-black text-xs transition shadow-sm flex items-center justify-center gap-1.5 cursor-pointer active:scale-98"
+              >
+                <span>✈️</span>
+                <span>ثبت مرخصی برای این روز</span>
+              </button>
+            </div>
           </div>
         </div>
 

@@ -39,7 +39,13 @@ interface GraphicCalendarTabProps {
   dayOverrides: DayOverride[];
   onSaveOverride: (override: DayOverride) => void;
   onDeleteOverride: (id: string) => void;
-  onNavigateToSwapsTab?: (targetProfileId?: string, targetDay?: number) => void;
+  onNavigateToSwapsTab?: (
+    targetProfileId?: string,
+    targetDay?: number,
+    targetMonth?: number,
+    targetYear?: number,
+    targetAction?: 'swap' | 'leave'
+  ) => void;
 }
 
 export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
@@ -559,9 +565,15 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
           activeProfile={activeProfile}
           allProfiles={profiles}
           dayOverrides={dayOverrides}
-          onNavigateToSwapsTab={(pId, targetDay) => {
+          onNavigateToSwapsTab={(pId, targetDay, targetMonth, targetYear, targetAction) => {
             if (onNavigateToSwapsTab) {
-              onNavigateToSwapsTab(pId, targetDay);
+              onNavigateToSwapsTab(
+                pId,
+                targetDay,
+                targetMonth || currentMonth,
+                targetYear || currentYear,
+                targetAction || 'swap'
+              );
             }
           }}
           onSelectProfile={onSelectProfile}

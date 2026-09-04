@@ -112,7 +112,13 @@ export default function App() {
   const [isCompareModalOpen, setIsCompareModalOpen] = useState(false);
   const [isBackupRestoreOpen, setIsBackupRestoreOpen] = useState(false);
   const [isSleepEnergyOpen, setIsSleepEnergyOpen] = useState(false);
-  const [swapsInitialDay, setSwapsInitialDay] = useState<number | null>(null);
+  const [swapsInitialTarget, setSwapsInitialTarget] = useState<{
+    profileId?: string;
+    year?: number;
+    month?: number;
+    day?: number;
+    action?: 'view' | 'leave' | 'swap' | 'overtime' | 'hourly_work' | 'note';
+  } | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -290,15 +296,16 @@ export default function App() {
     showToast('تبادل متقابل شیفت برای هر دو همکار در تقویم ثبت گردید.');
   };
 
-  const handleDeleteOverride = (id: string) => {
-    const updated = dayOverrides.filter((o) => o.id !== id);
+  const handleDeleteOverride = (idOrIds: string | string[]) => {
+    const idsToDelete = Array.isArray(idOrIds) ? new Set(idOrIds) : new Set([idOrIds]);
+    const updated = dayOverrides.filter((o) => !idsToDelete.has(o.id));
     setDayOverrides(updated);
     try {
       localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(updated));
     } catch (e) {
       console.error('Failed to delete override:', e);
     }
-    showToast('تغییر روز حذف شد.');
+    showToast(idsToDelete.size > 1 ? 'جابجایی و تغییرات دوطرفه لغو شد.' : 'تغییر لغو شد.');
   };
 
   // Transit Expenses Handlers
@@ -677,14 +684,18 @@ export default function App() {
               onDeleteProfile={handleDeleteProfile}
               onSaveOverride={handleSaveOverride}
               onDeleteOverride={handleDeleteOverride}
-              onNavigateToSwapsTab={(pId, targetDay) => {
+              onNavigateToSwapsTab={(pId, targetDay, targetMonth, targetYear, targetAction) => {
                 if (pId) {
                   setActiveProfileId(pId);
                   handleUpdateSettings({ activeProfileId: pId });
                 }
-                if (targetDay) {
-                  setSwapsInitialDay(targetDay);
-                }
+                setSwapsInitialTarget({
+                  profileId: pId,
+                  day: targetDay,
+                  month: targetMonth,
+                  year: targetYear,
+                  action: targetAction || 'swap',
+                });
                 setActiveTab('swaps_leaves');
               }}
             />
@@ -695,8 +706,9 @@ export default function App() {
               profiles={profiles}
               activeProfileId={activeProfileId}
               dayOverrides={dayOverrides}
-              initialTargetDay={swapsInitialDay}
-              onClearInitialTarget={() => setSwapsInitialDay(null)}
+              initialTarget={swapsInitialTarget}
+              initialTargetDay={swapsInitialTarget?.day || null}
+              onClearInitialTarget={() => setSwapsInitialTarget(null)}
               onSaveOverride={handleSaveOverride}
               onSaveMultipleOverrides={handleSaveMultipleOverrides}
               onDeleteOverride={handleDeleteOverride}

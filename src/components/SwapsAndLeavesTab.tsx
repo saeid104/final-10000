@@ -35,11 +35,18 @@ interface SwapsAndLeavesTabProps {
   profiles: ShiftProfile[];
   activeProfileId: string;
   dayOverrides: DayOverride[];
+  initialTarget?: {
+    profileId?: string;
+    year?: number;
+    month?: number;
+    day?: number;
+    action?: 'view' | 'leave' | 'swap' | 'overtime' | 'hourly_work' | 'note';
+  } | null;
   initialTargetDay?: number | null;
   onClearInitialTarget?: () => void;
   onSaveOverride: (override: DayOverride) => void;
   onSaveMultipleOverrides?: (overrides: DayOverride[]) => void;
-  onDeleteOverride: (id: string) => void;
+  onDeleteOverride: (id: string | string[]) => void;
   onSelectProfile: (id: string) => void;
 }
 
@@ -47,6 +54,7 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
   profiles,
   activeProfileId,
   dayOverrides,
+  initialTarget,
   initialTargetDay,
   onClearInitialTarget,
   onSaveOverride,
@@ -83,28 +91,41 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingOverride, setEditingOverride] = useState<DayOverride | undefined>(undefined);
+  const [modalInitialAction, setModalInitialAction] = useState<
+    'view' | 'leave' | 'swap' | 'overtime' | 'hourly_work' | 'note'
+  >('swap');
 
   const activeProfile =
     profiles.find((p) => p.id === activeProfileId) || profiles[0];
 
-  // Auto open day details if initialTargetDay is passed
+  // Auto open day details if initialTarget / initialTargetDay is passed
   React.useEffect(() => {
-    if (initialTargetDay && initialTargetDay >= 1 && initialTargetDay <= 31) {
-      setSelectedDay(initialTargetDay);
+    const targetDay = initialTarget?.day || initialTargetDay;
+    if (targetDay && targetDay >= 1 && targetDay <= 31) {
+      const targetYear = initialTarget?.year || selectedYear;
+      const targetMonth = initialTarget?.month || selectedMonth;
+      const targetPId = initialTarget?.profileId || activeProfile.id;
+      const targetAction = initialTarget?.action || 'swap';
+
+      if (initialTarget?.year) setSelectedYear(initialTarget.year);
+      if (initialTarget?.month) setSelectedMonth(initialTarget.month);
+      setSelectedDay(targetDay);
+
       const existing = dayOverrides.find(
         (o) =>
-          o.profileId === activeProfile.id &&
-          o.jalaliYear === selectedYear &&
-          o.jalaliMonth === selectedMonth &&
-          o.jalaliDay === initialTargetDay
+          o.profileId === targetPId &&
+          o.jalaliYear === targetYear &&
+          o.jalaliMonth === targetMonth &&
+          o.jalaliDay === targetDay
       );
       setEditingOverride(existing);
+      setModalInitialAction(targetAction);
       setIsModalOpen(true);
       if (onClearInitialTarget) {
         onClearInitialTarget();
       }
     }
-  }, [initialTargetDay, activeProfile.id, selectedYear, selectedMonth]);
+  }, [initialTarget, initialTargetDay, activeProfile.id]);
 
   // Month navigation
   const handlePrevMonth = () => {
@@ -464,22 +485,28 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
+                            const isSwap = dayOverride.type === 'swap';
+                            const isLeave = dayOverride.type === 'leave';
+                            const title = isSwap ? 'لغو جابجایی' : isLeave ? 'لغو مرخصی' : 'حذف تغییر';
                             if (
                               window.confirm(
-                                `آیا از حذف تغییر روز ${toPersianDigits(day)} ${
+                                `آیا از ${title} روز ${toPersianDigits(day)} ${
                                   MONTH_NAMES_FA[selectedMonth - 1]
-                                } و بازگشت به الگوی اصلی اطمینان دارید؟`
+                                } اطمینان دارید؟`
                               )
                             ) {
-                              onDeleteOverride(dayOverride.id);
+                              const ids: string[] = [dayOverride.id];
                               if (dayOverride.swapPartnerProfileId) {
-                                const partnerOverrideId = `override-${dayOverride.swapPartnerProfileId}-${selectedYear}-${selectedMonth}-${day}`;
-                                onDeleteOverride(partnerOverrideId);
+                                ids.push(`override-${dayOverride.swapPartnerProfileId}-${selectedYear}-${selectedMonth}-${day}`);
                               }
+                              if (dayOverride.substituteProfileId) {
+                                ids.push(`override-${dayOverride.substituteProfileId}-${selectedYear}-${selectedMonth}-${day}`);
+                              }
+                              onDeleteOverride(ids.length === 1 ? ids[0] : ids);
                             }
                           }}
                           className="opacity-80 group-hover:opacity-100 p-1 text-rose-500 hover:text-rose-700 hover:bg-rose-100 dark:hover:bg-rose-950/80 rounded-md transition cursor-pointer"
-                          title="حذف تغییر و بازگشت به الگو"
+                          title={dayOverride.type === 'swap' ? 'لغو این جابجایی' : dayOverride.type === 'leave' ? 'لغو این مرخصی' : 'حذف تغییر'}
                         >
                           <Trash2 className="w-3 h-3 text-rose-500" />
                         </button>
@@ -504,13 +531,13 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
                         }`}
                       >
                         {dayOverride.type === 'leave'
-                          ? `✈️ مرخصی ${dayOverride.leaveType === 'sick' ? 'استعلاجی' : 'استحقاقی'}`
+                          ? `✈️ مرخصی ${dayOverride.hasSubstitute ? '(با جانشین)' : '(بدون جانشین)'}`
                           : isOvertimeTake
                           ? `⚡ اضافه‌کار (بجای ${dayOverride.swapPerson || 'همکار'})`
                           : isGiveShiftOff
                           ? `🏖️ آف جابجایی (${dayOverride.swapPerson ? `بجای من: ${dayOverride.swapPerson}` : 'استراحت'})`
                           : dayOverride.type === 'swap'
-                          ? `🔄 تبادل: ${dayOverride.swapPerson || 'همکار'}`
+                          ? `🔄 جابجایی: ${dayOverride.swapPerson || 'همکار'}`
                           : '📝 یادداشت'}
                       </div>
 
@@ -666,22 +693,28 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
 
                       <button
                         onClick={() => {
+                          const isSwap = item.type === 'swap';
+                          const isLeave = item.type === 'leave';
+                          const title = isSwap ? 'لغو جابجایی' : isLeave ? 'لغو مرخصی' : 'حذف مورد';
                           if (
                             window.confirm(
-                              `آیا از حذف این مورد و بازگشت روز ${toPersianDigits(item.jalaliDay)} ${
+                              `آیا از ${title} روز ${toPersianDigits(item.jalaliDay)} ${
                                 MONTH_NAMES_FA[item.jalaliMonth - 1]
-                              } به الگوی شیفت اطمینان دارید؟`
+                              } اطمینان دارید؟`
                             )
                           ) {
-                            onDeleteOverride(item.id);
+                            const ids: string[] = [item.id];
                             if (item.swapPartnerProfileId) {
-                              const partnerOverrideId = `override-${item.swapPartnerProfileId}-${item.jalaliYear}-${item.jalaliMonth}-${item.jalaliDay}`;
-                              onDeleteOverride(partnerOverrideId);
+                              ids.push(`override-${item.swapPartnerProfileId}-${item.jalaliYear}-${item.jalaliMonth}-${item.jalaliDay}`);
                             }
+                            if (item.substituteProfileId) {
+                              ids.push(`override-${item.substituteProfileId}-${item.jalaliYear}-${item.jalaliMonth}-${item.jalaliDay}`);
+                            }
+                            onDeleteOverride(ids.length === 1 ? ids[0] : ids);
                           }
                         }}
                         className="p-2 text-slate-400 hover:text-rose-600 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
-                        title="حذف و بازگشت به الگو"
+                        title={item.type === 'swap' ? 'لغو این جابجایی' : item.type === 'leave' ? 'لغو این مرخصی' : 'حذف'}
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -720,6 +753,7 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
           allProfiles={profiles}
           currentOverride={editingOverride}
           dayOverrides={dayOverrides}
+          initialAction={modalInitialAction}
           onSaveOverride={(newOverride) => {
             onSaveOverride(newOverride);
             setIsModalOpen(false);

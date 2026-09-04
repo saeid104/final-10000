@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Printer,
   Download,
@@ -19,6 +19,8 @@ import {
   Phone,
   HelpCircle,
   RefreshCw,
+  FileDown,
+  Loader2,
 } from 'lucide-react';
 import {
   StationPersonnelGroup,
@@ -36,6 +38,7 @@ import {
 } from '../utils/jalali';
 import { getGroupShiftForDate, DEFAULT_ROSTER_CONFIG } from '../utils/rosterCalculator';
 import { pushBackHandler } from '../utils/backButtonManager';
+import { exportElementToPdf } from '../utils/pdfGenerator';
 
 // Default station personnel taken exactly from the company's uploaded document (سشرکت.png)
 export const DEFAULT_STATIONS_DATA: StationPersonnelGroup[] = [
@@ -180,10 +183,37 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
   const [isEditingStationsOpen, setIsEditingStationsOpen] = useState(false);
   const [isEditingDriversOpen, setIsEditingDriversOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const printableSheetRef = useRef<HTMLDivElement>(null);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3000);
+  };
+
+  const handleExportPDF = async () => {
+    if (!printableSheetRef.current) return;
+    setIsExportingPdf(true);
+    showToast('در حال آماده‌سازی و دانلود فایل PDF گزارش (لندسکیپ)...');
+    try {
+      const filename = `گزارش_رسمی_نوبت‌کاری_${MONTH_NAMES_FA[selectedMonth - 1]}_${selectedYear}.pdf`;
+      const res = await exportElementToPdf(printableSheetRef.current, {
+        filename,
+        orientation: 'landscape',
+        format: 'a4',
+        scale: 2,
+      });
+      if (res.success) {
+        showToast('فایل PDF با موفقیت دانلود شد.');
+      } else {
+        window.print();
+      }
+    } catch (e) {
+      console.error('PDF generation error:', e);
+      window.print();
+    } finally {
+      setIsExportingPdf(false);
+    }
   };
 
   // Sync to localStorage
@@ -495,12 +525,26 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
             </button>
 
             <button
+              onClick={handleExportPDF}
+              disabled={isExportingPdf}
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-900 hover:bg-blue-800 text-white rounded-xl text-xs font-black shadow-md transition cursor-pointer disabled:opacity-50"
+              title="دانلود فایل PDF گزارش رسمی با ابعاد استاندارد A4 لندسکیپ"
+            >
+              {isExportingPdf ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <FileDown className="w-4 h-4" />
+              )}
+              <span>دانلود PDF (A4)</span>
+            </button>
+
+            <button
               onClick={handlePrint}
-              className="flex items-center gap-1.5 px-4 py-2 bg-blue-900 hover:bg-blue-800 text-white rounded-xl text-xs font-black shadow-md transition cursor-pointer"
-              title="چاپ لندسکیپ برای برد اعلانات شرکت"
+              className="flex items-center gap-1.5 px-3 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 transition cursor-pointer"
+              title="چاپ مستقیم با پرینتر مرورگر"
             >
               <Printer className="w-4 h-4" />
-              <span>چاپ رسمی A4 (لندسکیپ)</span>
+              <span>چاپ پرینتر</span>
             </button>
 
             <button
@@ -652,7 +696,7 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
       {/* ========================================================= */}
       {/* PRINTABLE OFFICIAL REPORT CANVAS (Landscape Styled) */}
       {/* ========================================================= */}
-      <div className="bg-white text-black p-4 sm:p-6 rounded-3xl border border-slate-300 shadow-sm print:p-0 print:border-none print:shadow-none print:rounded-none">
+      <div ref={printableSheetRef} className="bg-white text-black p-4 sm:p-6 rounded-3xl border border-slate-300 shadow-sm print:p-0 print:border-none print:shadow-none print:rounded-none">
         {/* Document Header (Identical to scan header) */}
         <div className="border-2 border-black p-3 bg-amber-50/40 print:bg-transparent rounded-2xl mb-3">
           <div className="flex items-center justify-between">

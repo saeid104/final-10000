@@ -16,6 +16,8 @@ import {
   Share2,
   Clock,
   Sparkles,
+  Printer,
+  FileDown,
 } from 'lucide-react';
 import { ShiftProfile, DayOverride } from '../types';
 import {
@@ -29,6 +31,7 @@ import {
 import { getHolidayForDay } from '../utils/holidays';
 import { DayDetailsModal } from './DayDetailsModal';
 import { LeaveBalanceTracker } from './LeaveBalanceTracker';
+import { SwapsReportModal } from './SwapsReportModal';
 import { getPatternSummaryLabel, arePatternsEqual, resolveShiftForDate } from '../utils/patternEngine';
 
 interface SwapsAndLeavesTabProps {
@@ -94,6 +97,7 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
   const [modalInitialAction, setModalInitialAction] = useState<
     'view' | 'leave' | 'swap' | 'overtime' | 'hourly_work' | 'note'
   >('swap');
+  const [isReportModalOpen, setIsReportModalOpen] = useState(false);
 
   const activeProfile =
     profiles.find((p) => p.id === activeProfileId) || profiles[0];
@@ -367,6 +371,16 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setIsReportModalOpen(true)}
+              className="flex items-center gap-1.5 px-3 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-2xl transition border border-slate-200 dark:border-slate-700 cursor-pointer shadow-2xs active:scale-95"
+              title="چاپ و دانلود فایل PDF گزارش رسمی"
+            >
+              <Printer className="w-4 h-4 text-blue-900 dark:text-sky-400" />
+              <span>چاپ گزارش کامل (PDF)</span>
+            </button>
+
             <button
               onClick={() => handleOpenAddForDate(today.day)}
               className="flex items-center gap-1.5 px-4 py-2 bg-blue-900 hover:bg-blue-800 text-white text-xs font-black rounded-2xl shadow-sm transition-all active:scale-95 cursor-pointer"
@@ -736,7 +750,21 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
         activeProfile={activeProfile}
         dayOverrides={dayOverrides}
         currentYear={today.year}
+        onSelectEvent={(override) => handleEdit(override)}
+        onOpenFullReport={() => setIsReportModalOpen(true)}
       />
+
+      {/* Official Full Report & PDF Modal */}
+      {isReportModalOpen && (
+        <SwapsReportModal
+          isOpen={isReportModalOpen}
+          onClose={() => setIsReportModalOpen(false)}
+          activeProfile={activeProfile}
+          dayOverrides={dayOverrides}
+          currentYear={selectedYear}
+          currentMonth={selectedMonth}
+        />
+      )}
 
       {/* Modal for adding/editing override for the clicked date */}
       {isModalOpen && (

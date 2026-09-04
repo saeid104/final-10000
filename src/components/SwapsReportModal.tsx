@@ -24,6 +24,7 @@ import {
   getWeekdayIndex,
 } from '../utils/jalali';
 import { shareOrDownloadFile, downloadImageFile } from '../utils/fileDownloader';
+import { exportElementToPdf } from '../utils/pdfGenerator';
 import html2canvas from 'html2canvas';
 
 interface SwapsReportModalProps {
@@ -175,36 +176,33 @@ export const SwapsReportModal: React.FC<SwapsReportModalProps> = ({
     return text;
   }, [activeProfile, scopeTitle, stats, filteredOverrides]);
 
-  // Export as High-Quality PDF / Visual Document
+  // Export as High-Quality PDF / Official Document
   const handleExportPDF = async () => {
     if (!reportContainerRef.current) return;
     setIsExportingPdf(true);
-    showToast('در حال آماده‌سازی سند تصویری و PDF...');
+    showToast('در حال آماده‌سازی و دانلود فایل PDF گزارش...');
 
     try {
       const element = reportContainerRef.current;
-      const canvas = await html2canvas(element, {
+      const safePerson = (activeProfile.personName || 'پرسنل').replace(/[/\\?%*:|"<>]/g, '_');
+      const filename = `گزارش_رسمی_${safePerson}_${reportScope === 'month' ? `${currentYear}_${currentMonth}` : currentYear}.pdf`;
+
+      const result = await exportElementToPdf(element, {
+        filename,
+        orientation: 'portrait',
+        format: 'a4',
         scale: 2,
-        useCORS: true,
-        backgroundColor: '#ffffff',
-        logging: false,
       });
 
-      const safePerson = (activeProfile.personName || 'پرسنل').replace(/[/\\?%*:|"<>]/g, '_');
-      const filename = `گزارش_رسمی_${safePerson}_${reportScope === 'month' ? `${currentYear}_${currentMonth}` : currentYear}.png`;
-
-      canvas.toBlob((blob) => {
-        if (blob) {
-          downloadImageFile(blob, filename);
-          showToast('سند رسمی گزارش با کیفیت عالی در حافظه گوشی ذخیره گردید.');
-        } else {
-          window.print();
-        }
-        setIsExportingPdf(false);
-      }, 'image/png');
+      if (result.success) {
+        showToast('فایل PDF گزارش رسمی با موفقیت دانلود شد.');
+      } else {
+        window.print();
+      }
     } catch (err) {
       console.error('PDF export error:', err);
       window.print();
+    } finally {
       setIsExportingPdf(false);
     }
   };

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Briefcase,
   Zap,
@@ -6,30 +6,52 @@ import {
   Calendar,
   FileText,
   Printer,
-  Check,
+  FileDown,
   Save,
   CheckCircle2,
   Clock,
+  ExternalLink,
+  ChevronDown,
+  ChevronUp,
+  Settings,
+  Sparkles,
+  Loader2,
 } from 'lucide-react';
 import { ShiftProfile, DayOverride } from '../types';
-import { toPersianDigits, MONTH_NAMES_FA } from '../utils/jalali';
+import {
+  toPersianDigits,
+  MONTH_NAMES_FA,
+  WEEKDAY_NAMES_FA,
+  getWeekdayIndex,
+  getTodayJalali,
+} from '../utils/jalali';
+import { exportElementToPdf } from '../utils/pdfGenerator';
 
 interface LeaveBalanceTrackerProps {
   activeProfile: ShiftProfile;
   dayOverrides: DayOverride[];
   currentYear: number;
+  onSelectEvent?: (override: DayOverride) => void;
+  onOpenFullReport?: () => void;
 }
 
 export const LeaveBalanceTracker: React.FC<LeaveBalanceTrackerProps> = ({
   activeProfile,
   dayOverrides,
   currentYear,
+  onSelectEvent,
+  onOpenFullReport,
 }) => {
+  const reportRef = useRef<HTMLDivElement>(null);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [pdfSuccessMsg, setPdfSuccessMsg] = useState(false);
+
   // Load saved labor law entitlement values from localStorage
   const storageKey = `shiftyar_labor_law_quota_${activeProfile.id}`;
 
   const [annualEntitlementInput, setAnnualEntitlementInput] = useState<string>('26');
   const [carriedOverInput, setCarriedOverInput] = useState<string>('4');
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState(false);
 
   useEffect(() => {
@@ -62,7 +84,10 @@ export const LeaveBalanceTracker: React.FC<LeaveBalanceTrackerProps> = ({
         JSON.stringify({ annualEntitlement: annual, carriedOver: carried })
       );
       setSaveSuccessMsg(true);
-      setTimeout(() => setSaveSuccessMsg(false), 2500);
+      setTimeout(() => {
+        setSaveSuccessMsg(false);
+        setIsSettingsOpen(false);
+      }, 1800);
     } catch (e) {
       console.error('Failed to save quota', e);
     }
@@ -100,7 +125,6 @@ export const LeaveBalanceTracker: React.FC<LeaveBalanceTrackerProps> = ({
     (acc, cur) => acc + (cur.hourlyLeaveHours || 2),
     0
   );
-  // Standard 8 hours = 1 day leave conversion
   const hourlyLeaveToDays = +(totalHourlyLeaveHours / 8).toFixed(1);
   const effectiveUsedLeaveDays = totalUsedDays + hourlyLeaveToDays;
 
@@ -116,46 +140,75 @@ export const LeaveBalanceTracker: React.FC<LeaveBalanceTrackerProps> = ({
 
   // 3. Shifts swapped with colleagues
   const swapRecords = profileYearOverrides.filter((o) => o.type === 'swap');
-  const takenSwaps = swapRecords.filter((s) => s.swapDirection === 'take_shift'); // من بجای همکار رفتم
-  const givenSwaps = swapRecords.filter((s) => s.swapDirection === 'give_shift'); // همکار بجای من آمد
 
-  const handlePrintReport = () => {
-    window.print();
+  // Export filtered report as real PDF
+  const handleDownloadPdf = async () => {
+    if (!reportRef.current) return;
+    setIsExportingPdf(true);
+    try {
+      const pName = (activeProfile.personName || activeProfile.name || 'پرسنل').replace(/[/\\?%*:|"<>]/g, '_');
+      const scopeName =
+        selectedMonthFilter === 'all'
+          ? `کل_سال_${currentYear}`
+          : `${MONTH_NAMES_FA[selectedMonthFilter - 1]}_${currentYear}`;
+      const filename = `گزارش_کارکرد_${pName}_${scopeName}.pdf`;
+
+      const result = await exportElementToPdf(reportRef.current, {
+        filename,
+        orientation: 'portrait',
+        format: 'a4',
+        scale: 2,
+      });
+
+      if (result.success) {
+        setPdfSuccessMsg(true);
+        setTimeout(() => setPdfSuccessMsg(false), 3000);
+      } else {
+        window.print();
+      }
+    } catch (e) {
+      console.error('PDF export error:', e);
+      window.print();
+    } finally {
+      setIsExportingPdf(false);
+    }
   };
 
   return (
-    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-sm space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between flex-wrap gap-3 pb-2 border-b border-slate-100 dark:border-slate-800">
-        <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-blue-900 text-white flex items-center justify-center shadow-sm">
-            <FileText className="w-5 h-5" />
+    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-4 shadow-xs space-y-3.5">
+      {/* Compact Header */}
+      <div className="flex items-center justify-between flex-wrap gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-xl bg-blue-900 text-white flex items-center justify-center shrink-0 shadow-2xs">
+            <FileText className="w-4 h-4" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
-              <h3 className="text-base font-black text-slate-900 dark:text-white">
-                گزارش جامع کارکرد، مرخصی و اضافه‌کاری
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                گزارش کارکرد، مرخصی و اضافه‌کاری
               </h3>
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-100 dark:bg-blue-950 text-blue-900 dark:text-sky-300">
+              <span className="px-2 py-0.2 rounded-md text-[10px] font-bold bg-blue-100 dark:bg-blue-950 text-blue-900 dark:text-sky-300">
                 سال {toPersianDigits(currentYear)}
               </span>
             </div>
-            <p className="text-xs text-slate-500">
-              پرسنل: <span className="font-bold text-slate-700 dark:text-slate-300">{activeProfile.personName}</span> {activeProfile.companyName ? `(${activeProfile.companyName})` : ''}
+            <p className="text-[11px] text-slate-500">
+              پرسنل: <strong className="text-slate-700 dark:text-slate-300">{activeProfile.personName || activeProfile.name}</strong>
+              {activeProfile.companyName && ` (${activeProfile.companyName})`}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        {/* Header Action Controls */}
+        <div className="flex items-center gap-1.5 flex-wrap">
           {/* Month Selector */}
           <select
             value={selectedMonthFilter}
             onChange={(e) =>
               setSelectedMonthFilter(e.target.value === 'all' ? 'all' : Number(e.target.value))
             }
-            className="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer"
+            className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
           >
-            <option value="all">📊 گزارش کل سال {toPersianDigits(currentYear)}</option>
+            <option value="all">📊 کل سال {toPersianDigits(currentYear)}</option>
             {MONTH_NAMES_FA.map((m, idx) => (
               <option key={idx + 1} value={idx + 1}>
                 {m} {toPersianDigits(currentYear)}
@@ -163,317 +216,352 @@ export const LeaveBalanceTracker: React.FC<LeaveBalanceTrackerProps> = ({
             ))}
           </select>
 
+          {/* Download PDF Button */}
           <button
             type="button"
-            onClick={handlePrintReport}
-            className="px-3 py-1.5 bg-blue-900 hover:bg-blue-800 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs transition"
-            title="چاپ یا ذخیره گزارش به صورت PDF"
+            onClick={handleDownloadPdf}
+            disabled={isExportingPdf}
+            className="px-3 py-1.5 bg-blue-900 hover:bg-blue-800 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer shadow-2xs transition active:scale-95 disabled:opacity-50"
+            title="دانلود مستقیم فایل PDF"
           >
-            <Printer className="w-3.5 h-3.5" />
-            <span>چاپ گزارش کل سال / ماه</span>
+            {isExportingPdf ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <FileDown className="w-3.5 h-3.5" />
+            )}
+            <span>دانلود PDF</span>
           </button>
-        </div>
-      </div>
 
-      {/* 3 Summary Highlight Cards (Without Labor Law Hourly Work) */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        {/* Remaining Leaves Card */}
-        <div className="p-4 bg-pink-50/70 dark:bg-pink-950/30 rounded-2xl border border-pink-200 dark:border-pink-900/40 space-y-1 relative overflow-hidden">
-          <div className="flex items-center justify-between text-pink-700 dark:text-pink-400">
-            <span className="text-xs font-bold">مانده مرخصی استحقاقی:</span>
-            <Briefcase className="w-4 h-4" />
-          </div>
-          <div className="text-2xl font-black text-pink-700 dark:text-pink-300 font-mono">
-            {toPersianDigits(remainingLeaveDays)}{' '}
-            <span className="text-xs font-normal">روز</span>
-          </div>
-          <p className="text-[11px] text-pink-900/70 dark:text-pink-300/70">
-            از کل {toPersianDigits(totalAvailable)} روز سهمیه (استفاده: {toPersianDigits(effectiveUsedLeaveDays)} روز)
-          </p>
-        </div>
-
-        {/* Overtime Card */}
-        <div className="p-4 bg-orange-50/70 dark:bg-orange-950/30 rounded-2xl border border-orange-200 dark:border-orange-900/40 space-y-1 relative overflow-hidden">
-          <div className="flex items-center justify-between text-orange-700 dark:text-orange-400">
-            <span className="text-xs font-bold">مجموع اضافه‌کاری:</span>
-            <Zap className="w-4 h-4" />
-          </div>
-          <div className="text-2xl font-black text-orange-700 dark:text-orange-300 font-mono">
-            {toPersianDigits(totalOvertimeHours)}{' '}
-            <span className="text-xs font-normal">ساعت</span>
-          </div>
-          <p className="text-[11px] text-orange-900/70 dark:text-orange-300/70">
-            در {toPersianDigits(overtimeRecords.length)} روز ثبت‌شده اضافه کاری
-          </p>
-        </div>
-
-        {/* Shift Swaps Card */}
-        <div className="p-4 bg-amber-50/70 dark:bg-amber-950/30 rounded-2xl border border-amber-200 dark:border-amber-900/40 space-y-1 relative overflow-hidden">
-          <div className="flex items-center justify-between text-amber-700 dark:text-amber-400">
-            <span className="text-xs font-bold">جابجایی با همکاران:</span>
-            <Repeat className="w-4 h-4" />
-          </div>
-          <div className="text-2xl font-black text-amber-700 dark:text-amber-300 font-mono">
-            {toPersianDigits(swapRecords.length)}{' '}
-            <span className="text-xs font-normal">مورد</span>
-          </div>
-          <p className="text-[11px] text-amber-900/70 dark:text-amber-300/70">
-            {toPersianDigits(takenSwaps.length)} رفتن بجای همکار / {toPersianDigits(givenSwaps.length)} پوشش شیفت من
-          </p>
-        </div>
-      </div>
-
-      {/* Detail Table & Breakdown */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between flex-wrap gap-2">
-          {/* Sub tabs */}
-          <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl text-xs font-bold">
+          {/* Open Full Official Report Dialog */}
+          {onOpenFullReport && (
             <button
               type="button"
-              onClick={() => setActiveReportTab('all')}
-              className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
-                activeReportTab === 'all'
-                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400'
-              }`}
+              onClick={onOpenFullReport}
+              className="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer transition border border-slate-200 dark:border-slate-700"
+              title="مشاهده و چاپ سند رسمی سربرگ‌دار"
             >
-              همه رخدادها ({toPersianDigits(filteredOverrides.length)})
+              <Printer className="w-3.5 h-3.5" />
+              <span>چاپ سند رسمی</span>
             </button>
-            <button
-              type="button"
-              onClick={() => setActiveReportTab('leaves')}
-              className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
-                activeReportTab === 'leaves'
-                  ? 'bg-white dark:bg-slate-900 text-pink-600 dark:text-pink-400 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400'
-              }`}
-            >
-              مرخصی‌ها ({toPersianDigits(filteredOverrides.filter((o) => o.type === 'leave').length)})
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveReportTab('overtime')}
-              className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
-                activeReportTab === 'overtime'
-                  ? 'bg-white dark:bg-slate-900 text-orange-600 dark:text-orange-400 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400'
-              }`}
-            >
-              اضافه‌کاری‌ها ({toPersianDigits(filteredOverrides.filter((o) => o.type === 'overtime').length)})
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveReportTab('swaps')}
-              className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
-                activeReportTab === 'swaps'
-                  ? 'bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-400 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400'
-              }`}
-            >
-              جابجایی با اشخاص ({toPersianDigits(filteredOverrides.filter((o) => o.type === 'swap').length)})
-            </button>
-          </div>
-
-          <span className="text-xs text-slate-500">
-            نمایش: {selectedMonthFilter === 'all' ? `کل سال ${toPersianDigits(currentYear)}` : `ماه ${MONTH_NAMES_FA[(selectedMonthFilter as number) - 1]}`}
-          </span>
-        </div>
-
-        {/* Table / List */}
-        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
-          {filteredOverrides.length === 0 ? (
-            <div className="p-8 text-center text-slate-400 text-xs space-y-1">
-              <Calendar className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-700" />
-              <p>هیچ رخداد مرخصی، اضافه‌کاری یا جابجایی در این بازه ثبت نشده است.</p>
-              <p className="text-[11px] text-slate-500">
-                برای ثبت، روی روز مورد نظر در تقویم شیفت کلیک کنید.
-              </p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-right text-xs">
-                <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-700">
-                  <tr>
-                    <th className="p-3">تاریخ (شمسی)</th>
-                    <th className="p-3">نوع رخداد</th>
-                    <th className="p-3">میزان / زمان</th>
-                    <th className="p-3">طرف جابجایی / توضیحات</th>
-                    <th className="p-3">وضعیت قانون کار</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
-                  {filteredOverrides
-                    .filter((item) => {
-                      if (activeReportTab === 'leaves') return item.type === 'leave';
-                      if (activeReportTab === 'overtime') return item.type === 'overtime';
-                      if (activeReportTab === 'swaps') return item.type === 'swap';
-                      return true;
-                    })
-                    .sort((a, b) => (a.jalaliMonth * 31 + a.jalaliDay) - (b.jalaliMonth * 31 + b.jalaliDay))
-                    .map((item) => (
-                      <tr
-                        key={item.id}
-                        className="hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition"
-                      >
-                        {/* Date */}
-                        <td className="p-3 font-mono font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
-                          {toPersianDigits(item.jalaliDay)} {MONTH_NAMES_FA[item.jalaliMonth - 1]} {toPersianDigits(item.jalaliYear)}
-                        </td>
-
-                        {/* Type */}
-                        <td className="p-3 whitespace-nowrap">
-                          {item.type === 'leave' && (
-                            <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-pink-100 dark:bg-pink-900/40 text-pink-700 dark:text-pink-300">
-                              ✈️ مرخصی {item.leaveType === 'sick' ? 'استعلاجی' : item.leaveType === 'hourly' ? 'ساعتی' : 'استحقاقی'}
-                            </span>
-                          )}
-                          {item.type === 'overtime' && (
-                            <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-orange-100 dark:bg-orange-900/40 text-orange-700 dark:text-orange-300">
-                              ⚡ اضافه‌کاری آمده
-                            </span>
-                          )}
-                          {item.type === 'swap' && (
-                            <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300">
-                              🔄 جابجایی شیفت
-                            </span>
-                          )}
-                          {item.type === 'custom_shift' && (
-                            <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300">
-                              ⭐ شیفت سفارشی
-                            </span>
-                          )}
-                        </td>
-
-                        {/* Duration / Hours */}
-                        <td className="p-3 font-mono font-bold whitespace-nowrap">
-                          {item.type === 'overtime' && (
-                            <span className="text-orange-600 dark:text-orange-400">
-                              {toPersianDigits(item.overtimeHours || 0)} ساعت کار
-                            </span>
-                          )}
-                          {item.type === 'leave' && item.leaveType === 'hourly' && (
-                            <span className="text-pink-600 dark:text-pink-400">
-                              {toPersianDigits(item.hourlyLeaveHours || 2)} ساعت کسر
-                            </span>
-                          )}
-                          {item.type === 'leave' && item.leaveType !== 'hourly' && (
-                            <span className="text-pink-600 dark:text-pink-400">
-                              ۱ روز کامل
-                            </span>
-                          )}
-                          {item.type === 'swap' && (
-                            <span className="text-slate-600 dark:text-slate-400">
-                              {item.startTime && item.endTime ? `${item.startTime} تا ${item.endTime}` : 'شیفت کامل'}
-                            </span>
-                          )}
-                        </td>
-
-                        {/* Target Person / Note */}
-                        <td className="p-3">
-                          {item.type === 'swap' ? (
-                            <div className="space-y-0.5">
-                              <span className="font-bold text-amber-700 dark:text-amber-300">
-                                {item.swapDirection === 'take_shift' ? 'من بجای ' : 'همکار بجای من: '}
-                                {item.swapPerson || 'همکار'}
-                              </span>
-                              {item.noteText && <p className="text-[10px] text-slate-500">{item.noteText}</p>}
-                            </div>
-                          ) : (
-                            <span className="text-slate-600 dark:text-slate-400">
-                              {item.noteText || '—'}
-                            </span>
-                          )}
-                        </td>
-
-                        {/* Labor Law Category */}
-                        <td className="p-3 text-[11px] whitespace-nowrap">
-                          {item.type === 'overtime' && (
-                            <span className="text-orange-600 dark:text-orange-400 font-bold">
-                              حق‌الزحمه اضافه‌کاری
-                            </span>
-                          )}
-                          {item.type === 'leave' && item.leaveType !== 'sick' && (
-                            <span className="text-pink-600 dark:text-pink-400 font-bold">
-                              کسر از {toPersianDigits(totalAvailable)} روز سهمیه
-                            </span>
-                          )}
-                          {item.type === 'leave' && item.leaveType === 'sick' && (
-                            <span className="text-rose-600 dark:text-rose-400 font-bold">
-                              مرخصی استعلاجی بیمه
-                            </span>
-                          )}
-                          {item.type === 'swap' && (
-                            <span className="text-amber-600 dark:text-amber-400 font-bold">
-                              جابجایی توافقی
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                </tbody>
-              </table>
-            </div>
           )}
         </div>
       </div>
 
-      {/* Adjustments & Legal Entitlements Info (Fully Editable and Saveable) */}
-      <div className="p-4 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-200 dark:border-slate-700/60 space-y-3">
-        <div className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center justify-between flex-wrap gap-2">
-          <div className="flex items-center gap-1.5">
-            <Clock className="w-4 h-4 text-blue-900 dark:text-sky-400" />
-            <span>تنظیمات و تعاریف قانون کار سالانه ({activeProfile.personName}):</span>
+      {pdfSuccessMsg && (
+        <div className="p-2 rounded-xl bg-emerald-500 text-white text-xs font-bold text-center animate-in fade-in shadow-xs flex items-center justify-center gap-1.5">
+          <CheckCircle2 className="w-4 h-4" />
+          <span>فایل PDF گزارش با موفقیت دانلود شد.</span>
+        </div>
+      )}
+
+      {/* Printable / Capturable Container */}
+      <div ref={reportRef} className="space-y-3.5 bg-white dark:bg-slate-900">
+        {/* Compact 3 Summary Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-2.5">
+          {/* Remaining Leaves Card */}
+          <div className="p-2.5 sm:p-3 bg-pink-50/60 dark:bg-pink-950/20 rounded-xl border border-pink-100 dark:border-pink-900/30 flex items-center justify-between">
+            <div className="space-y-0.5">
+              <div className="text-[11px] font-bold text-pink-700 dark:text-pink-300 flex items-center gap-1">
+                <Briefcase className="w-3.5 h-3.5" />
+                <span>مانده مرخصی:</span>
+              </div>
+              <div className="text-lg sm:text-xl font-black text-pink-700 dark:text-pink-300 font-mono">
+                {toPersianDigits(remainingLeaveDays)}{' '}
+                <span className="text-[11px] font-normal">روز</span>
+              </div>
+              <p className="text-[10px] text-pink-900/70 dark:text-pink-300/70">
+                از کل {toPersianDigits(totalAvailable)} روز (مصرف: {toPersianDigits(effectiveUsedLeaveDays)} روز)
+              </p>
+            </div>
+            <div className="w-8 h-8 rounded-lg bg-pink-100 dark:bg-pink-900/40 text-pink-600 dark:text-pink-300 flex items-center justify-center shrink-0">
+              <Briefcase className="w-4 h-4" />
+            </div>
           </div>
-          <span className="text-[10px] text-slate-500 font-normal">
-            ماده ۶۴ قانون کار (پیش‌فرض ۲۶ روز کاری در سال)
-          </span>
+
+          {/* Overtime Card */}
+          <div className="p-2.5 sm:p-3 bg-orange-50/60 dark:bg-orange-950/20 rounded-xl border border-orange-100 dark:border-orange-900/30 flex items-center justify-between">
+            <div className="space-y-0.5">
+              <div className="text-[11px] font-bold text-orange-700 dark:text-orange-300 flex items-center gap-1">
+                <Zap className="w-3.5 h-3.5" />
+                <span>مجموع اضافه‌کاری:</span>
+              </div>
+              <div className="text-lg sm:text-xl font-black text-orange-700 dark:text-orange-300 font-mono">
+                {toPersianDigits(totalOvertimeHours)}{' '}
+                <span className="text-[11px] font-normal">ساعت</span>
+              </div>
+              <p className="text-[10px] text-orange-900/70 dark:text-orange-300/70">
+                ثبت‌شده در {toPersianDigits(overtimeRecords.length)} روز
+              </p>
+            </div>
+            <div className="w-8 h-8 rounded-lg bg-orange-100 dark:bg-orange-900/40 text-orange-600 dark:text-orange-300 flex items-center justify-center shrink-0">
+              <Zap className="w-4 h-4" />
+            </div>
+          </div>
+
+          {/* Swaps Card */}
+          <div className="p-2.5 sm:p-3 bg-amber-50/60 dark:bg-amber-950/20 rounded-xl border border-amber-100 dark:border-amber-900/30 flex items-center justify-between">
+            <div className="space-y-0.5">
+              <div className="text-[11px] font-bold text-amber-700 dark:text-amber-300 flex items-center gap-1">
+                <Repeat className="w-3.5 h-3.5" />
+                <span>جابجایی شیفت:</span>
+              </div>
+              <div className="text-lg sm:text-xl font-black text-amber-700 dark:text-amber-300 font-mono">
+                {toPersianDigits(swapRecords.length)}{' '}
+                <span className="text-[11px] font-normal">مورد</span>
+              </div>
+              <p className="text-[10px] text-amber-900/70 dark:text-amber-300/70">
+                ثبت‌شده برای {activeProfile.personName || 'پرسنل'}
+              </p>
+            </div>
+            <div className="w-8 h-8 rounded-lg bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-300 flex items-center justify-center shrink-0">
+              <Repeat className="w-4 h-4" />
+            </div>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-          <div>
-            <label className="block text-slate-600 dark:text-slate-400 mb-1 font-bold">
-              سهمیه سالانه مرخصی طبق قرارداد (روز):
-            </label>
-            <input
-              type="text"
-              inputMode="numeric"
-              value={annualEntitlementInput}
-              onChange={(e) => setAnnualEntitlementInput(e.target.value)}
-              className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-mono text-sm font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-900 focus:outline-none"
-              placeholder="مثلا 26"
-            />
+        {/* Practical Events Section */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            {/* Filter Tabs */}
+            <div className="flex items-center gap-1 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-xl text-xs font-bold">
+              <button
+                type="button"
+                onClick={() => setActiveReportTab('all')}
+                className={`px-2.5 py-1 rounded-lg transition cursor-pointer text-[11px] ${
+                  activeReportTab === 'all'
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs font-black'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                همه ({toPersianDigits(filteredOverrides.length)})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveReportTab('leaves')}
+                className={`px-2.5 py-1 rounded-lg transition cursor-pointer text-[11px] ${
+                  activeReportTab === 'leaves'
+                    ? 'bg-white dark:bg-slate-900 text-pink-600 dark:text-pink-400 shadow-2xs font-black'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                مرخصی ({toPersianDigits(filteredOverrides.filter((o) => o.type === 'leave').length)})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveReportTab('overtime')}
+                className={`px-2.5 py-1 rounded-lg transition cursor-pointer text-[11px] ${
+                  activeReportTab === 'overtime'
+                    ? 'bg-white dark:bg-slate-900 text-orange-600 dark:text-orange-400 shadow-2xs font-black'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                اضافه‌کاری ({toPersianDigits(filteredOverrides.filter((o) => o.type === 'overtime').length)})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveReportTab('swaps')}
+                className={`px-2.5 py-1 rounded-lg transition cursor-pointer text-[11px] ${
+                  activeReportTab === 'swaps'
+                    ? 'bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-400 shadow-2xs font-black'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                جابجایی ({toPersianDigits(filteredOverrides.filter((o) => o.type === 'swap').length)})
+              </button>
+            </div>
+
+            <span className="text-[11px] text-slate-400">
+              برای لغو یا تغییر هر مورد، روی آن کلیک کنید 👆
+            </span>
           </div>
 
-          <div>
-            <label className="block text-slate-600 dark:text-slate-400 mb-1 font-bold">
-              ذخیره منتقل شده از سال قبل (روز):
-            </label>
-            <input
-              type="text"
-              inputMode="numeric"
-              value={carriedOverInput}
-              onChange={(e) => setCarriedOverInput(e.target.value)}
-              className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-mono text-sm font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-900 focus:outline-none"
-              placeholder="مثلا 4"
-            />
+          {/* Practical Events List / Table */}
+          <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+            {filteredOverrides.length === 0 ? (
+              <div className="p-6 text-center text-slate-400 text-xs space-y-1">
+                <Calendar className="w-6 h-6 mx-auto text-slate-300 dark:text-slate-700" />
+                <p>هیچ رخدادی در این بازه زمانی ثبت نشده است.</p>
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                {filteredOverrides
+                  .filter((item) => {
+                    if (activeReportTab === 'leaves') return item.type === 'leave';
+                    if (activeReportTab === 'overtime') return item.type === 'overtime';
+                    if (activeReportTab === 'swaps') return item.type === 'swap';
+                    return true;
+                  })
+                  .sort((a, b) => (a.jalaliMonth * 31 + a.jalaliDay) - (b.jalaliMonth * 31 + b.jalaliDay))
+                  .map((item) => {
+                    const wIdx = getWeekdayIndex({
+                      year: item.jalaliYear,
+                      month: item.jalaliMonth,
+                      day: item.jalaliDay,
+                    });
+                    const wName = WEEKDAY_NAMES_FA[wIdx];
+
+                    return (
+                      <div
+                        key={item.id}
+                        onClick={() => onSelectEvent && onSelectEvent(item)}
+                        className="p-2.5 sm:p-3 flex items-center justify-between gap-2.5 hover:bg-blue-50/50 dark:hover:bg-slate-800/60 transition cursor-pointer group"
+                        title="کلیک برای بازگشت به منوی تغییرات و لغو یا ویرایش"
+                      >
+                        {/* Right: Date & Title */}
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {/* Day badge */}
+                          <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 flex flex-col items-center justify-center shrink-0 border border-slate-200 dark:border-slate-700">
+                            <span className="text-[9px] text-slate-400 font-bold leading-none">{wName}</span>
+                            <span className="text-sm font-black text-slate-900 dark:text-white font-mono leading-tight">
+                              {toPersianDigits(item.jalaliDay)}
+                            </span>
+                          </div>
+
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              {/* Event Badge */}
+                              {item.type === 'leave' && (
+                                <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-pink-100 dark:bg-pink-900/40 text-pink-700 dark:text-pink-300">
+                                  ✈️ مرخصی {item.leaveType === 'sick' ? 'استعلاجی' : item.leaveType === 'hourly' ? `ساعتی (${toPersianDigits(item.hourlyLeaveHours || 2)} س)` : 'استحقاقی'}
+                                  {item.hasSubstitute && item.substituteName && ` (جانشین: ${item.substituteName})`}
+                                  {!item.hasSubstitute && item.leaveType !== 'hourly' && ' (بدون جانشین)'}
+                                </span>
+                              )}
+                              {item.type === 'swap' && (
+                                <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300">
+                                  🔄 جابجایی با {item.swapPerson || 'همکار'}
+                                </span>
+                              )}
+                              {item.type === 'overtime' && (
+                                <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-orange-100 dark:bg-orange-900/40 text-orange-700 dark:text-orange-300">
+                                  ⚡ اضافه‌کاری ({toPersianDigits(item.overtimeHours || 0)} ساعت)
+                                </span>
+                              )}
+                              {item.type === 'hourly_work' && (
+                                <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-100 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300">
+                                  💼 پاس/موظف ساعتی ({toPersianDigits(item.neutralWorkHours || 0)} س)
+                                </span>
+                              )}
+                              {item.type === 'note' && (
+                                <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300">
+                                  📝 یادداشت روز
+                                </span>
+                              )}
+
+                              <span className="text-[11px] font-mono text-slate-400">
+                                {MONTH_NAMES_FA[item.jalaliMonth - 1]} {toPersianDigits(item.jalaliYear)}
+                              </span>
+                            </div>
+
+                            {/* Details text */}
+                            <div className="text-[11px] text-slate-600 dark:text-slate-400 flex items-center gap-2 truncate">
+                              {item.noteText && (
+                                <span className="truncate">توضیحات: {item.noteText}</span>
+                              )}
+                              {item.type === 'leave' && !item.noteText && (
+                                <span>{item.leaveType === 'sick' ? 'ارائه گواهی استعلاجی' : 'ثبت‌شده در کارکرد قانونی'}</span>
+                              )}
+                              {item.type === 'swap' && !item.noteText && (
+                                <span>تعویض نوبت تاییدشده با همکار</span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Left Action Button to jump to changes modal */}
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (onSelectEvent) onSelectEvent(item);
+                            }}
+                            className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 group-hover:bg-blue-900 group-hover:text-white text-slate-600 dark:text-slate-300 text-[10px] font-bold flex items-center gap-1 transition shadow-2xs cursor-pointer"
+                          >
+                            <span>لغو یا ویرایش</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+              </div>
+            )}
           </div>
         </div>
+      </div>
 
-        <div className="flex items-center justify-between pt-1">
+      {/* Compact Legal Entitlements Accordion (ماده ۶۴ قانون کار) */}
+      <div className="pt-1">
+        <div className="p-2.5 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700/50">
           <button
             type="button"
-            onClick={handleSaveQuota}
-            className="px-4 py-2 bg-blue-900 hover:bg-blue-800 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 cursor-pointer shadow-xs transition active:scale-95"
+            onClick={() => setIsSettingsOpen(!isSettingsOpen)}
+            className="w-full flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer"
           >
-            <Save className="w-3.5 h-3.5" />
-            <span>ذخیره تنظیمات سهمیه مرخصی</span>
+            <div className="flex items-center gap-1.5">
+              <Clock className="w-3.5 h-3.5 text-blue-900 dark:text-sky-400" />
+              <span>تنظیم سهمیه قانون کار:</span>
+              <span className="text-slate-500 font-normal text-[11px]">
+                {toPersianDigits(totalAnnualEntitlement)} روز سهمیه سالانه + {toPersianDigits(carriedOverFromLastYear)} روز ذخیره
+              </span>
+            </div>
+            <div className="flex items-center gap-1 text-[11px] text-blue-900 dark:text-sky-400 font-bold">
+              <span>{isSettingsOpen ? 'بستن' : 'تغییر سهمیه'}</span>
+              {isSettingsOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            </div>
           </button>
 
-          {saveSuccessMsg && (
-            <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-              <CheckCircle2 className="w-4 h-4" />
-              <span>تنظیمات سهمیه با موفقیت ذخیره شد</span>
-            </span>
+          {isSettingsOpen && (
+            <div className="mt-2.5 pt-2.5 border-t border-slate-200 dark:border-slate-700 space-y-2.5 animate-in fade-in">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                <div>
+                  <label className="block text-slate-500 mb-1 text-[11px] font-bold">
+                    سهمیه سالانه مرخصی (روز):
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={annualEntitlementInput}
+                    onChange={(e) => setAnnualEntitlementInput(e.target.value)}
+                    className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg font-mono text-xs font-bold text-slate-900 dark:text-white focus:outline-none"
+                    placeholder="26"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-slate-500 mb-1 text-[11px] font-bold">
+                    ذخیره منتقل شده از سال قبل (روز):
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={carriedOverInput}
+                    onChange={(e) => setCarriedOverInput(e.target.value)}
+                    className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg font-mono text-xs font-bold text-slate-900 dark:text-white focus:outline-none"
+                    placeholder="4"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={handleSaveQuota}
+                  className="px-3 py-1.5 bg-blue-900 hover:bg-blue-800 text-white rounded-lg font-bold text-xs flex items-center gap-1.5 cursor-pointer shadow-2xs transition"
+                >
+                  <Save className="w-3 h-3" />
+                  <span>ذخیره سهمیه</span>
+                </button>
+
+                {saveSuccessMsg && (
+                  <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>سهمیه ذخیره شد</span>
+                  </span>
+                )}
+              </div>
+            </div>
           )}
         </div>
       </div>

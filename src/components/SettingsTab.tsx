@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { AppSettings } from '../types';
 import { toPersianDigits } from '../utils/jalali';
+import { useModalBackButton } from '../utils/backButtonManager';
 
 interface SettingsTabProps {
   settings: AppSettings;
@@ -45,6 +46,9 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 }) => {
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [showSampleConfirm, setShowSampleConfirm] = useState(false);
+
+  useModalBackButton(showClearConfirm, () => setShowClearConfirm(false));
+  useModalBackButton(showSampleConfirm, () => setShowSampleConfirm(false));
 
   return (
     <div className="space-y-5 pb-20 animate-in fade-in duration-300">
@@ -269,7 +273,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       {/* Data Management Section */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 shadow-sm space-y-3">
         <h3 className="text-xs font-bold text-blue-900 dark:text-sky-400 uppercase tracking-wider">
-          مدیریت داده‌ها
+          مدیریت داده‌ها و تنظیمات اولیه
         </h3>
 
         <div className="space-y-2">
@@ -283,10 +287,10 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               </div>
               <div>
                 <p className="text-xs font-bold text-slate-900 dark:text-white">
-                  بارگذاری شیفت‌های نمونه
+                  بارگذاری شیفت‌های نمونه و الگوهای سریع
                 </p>
                 <p className="text-[11px] text-slate-400">
-                  ایجاد چند شیفت آزمایشی برای بررسی بخش‌های مختلف
+                  شامل الگوهای سریع، چرخه‌های کاری پیش‌فرض، شیفت‌های تقویمی، جابجایی و اسنپ
                 </p>
               </div>
             </div>
@@ -303,14 +307,14 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               </div>
               <div>
                 <p className="text-xs font-bold text-rose-600 dark:text-rose-400">
-                  حذف تمام اطلاعات
+                  پاکسازی اطلاعات ثبت‌شده
                 </p>
                 <p className="text-[11px] text-slate-400">
-                  پاکسازی دیتابیس محلی برنامه و شروع مجدد
+                  حذف شیفت‌ها و جابجایی‌های ثبت‌شده (الگوهای پیش‌فرض برنامه حفظ می‌شوند)
                 </p>
               </div>
             </div>
-            <span className="text-xs text-rose-600 font-semibold">حذف</span>
+            <span className="text-xs text-rose-600 font-semibold">پاکسازی</span>
           </button>
         </div>
       </div>
@@ -379,10 +383,10 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 max-w-sm w-full shadow-2xl text-right">
             <h4 className="text-base font-bold text-slate-900 dark:text-white mb-2">
-              بارگذاری داده‌های نمونه
+              بارگذاری شیفت‌های نمونه و الگوهای سریع
             </h4>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mb-5 leading-relaxed">
-              آیا مایلید چند شیفت نمونه برای تست و بررسی عملکرد به برنامه اضافه شود؟
+            <p className="text-xs text-slate-500 dark:text-slate-400 mb-4 leading-relaxed">
+              آیا مایلید الگوهای سریع و از پیش تعیین‌شده شیفت (۲ روز ۲ شب ۴ آف، ۲۴-۴۸، بیمارستانی)، چند شیفت تقویمی، نمونه‌های جابجایی/مرخصی و هزینه‌های اسنپ آزمایشی برای بررسی بخش‌های مختلف برنامه بارگذاری شوند؟
             </p>
             <div className="flex items-center justify-end gap-2">
               <button
@@ -400,7 +404,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 }}
                 className="px-4 py-2 text-xs font-bold text-white bg-blue-900 hover:bg-blue-800 rounded-xl cursor-pointer"
               >
-                تایید و بارگذاری
+                تایید و بارگذاری نمونه‌ها
               </button>
             </div>
           </div>
@@ -413,11 +417,14 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 max-w-sm w-full shadow-2xl text-right">
             <div className="flex items-center gap-2 text-rose-600 mb-2">
               <AlertTriangle className="w-5 h-5" />
-              <h4 className="text-base font-bold">حذف تمامی اطلاعات</h4>
+              <h4 className="text-base font-bold">پاکسازی اطلاعات ثبت‌شده</h4>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mb-5 leading-relaxed">
-              آیا از حذف تمامی شیفت‌ها، الگوها، هزینه‌ها و اطلاعات محلی اطمینان دارید؟ این عمل غیرقابل بازگشت است.
+            <p className="text-xs text-slate-600 dark:text-slate-300 mb-3 leading-relaxed">
+              آیا از حذف اطلاعات ثبت‌شده خود (شیفت‌های دستی، جابجایی‌ها، مرخصی‌ها، یادداشت‌ها و هزینه‌های ثبت‌شده) اطمینان دارید؟
             </p>
+            <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-2xl mb-4 text-[11px] text-amber-800 dark:text-amber-300 leading-relaxed">
+              💡 <strong>توجه:</strong> الگوهای سریع و قالب‌های پیش‌فرض برنامه حذف نمی‌شوند و فقط اطلاعات و سوابق ثبت‌شده شما پاکسازی خواهند شد.
+            </div>
             <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
@@ -434,7 +441,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 }}
                 className="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl cursor-pointer"
               >
-                بله، همه را پاک کن
+                بله، اطلاعات ثبت‌شده را پاک کن
               </button>
             </div>
           </div>

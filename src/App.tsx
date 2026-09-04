@@ -36,7 +36,7 @@ import {
 } from './types';
 import { getTodayJalali, jalaliToGregorian, toPersianDigits } from './utils/jalali';
 import { DEFAULT_ROSTER_CONFIG } from './utils/rosterCalculator';
-import { DEFAULT_PROFILES } from './utils/patternEngine';
+import { DEFAULT_PROFILES, PRESET_PATTERN_TEMPLATES } from './utils/patternEngine';
 import { DashboardTab } from './components/DashboardTab';
 import { ShiftsListTab } from './components/ShiftsListTab';
 import { CalendarTab } from './components/CalendarTab';
@@ -128,13 +128,16 @@ export default function App() {
     }, 3000);
   };
 
-  // Browser History & Android Back Button Handling
+  // Browser History & Android Back Button Handling (Step-by-Step Navigation)
   const activeTabRef = React.useRef(activeTab);
   activeTabRef.current = activeTab;
 
+  const tabHistoryRef = React.useRef<(typeof activeTab)[]>([activeTab]);
+
   const navigateToTab = (tab: typeof activeTab, pushHistory = true) => {
-    if (tab === activeTab) return;
+    if (tab === activeTabRef.current) return;
     if (pushHistory) {
+      tabHistoryRef.current.push(tab);
       try {
         window.history.pushState({ tab }, '', '');
       } catch {}
@@ -142,10 +145,26 @@ export default function App() {
     setActiveTab(tab);
   };
 
+  const handleGoBackStep = (): boolean => {
+    // If we have more than 1 tab in history, go back one step
+    if (tabHistoryRef.current.length > 1) {
+      tabHistoryRef.current.pop(); // remove current tab
+      const previousTab = tabHistoryRef.current[tabHistoryRef.current.length - 1];
+      setActiveTab(previousTab);
+      return true; // successfully moved one step back
+    }
+    // If not on graphic_calendar and history somehow has 1 entry, go back to graphic_calendar
+    if (activeTabRef.current !== 'graphic_calendar') {
+      setActiveTab('graphic_calendar');
+      tabHistoryRef.current = ['graphic_calendar'];
+      return true;
+    }
+    return false; // at root of navigation
+  };
+
   useEffect(() => {
     initGlobalBackButtonManager(
-      () => activeTabRef.current,
-      () => setActiveTab('graphic_calendar'),
+      handleGoBackStep,
       (msg) => showToast(msg)
     );
   }, []);
@@ -478,46 +497,220 @@ export default function App() {
     showToast('تمامی اطلاعات با موفقیت بازیابی شدند.');
   };
 
-  // Load sample initial data if empty
-  const loadInitialSampleData = () => {
+  // Load sample initial data (Quick patterns, predefined rotational cycles, sample shifts, sample swaps/leaves, transit expenses)
+  const handleLoadSampleData = () => {
     const today = getTodayJalali();
+
+    // 1. Predefined Quick Shift Patterns & Profiles (Self & Colleagues)
+    const sampleProfiles: ShiftProfile[] = [
+      {
+        id: 'profile-self',
+        name: 'شیفت من (۲ روز ۲ شب ۴ آف)',
+        personName: 'خودم',
+        companyName: 'پتروشیمی زاگرس',
+        isSelf: true,
+        color: '#10b981',
+        startYear: today.year,
+        startMonth: 1,
+        startDay: 1,
+        patternSteps: PRESET_PATTERN_TEMPLATES[0].steps, // 2D-2N-4OFF
+        updatedAt: new Date().toISOString(),
+      },
+      {
+        id: 'profile-friend-1',
+        name: 'شیفت علی محمدی (زوج ۲ روز ۲ شب)',
+        personName: 'علی محمدی',
+        companyName: 'پتروشیمی زاگرس',
+        isSelf: false,
+        color: '#8b5cf6',
+        startYear: today.year,
+        startMonth: 1,
+        startDay: 3, // Offset cycle for partner shift coverage
+        patternSteps: PRESET_PATTERN_TEMPLATES[0].steps, // 2D-2N-4OFF
+        updatedAt: new Date().toISOString(),
+      },
+      {
+        id: 'profile-friend-2',
+        name: 'شیفت مهدی رضایی (۲۴-۴۸)',
+        personName: 'مهدی رضایی',
+        companyName: 'آتش‌نشانی و ایمنی',
+        isSelf: false,
+        color: '#f59e0b',
+        startYear: today.year,
+        startMonth: 1,
+        startDay: 2,
+        patternSteps: PRESET_PATTERN_TEMPLATES[1].steps, // 24/48
+        updatedAt: new Date().toISOString(),
+      },
+      {
+        id: 'profile-friend-3',
+        name: 'شیفت کادر درمان (بیمارستان)',
+        personName: 'سارا حسینی',
+        companyName: 'بیمارستان امام',
+        isSelf: false,
+        color: '#06b6d4',
+        startYear: today.year,
+        startMonth: 1,
+        startDay: 1,
+        patternSteps: PRESET_PATTERN_TEMPLATES[4]?.steps || PRESET_PATTERN_TEMPLATES[0].steps,
+        updatedAt: new Date().toISOString(),
+      },
+    ];
+
+    // 2. Sample Calendar Shifts
     const sampleShifts: Shift[] = [
       {
         id: 'sample-1',
-        title: 'شیفت صبح (بخش اورژانس)',
+        title: 'شیفت روزکار (۱۲ ساعته)',
         type: 'morning',
         date: new Date().toISOString(),
         jalaliYear: today.year,
         jalaliMonth: today.month,
         jalaliDay: today.day,
         startTime: '07:00',
-        endTime: '15:00',
-        color: '#0284c7',
-        workplace: 'بیمارستان / اورژانس',
-        notes: 'تحویل بخش از همکار شیفت شب',
-        status: 'planned',
+        endTime: '19:00',
+        color: '#10b981',
+        workplace: 'واحد بهره‌برداری پتروشیمی',
+        notes: 'بررسی لاگ‌شیت تجهیزات و گزارش روزانه',
+        status: 'completed',
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       },
       {
         id: 'sample-2',
-        title: 'شیفت شب (بخش مراقبت ویژه)',
+        title: 'شیفت شب‌کار (۱۲ ساعته)',
         type: 'night',
         date: new Date(Date.now() + 86400000).toISOString(),
         jalaliYear: today.year,
         jalaliMonth: today.month,
         jalaliDay: today.day + 1 <= 30 ? today.day + 1 : 1,
-        startTime: '23:00',
+        startTime: '19:00',
         endTime: '07:00',
-        color: '#1e1b4b',
-        workplace: 'بخش مراقبت ویژه ICU',
-        notes: 'داروهای نوبت شب آماده شود',
+        color: '#4f46e5',
+        workplace: 'اتاق کنترل مرکزی',
+        notes: 'پایش پارامترهای عملیاتی شیفت شب',
+        status: 'planned',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+      {
+        id: 'sample-3',
+        title: 'کشیک آماده‌باش (آنکال)',
+        type: 'custom',
+        date: new Date(Date.now() + 86400000 * 3).toISOString(),
+        jalaliYear: today.year,
+        jalaliMonth: today.month,
+        jalaliDay: Math.min(today.day + 3, 28),
+        startTime: '08:00',
+        endTime: '20:00',
+        color: '#eab308',
+        workplace: 'آماده‌باش در منزل / پاسخگویی تلفنی',
+        notes: 'پاسخگویی به حوادث اضطراری احتمالی',
         status: 'planned',
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       },
     ];
+
+    // 3. Sample Day Overrides (Sample Swaps, Leaves, Overtime)
+    const sampleOverrides: DayOverride[] = [
+      {
+        id: 'sample-ovr-1',
+        profileId: 'profile-self',
+        jalaliYear: today.year,
+        jalaliMonth: today.month,
+        jalaliDay: Math.min(Math.max(today.day - 3, 2), 27),
+        type: 'swap',
+        shiftTitle: 'جابجایی (جایگزین علی محمدی)',
+        customColor: '#eab308',
+        startTime: '07:00',
+        endTime: '19:00',
+        noteText: 'تعویض نوبت روز با علی محمدی به دلیل امور اداری',
+        swapPerson: 'علی محمدی',
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: 'sample-ovr-2',
+        profileId: 'profile-self',
+        jalaliYear: today.year,
+        jalaliMonth: today.month,
+        jalaliDay: Math.min(today.day + 4, 28),
+        type: 'leave',
+        leaveType: 'annual',
+        shiftTitle: 'مرخصی استحقاقی (تایید شده)',
+        customColor: '#ec4899',
+        noteText: 'مرخصی استحقاقی سالیانه - موافقت سرپرست ثبت شد',
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: 'sample-ovr-3',
+        profileId: 'profile-self',
+        jalaliYear: today.year,
+        jalaliMonth: today.month,
+        jalaliDay: Math.min(today.day + 6, 29),
+        type: 'overtime',
+        overtimeHours: 4,
+        shiftTitle: 'اضافه‌کاری اختیاری (۴ ساعت)',
+        customColor: '#f97316',
+        startTime: '19:00',
+        endTime: '23:00',
+        noteText: 'پوشش نفر غایب شیفت عصر',
+        createdAt: new Date().toISOString(),
+      },
+    ];
+
+    // 4. Sample Transit & Snapp Expenses
+    const sampleExpenses: TransitExpense[] = [
+      {
+        id: 'sample-exp-1',
+        jalaliYear: today.year,
+        jalaliMonth: today.month,
+        jalaliDay: Math.max(today.day - 1, 1),
+        serviceType: 'snapp',
+        amount: 85000,
+        reason: 'service_missed',
+        origin: 'منزل',
+        destination: 'درب ورودی مجتمع',
+        note: 'سرویس رفت به شیفت به دلیل جا ماندن از مینی‌بوس',
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: 'sample-exp-2',
+        jalaliYear: today.year,
+        jalaliMonth: today.month,
+        jalaliDay: today.day,
+        serviceType: 'other',
+        amount: 50000,
+        reason: 'no_service',
+        origin: 'مجتمع پتروشیمی',
+        destination: 'میدان مرکزی شهر',
+        note: 'کرایه خطی بازگشت از شیفت شب',
+        createdAt: new Date().toISOString(),
+      },
+    ];
+
     updateShiftsState(sampleShifts);
+    setProfiles(sampleProfiles);
+    try {
+      localStorage.setItem(STORAGE_PROFILES_KEY, JSON.stringify(sampleProfiles));
+    } catch {}
+    setActiveProfileId('profile-self');
+
+    setDayOverrides(sampleOverrides);
+    try {
+      localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(sampleOverrides));
+    } catch {}
+
+    setTransitExpenses(sampleExpenses);
+    try {
+      localStorage.setItem(STORAGE_TRANSIT_EXPENSES_KEY, JSON.stringify(sampleExpenses));
+    } catch {}
+
+    showToast('الگوهای سریع، شیفت‌های نمونه و جابجایی‌های آزمایشی با موفقیت بارگذاری شدند.');
+  };
+
+  const loadInitialSampleData = () => {
+    handleLoadSampleData();
   };
 
   // Shift CRUD Handlers
@@ -561,17 +754,47 @@ export default function App() {
   };
 
   const handleClearAll = () => {
+    // 1. Clear user recorded shifts
     localStorage.removeItem(STORAGE_SHIFTS_KEY);
-    localStorage.removeItem(STORAGE_OVERRIDES_KEY);
-    localStorage.removeItem(STORAGE_PROFILES_KEY);
-    localStorage.removeItem(STORAGE_ROSTER_KEY);
-    localStorage.removeItem(STORAGE_TRANSIT_EXPENSES_KEY);
     setShifts([]);
+
+    // 2. Clear user recorded overrides (swaps, leaves, overtime notes)
+    localStorage.removeItem(STORAGE_OVERRIDES_KEY);
     setDayOverrides([]);
+
+    // 3. Clear user recorded transit expenses
+    localStorage.removeItem(STORAGE_TRANSIT_EXPENSES_KEY);
     setTransitExpenses([]);
+
+    // 4. Clear user health / sleep / water logs and manual report logs from localStorage
+    try {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (
+          key &&
+          (key.startsWith('shiftyar_sleep_log_') ||
+            key.startsWith('shiftyar_water_log_') ||
+            key.startsWith('shiftyar_caffeine_log_') ||
+            key.startsWith('shiftyar_official_report_manual_shifts') ||
+            key.startsWith('shiftyar_workshop_overrides'))
+        ) {
+          keysToRemove.push(key);
+        }
+      }
+      keysToRemove.forEach((k) => localStorage.removeItem(k));
+    } catch (e) {
+      console.warn('Error clearing extra local keys:', e);
+    }
+
+    // 5. Preserve quick preset patterns & reset to standard default profiles
     setProfiles(DEFAULT_PROFILES);
+    try {
+      localStorage.setItem(STORAGE_PROFILES_KEY, JSON.stringify(DEFAULT_PROFILES));
+    } catch {}
     setActiveProfileId('profile-self');
-    showToast('تمامی اطلاعات با موفقیت پاکسازی شدند.');
+
+    showToast('اطلاعات ثبت‌شده شما با موفقیت پاکسازی شدند و الگوهای پیش‌فرض برنامه حفظ شدند.');
   };
 
   const activeProfile = profiles.find((p) => p.id === activeProfileId) || profiles[0];
@@ -696,7 +919,7 @@ export default function App() {
                   year: targetYear,
                   action: targetAction || 'swap',
                 });
-                setActiveTab('swaps_leaves');
+                navigateToTab('swaps_leaves');
               }}
             />
           )}
@@ -775,10 +998,10 @@ export default function App() {
                 setIsFormOpen(true);
               }}
               onDelete={handleDeleteShift}
-              onNavigateToCalendar={() => setActiveTab('graphic_calendar')}
-              onNavigateToShifts={() => setActiveTab('shifts')}
-              onNavigateToSwaps={() => setActiveTab('swaps_leaves')}
-              onNavigateToRoster={() => setActiveTab('roster')}
+              onNavigateToCalendar={() => navigateToTab('graphic_calendar')}
+              onNavigateToShifts={() => navigateToTab('shifts')}
+              onNavigateToSwaps={() => navigateToTab('swaps_leaves')}
+              onNavigateToRoster={() => navigateToTab('roster')}
             />
           )}
 
@@ -786,10 +1009,7 @@ export default function App() {
             <SettingsTab
               settings={settings}
               onUpdateSettings={handleUpdateSettings}
-              onLoadSampleData={() => {
-                loadInitialSampleData();
-                showToast('شیفت‌های نمونه اضافه شدند.');
-              }}
+              onLoadSampleData={handleLoadSampleData}
               onClearAllData={handleClearAll}
               onOpenUserGuide={() => setIsGithubGuideOpen(true)}
               onOpenAlarms={() => setIsAlarmModalOpen(true)}

@@ -66,11 +66,13 @@ export function useModalBackButton(isOpen: boolean, onClose: () => void) {
 }
 
 /**
- * Global initialization for Android Hardware Back Button & PWA Double-Tap-to-Exit.
+ * Global initialization for Android Hardware Back Button, browser back, & Double-Tap-to-Exit.
+ * If modals are open, it closes the top modal.
+ * If in another tab/sub-view, it steps back one step through history (does NOT jump to calendar).
+ * When at root, a double-tap within 2.2 seconds allows exit.
  */
 export function initGlobalBackButtonManager(
-  getActiveTab: () => string,
-  onNavigateToHome: () => void,
+  onGoBackStep: () => boolean,
   showExitToast: (message: string) => void
 ) {
   if (isGlobalInitialized) return;
@@ -80,13 +82,13 @@ export function initGlobalBackButtonManager(
     // Replace initial state with root marker
     window.history.replaceState({ shiftyar_root: true }, '', '');
     // Push one buffer entry so the first back press is caught inside the app
-    window.history.pushState({ shiftyar_guard: true, tab: 'graphic_calendar' }, '', '');
+    window.history.pushState({ shiftyar_guard: true }, '', '');
   } catch {
     // restricted iframe fallback
   }
 
   window.addEventListener('popstate', () => {
-    // 1. If any modal is in the stack, close the top modal
+    // 1. If any modal is in the stack, close the top modal first
     if (handlerStack.length > 0) {
       const top = handlerStack.pop();
       if (top) {
@@ -99,30 +101,30 @@ export function initGlobalBackButtonManager(
       }
     }
 
-    // 2. If user is in another tab (not home/graphic_calendar), return to home calendar
-    const currentTab = getActiveTab();
-    if (currentTab !== 'graphic_calendar') {
-      onNavigateToHome();
+    // 2. Go back one step in navigation/tab history (step-by-step back)
+    const steppedBack = onGoBackStep();
+    if (steppedBack) {
       try {
-        window.history.pushState({ shiftyar_guard: true, tab: 'graphic_calendar' }, '', '');
+        // Re-push guard state so the next back press is also caught
+        window.history.pushState({ shiftyar_guard: true }, '', '');
       } catch {}
       return;
     }
 
-    // 3. User is on the home tab with no open modals:
+    // 3. User is at root history with no open modals:
     // Handle double-tap back to exit guard
     const now = Date.now();
     if (now - lastBackPressTime < 2200) {
-      // User tapped back twice within 2.2 seconds -> allow exit or closing
+      // User tapped back twice within 2.2 seconds -> allow exit
       return;
     }
 
     lastBackPressTime = now;
-    showExitToast('برای خروج از شیفت‌یار، مجدداً دکمه بازگشت را بزنید');
+    showExitToast('برای خروج از برنامه، مجدداً دکمه بازگشت را بزنید');
 
     try {
       // Re-push guard state to prevent exiting on the first press
-      window.history.pushState({ shiftyar_guard: true, tab: 'graphic_calendar' }, '', '');
+      window.history.pushState({ shiftyar_guard: true }, '', '');
     } catch {}
   });
 }

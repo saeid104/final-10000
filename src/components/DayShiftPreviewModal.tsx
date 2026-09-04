@@ -2,15 +2,12 @@ import React from 'react';
 import {
   X,
   Calendar,
-  Layers,
-  Sparkles,
-  HeartHandshake,
-  ArrowRightLeft,
+  Users,
   Building2,
   Clock,
   Info,
   CheckCircle2,
-  AlertTriangle,
+  Sparkles,
 } from 'lucide-react';
 import { ShiftProfile, DayOverride } from '../types';
 import {
@@ -20,11 +17,7 @@ import {
   getWeekdayIndex,
 } from '../utils/jalali';
 import { getHolidayForDay, getEventForDay } from '../utils/holidays';
-import {
-  resolveShiftForDate,
-  getPatternSummaryLabel,
-  arePatternsEqual,
-} from '../utils/patternEngine';
+import { resolveShiftForDate, getPatternSummaryLabel } from '../utils/patternEngine';
 import { useModalBackButton } from '../utils/backButtonManager';
 
 interface DayShiftPreviewModalProps {
@@ -36,14 +29,7 @@ interface DayShiftPreviewModalProps {
   activeProfile: ShiftProfile;
   allProfiles: ShiftProfile[];
   dayOverrides: DayOverride[];
-  onNavigateToSwapsTab: (
-    targetProfileId?: string,
-    targetDay?: number,
-    targetMonth?: number,
-    targetYear?: number,
-    targetAction?: 'swap' | 'leave'
-  ) => void;
-  onSelectProfile: (id: string) => void;
+  onSelectProfile?: (id: string) => void;
 }
 
 export const DayShiftPreviewModal: React.FC<DayShiftPreviewModalProps> = ({
@@ -55,8 +41,6 @@ export const DayShiftPreviewModal: React.FC<DayShiftPreviewModalProps> = ({
   activeProfile,
   allProfiles,
   dayOverrides,
-  onNavigateToSwapsTab,
-  onSelectProfile,
 }) => {
   useModalBackButton(isOpen, onClose);
 
@@ -68,18 +52,13 @@ export const DayShiftPreviewModal: React.FC<DayShiftPreviewModalProps> = ({
   const holiday = getHolidayForDay(month, day, year);
   const event = getEventForDay(month, day, year);
 
-  const resolved = resolveShiftForDate(
-    activeProfile,
-    targetDate,
-    dayOverrides
-  );
-
+  // Resolved shift for active profile
+  const resolved = resolveShiftForDate(activeProfile, targetDate, dayOverrides);
   const patternSummary = getPatternSummaryLabel(activeProfile.patternSteps);
+  const hasOverride = !!resolved.override;
 
-  // Find colleagues who have the same shift pattern structure
-  const matchingPatternProfiles = allProfiles.filter((p) =>
-    arePatternsEqual(p.patternSteps, activeProfile.patternSteps)
-  );
+  // Other colleagues / shift pairs
+  const otherProfiles = allProfiles.filter((p) => p.id !== activeProfile.id);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/65 backdrop-blur-sm animate-in fade-in">
@@ -98,20 +77,21 @@ export const DayShiftPreviewModal: React.FC<DayShiftPreviewModalProps> = ({
                 {weekdayName} {toPersianDigits(day)} {MONTH_NAMES_FA[month - 1]} {toPersianDigits(year)}
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                برنامه نوبت‌کاری {activeProfile.personName} ({activeProfile.companyName || activeProfile.name})
+                استعلام نوبت‌کاری {activeProfile.personName} ({activeProfile.companyName || activeProfile.name})
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
             className="p-2 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+            title="بستن پنجره"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         <div className="p-5 space-y-4 max-h-[80vh] overflow-y-auto text-xs">
-          {/* Iranian Holiday / Commemoration Notice */}
+          {/* Iranian Holiday / Event Notice */}
           {holiday ? (
             <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 flex items-center gap-2.5 text-rose-800 dark:text-rose-300">
               <span className="px-2 py-0.5 rounded-lg bg-rose-500 text-white font-bold text-[10px]">
@@ -126,113 +106,166 @@ export const DayShiftPreviewModal: React.FC<DayShiftPreviewModalProps> = ({
             </div>
           ) : null}
 
-          {/* Current Day Shift Visual Card */}
-          <div
-            className="p-4 rounded-2xl border text-white shadow-sm space-y-2.5 relative overflow-hidden"
-            style={{
-              backgroundColor: resolved.displayColor,
-              borderColor: resolved.displayColor,
-            }}
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-black bg-black/25 backdrop-blur-xs px-2.5 py-1 rounded-xl">
-                {resolved.displayTitle}
-              </span>
-              <span className="text-xs font-mono font-bold">
-                {resolved.displayTime || (resolved.isOff ? 'استراحت' : 'نوبت کاری')}
-              </span>
+          {/* Section 1: Active Profile Shift Card */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-slate-700 dark:text-slate-300 font-bold px-1">
+              <span>نوبت‌کاری شما ({activeProfile.personName}):</span>
+              {hasOverride && (
+                <span className="bg-amber-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full shadow-xs flex items-center gap-1">
+                  <span>تغییر یافته (ثبت‌شده)</span>
+                </span>
+              )}
             </div>
 
-            <div className="flex items-center justify-between text-[11px] text-white/90 pt-1.5 border-t border-white/20">
-              <span className="flex items-center gap-1">
-                <Building2 className="w-3.5 h-3.5" />
-                <span>{activeProfile.companyName || 'محل کار مشخص نشده'}</span>
-              </span>
-              <span className="font-bold">
-                {resolved.isOff ? '☕ وضعیت: استراحت / آف' : '💼 وضعیت: شیفت کاری موظفی'}
-              </span>
-            </div>
+            <div
+              className={`p-4 rounded-2xl border text-white shadow-sm space-y-2.5 relative overflow-hidden transition-all ${
+                hasOverride ? 'ring-2 ring-amber-500 border-amber-400' : ''
+              }`}
+              style={{
+                backgroundColor: hasOverride ? '#b45309' : resolved.displayColor,
+                borderColor: hasOverride ? '#f59e0b' : resolved.displayColor,
+              }}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black bg-black/25 backdrop-blur-xs px-2.5 py-1 rounded-xl">
+                  {resolved.displayTitle}
+                </span>
+                <span className="text-xs font-mono font-bold">
+                  {resolved.displayTime || (resolved.isOff ? 'استراحت / آف' : 'نوبت کاری')}
+                </span>
+              </div>
 
-            {resolved.override && (
-              <div className="text-[11px] bg-black/25 p-2.5 rounded-xl text-white font-medium space-y-1">
-                <div className="font-bold flex items-center gap-1">
-                  {resolved.override.type === 'leave' && '✈️ تغییر ثبت‌شده: مرخصی'}
-                  {resolved.override.type === 'swap' && `🔄 تغییر ثبت‌شده: جابجایی شیفت با ${resolved.override.swapPerson || 'همکار'}`}
-                  {resolved.override.type === 'note' && '📝 یادداشت ثبت‌شده برای این روز'}
+              <div className="flex items-center justify-between text-[11px] text-white/90 pt-1.5 border-t border-white/20">
+                <span className="flex items-center gap-1">
+                  <Building2 className="w-3.5 h-3.5" />
+                  <span>{activeProfile.companyName || activeProfile.workshop || 'محل کار'}</span>
+                </span>
+                <span className="font-bold">
+                  {resolved.isOff ? '☕ وضعیت: استراحت / آف' : '💼 وضعیت: شیفت کاری موظفی'}
+                </span>
+              </div>
+
+              {/* Distinct override highlight banner */}
+              {hasOverride && resolved.override && (
+                <div className="text-[11px] bg-black/35 p-3 rounded-xl text-white font-medium space-y-1 border border-amber-300/40">
+                  <div className="font-black text-amber-200 flex items-center gap-1.5">
+                    {resolved.override.type === 'leave' && '✈️ تغییر ثبت‌شده: مرخصی استحقاقی / استعلاجی'}
+                    {resolved.override.type === 'swap' && `🔄 تغییر ثبت‌شده: جابجایی شیفت با ${resolved.override.swapPerson || 'همکار'}`}
+                    {resolved.override.type === 'note' && '📝 تغییر ثبت‌شده: یادداشت و هماهنگی شیفت'}
+                  </div>
+                  {resolved.override.noteText && (
+                    <p className="text-[10px] text-amber-100 opacity-90">
+                      توضیحات: {resolved.override.noteText}
+                    </p>
+                  )}
                 </div>
-                {resolved.override.noteText && (
-                  <p className="text-[10px] opacity-90">
-                    توضیحات: {resolved.override.noteText}
-                  </p>
-                )}
+              )}
+            </div>
+          </div>
+
+          {/* Section 2: Other Pairs / Colleagues Shifts on this Day */}
+          <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div className="flex items-center justify-between px-1">
+              <span className="font-black text-slate-800 dark:text-slate-200 flex items-center gap-1.5 text-xs">
+                <Users className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+                <span>نوبت‌کاری سایر زوج‌ها و همکاران در این روز:</span>
+              </span>
+              <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
+                {toPersianDigits(otherProfiles.length)} همکار
+              </span>
+            </div>
+
+            {otherProfiles.length === 0 ? (
+              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-center text-slate-500 dark:text-slate-400 text-xs">
+                همکار یا زوج کاری دیگری تعریف نشده است. از نوار بالای تقویم الگوها می‌توانید الگوهای همکاران خود را اضافه نمایید تا وضعیت شیفت همزمان آنان را در این بخش مشاهده کنید.
+              </div>
+            ) : (
+              <div className="space-y-2 max-h-56 overflow-y-auto pr-0.5">
+                {otherProfiles.map((colleague) => {
+                  const colResolved = resolveShiftForDate(colleague, targetDate, dayOverrides);
+                  const colHasOverride = !!colResolved.override;
+
+                  return (
+                    <div
+                      key={colleague.id}
+                      className={`p-3 rounded-2xl border flex items-center justify-between gap-3 transition-all ${
+                        colHasOverride
+                          ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-300 dark:border-amber-700/80 ring-1 ring-amber-400/50'
+                          : 'bg-slate-50/80 dark:bg-slate-800/50 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {/* Colleague Info */}
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div
+                          className="w-8 h-8 rounded-xl flex items-center justify-center font-bold text-white text-xs shrink-0 shadow-xs"
+                          style={{ backgroundColor: colleague.color || '#3b82f6' }}
+                        >
+                          {(colleague.personName || colleague.name).charAt(0)}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-bold text-slate-800 dark:text-slate-200 truncate text-xs flex items-center gap-1.5">
+                            <span>{colleague.personName || colleague.name}</span>
+                            {colHasOverride && (
+                              <span className="bg-amber-500 text-white font-black text-[9px] px-1.5 py-0.2 rounded-md shrink-0">
+                                {colResolved.override?.type === 'leave'
+                                  ? 'مرخصی'
+                                  : colResolved.override?.type === 'swap'
+                                  ? 'جابجایی'
+                                  : 'تغییر'}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[10px] text-slate-400 dark:text-slate-500 truncate">
+                            {colleague.workshop || colleague.companyName || 'همکار'}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Shift Badge & Timing */}
+                      <div className="text-left shrink-0 space-y-0.5">
+                        <span
+                          className={`inline-block text-[10px] font-black px-2.5 py-1 rounded-xl text-white shadow-2xs ${
+                            colHasOverride ? 'bg-amber-600' : ''
+                          }`}
+                          style={{
+                            backgroundColor: colHasOverride ? '#d97706' : colResolved.displayColor,
+                          }}
+                        >
+                          {colResolved.displayTitle}
+                        </span>
+                        {colResolved.displayTime && !colResolved.isOff && (
+                          <div className="text-[9px] font-mono text-slate-500 dark:text-slate-400">
+                            {colResolved.displayTime}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
 
-          {/* Profile & Pattern Information */}
-          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 space-y-2">
-            <div className="flex items-center justify-between text-[11px]">
-              <span className="text-slate-500 dark:text-slate-400 font-bold">الگوی کاری منتسب:</span>
-              <span className="font-black text-slate-800 dark:text-slate-200">
-                {patternSummary}
-              </span>
-            </div>
-            <div className="flex items-center justify-between text-[11px]">
-              <span className="text-slate-500 dark:text-slate-400 font-bold">گروه هم‌الگو / همکاران قابل جابجایی:</span>
-              <span className="font-bold text-blue-900 dark:text-sky-400">
-                {toPersianDigits(matchingPatternProfiles.length)} نفر با این الگو
-              </span>
-            </div>
-          </div>
-
-          {/* Read-Only Notice and Action Link to Dedicated Swap Tab */}
-          <div className="p-4 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 space-y-3">
-            <div className="flex items-start gap-2.5">
-              <Info className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-              <div className="space-y-1">
-                <p className="text-xs font-bold text-amber-950 dark:text-amber-200">
-                  جهت اعمال تغییرات شیفت، ثبت مرخصی یا جابجایی:
-                </p>
-                <p className="text-[11px] text-amber-900/80 dark:text-amber-300 leading-relaxed">
-                  طبق ضوابط سامانه، تقویم اصلی نوبت‌دهی در وضعیت مشاهده و بازبینی قرار دارد. هرگونه تغییر در نوبت، ثبت مرخصی، اضافه‌کار یا تعویض شیفت باید از طریق <strong>بخش اختصاصی جابجایی و مرخصی‌ها</strong> ثبت شود و نتایج بلافاصله در همین تقویم اعمال خواهد شد.
-                </p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onNavigateToSwapsTab(activeProfile.id, day, month, year, 'swap');
-                }}
-                className="w-full py-2.5 px-3 bg-blue-900 hover:bg-blue-800 text-white rounded-xl font-black text-xs transition shadow-sm flex items-center justify-center gap-1.5 cursor-pointer active:scale-98"
-              >
-                <ArrowRightLeft className="w-4 h-4 text-sky-300" />
-                <span>انتقال به جابجایی این روز</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onNavigateToSwapsTab(activeProfile.id, day, month, year, 'leave');
-                }}
-                className="w-full py-2.5 px-3 bg-pink-700 hover:bg-pink-600 text-white rounded-xl font-black text-xs transition shadow-sm flex items-center justify-center gap-1.5 cursor-pointer active:scale-98"
-              >
-                <span>✈️</span>
-                <span>ثبت مرخصی برای این روز</span>
-              </button>
+          {/* Section 3: Read-Only Info Notice (No Action Buttons to Transfer or Edit) */}
+          <div className="p-3.5 rounded-2xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-900/50 flex items-start gap-2.5 text-xs text-blue-950 dark:text-blue-200">
+            <Info className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <p className="font-bold text-blue-900 dark:text-blue-200">
+                🔒 پنجره استعلام و بازبینی نوبت‌کاری
+              </p>
+              <p className="leading-relaxed text-[11px] text-blue-900/80 dark:text-blue-300">
+                این تقویم صرفاً جهت مشاهده نوبت‌کاری شما و سایر زوج‌هاست. جهت ثبت هرگونه <strong>جابجایی، مرخصی یا اضافه‌کار</strong>، لطفاً فقط به بخش اختصاصی <strong>«جابجایی و مرخصی‌ها»</strong> در منوی برنامه مراجعه فرمایید تا آمار و تغییرات به رنگ متمایز در این تقویم به‌روزرسانی شود.
+              </p>
             </div>
           </div>
         </div>
 
-        {/* Footer */}
+        {/* Footer: Only Close button, no edit or transfer buttons */}
         <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex justify-end">
           <button
             type="button"
             onClick={onClose}
-            className="px-5 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-xl transition cursor-pointer"
+            className="px-6 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 rounded-xl transition cursor-pointer"
           >
             بستن
           </button>

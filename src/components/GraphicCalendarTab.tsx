@@ -37,8 +37,8 @@ interface GraphicCalendarTabProps {
   onSaveProfile: (profile: ShiftProfile) => void;
   onDeleteProfile: (id: string) => void;
   dayOverrides: DayOverride[];
-  onSaveOverride: (override: DayOverride) => void;
-  onDeleteOverride: (id: string) => void;
+  onSaveOverride?: (override: DayOverride) => void;
+  onDeleteOverride?: (id: string) => void;
   onNavigateToSwapsTab?: (
     targetProfileId?: string,
     targetDay?: number,
@@ -55,9 +55,6 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
   onSaveProfile,
   onDeleteProfile,
   dayOverrides,
-  onSaveOverride,
-  onDeleteOverride,
-  onNavigateToSwapsTab,
 }) => {
   const today = getTodayJalali();
   const [currentYear, setCurrentYear] = useState(today.year);
@@ -385,6 +382,24 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
           ))}
         </div>
 
+        {/* Calendar Guide / Legend */}
+        <div className="flex items-center justify-between gap-2 flex-wrap text-[11px] bg-slate-50 dark:bg-slate-800/50 p-2.5 rounded-2xl border border-slate-200/80 dark:border-slate-800">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="font-bold text-slate-500 dark:text-slate-400">راهنمای نوبت‌کاری:</span>
+            <span className="inline-flex items-center gap-1.5 bg-white dark:bg-slate-800 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium">
+              <span className="w-2 h-2 rounded-full bg-blue-600" />
+              <span>نوبت بر اساس الگو</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5 bg-amber-100 dark:bg-amber-950/80 px-2.5 py-1 rounded-xl border border-amber-300 dark:border-amber-700/80 text-amber-900 dark:text-amber-200 font-black shadow-2xs">
+              <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse" />
+              <span>تغییر یافته (جابجایی / مرخصی)</span>
+            </span>
+          </div>
+          <span className="text-[10px] text-slate-500 dark:text-slate-400 hidden md:inline">
+            🔒 حالت فقط استعلام و مشاهده (بدون امکان تغییر)
+          </span>
+        </div>
+
         {/* 3. Monthly Days Grid */}
         <div className="grid grid-cols-7 gap-1 sm:gap-2.5">
           {/* Empty cells before start of month */}
@@ -416,19 +431,30 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
               today.year === currentYear &&
               today.month === currentMonth &&
               today.day === day;
+            const hasOverride = !!resolved.override;
 
             return (
               <button
                 key={`day-${day}`}
                 onClick={() => setSelectedDayDetails(day)}
                 className={`relative min-h-[86px] sm:min-h-[106px] p-2 sm:p-2.5 rounded-2xl text-right transition-all flex flex-col justify-between border cursor-pointer group hover:scale-[1.02] hover:shadow-md ${
-                  isToday
+                  hasOverride
+                    ? 'ring-2 ring-amber-500 dark:ring-amber-400 shadow-md border-amber-400 dark:border-amber-500 bg-amber-50/50 dark:bg-amber-950/30'
+                    : isToday
                     ? 'ring-2 ring-blue-500 shadow-md'
                     : ''
                 }`}
                 style={{
-                  backgroundColor: `${resolved.displayColor}18`, // 10% opacity background
-                  borderColor: isToday ? '#3b82f6' : isRedDay ? '#f87171' : `${resolved.displayColor}55`,
+                  backgroundColor: hasOverride
+                    ? undefined
+                    : `${resolved.displayColor}18`, // 10% opacity background
+                  borderColor: hasOverride
+                    ? '#f59e0b'
+                    : isToday
+                    ? '#3b82f6'
+                    : isRedDay
+                    ? '#f87171'
+                    : `${resolved.displayColor}55`,
                 }}
               >
                 {/* Day Header: Number + Badges */}
@@ -464,8 +490,12 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
                 {/* Shift Pill / Content */}
                 <div className="space-y-1 w-full my-auto">
                   <div
-                    className="text-[10px] sm:text-[11px] font-black px-1.5 py-0.5 rounded-lg text-white truncate shadow-2xs"
-                    style={{ backgroundColor: resolved.displayColor }}
+                    className={`text-[10px] sm:text-[11px] font-black px-1.5 py-0.5 rounded-lg text-white truncate shadow-2xs ${
+                      hasOverride ? 'bg-amber-600' : ''
+                    }`}
+                    style={{
+                      backgroundColor: hasOverride ? '#d97706' : resolved.displayColor,
+                    }}
                   >
                     {resolved.displayTitle}
                   </div>
@@ -477,10 +507,10 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
                   )}
 
                   {resolved.override && (
-                    <div className="text-[9px] font-bold text-amber-800 dark:text-amber-300 truncate bg-amber-100 dark:bg-amber-950/60 px-1 rounded-sm">
+                    <div className="text-[9px] font-black text-white px-1.5 py-0.5 rounded-md truncate bg-amber-500 dark:bg-amber-600 shadow-2xs flex items-center justify-center gap-1">
                       {resolved.override.type === 'leave' && '✈️ مرخصی'}
                       {resolved.override.type === 'swap' && '🔄 جابجایی'}
-                      {resolved.override.type === 'note' && '📝 یادداشت'}
+                      {resolved.override.type === 'note' && '📝 تغییر نوبت'}
                     </div>
                   )}
                 </div>
@@ -565,18 +595,6 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
           activeProfile={activeProfile}
           allProfiles={profiles}
           dayOverrides={dayOverrides}
-          onNavigateToSwapsTab={(pId, targetDay, targetMonth, targetYear, targetAction) => {
-            if (onNavigateToSwapsTab) {
-              onNavigateToSwapsTab(
-                pId,
-                targetDay,
-                targetMonth || currentMonth,
-                targetYear || currentYear,
-                targetAction || 'swap'
-              );
-            }
-          }}
-          onSelectProfile={onSelectProfile}
         />
       )}
     </div>

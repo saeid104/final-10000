@@ -421,28 +421,18 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
 
       {/* 1. Multi-Driver Service Cards Section */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 shadow-sm space-y-4">
-        <div className="flex items-center justify-between flex-wrap gap-2">
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-blue-50 dark:bg-blue-950 text-blue-900 dark:text-sky-400 flex items-center justify-center font-bold">
-              <Bus className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-sm font-black text-slate-900 dark:text-white">
-                لیست رانندگان و سرویس‌های ثبت‌شده ({toPersianDigits(drivers.length)} راننده)
-              </h3>
-              <p className="text-xs text-slate-400">
-                مشخصات تماس سریع، مسیر و ساعت حرکت سرویس‌های مختلف
-              </p>
-            </div>
+        <div className="flex items-center gap-2.5">
+          <div className="w-10 h-10 rounded-2xl bg-blue-50 dark:bg-blue-950 text-blue-900 dark:text-sky-400 flex items-center justify-center font-bold">
+            <Bus className="w-5 h-5" />
           </div>
-
-          <button
-            onClick={handleOpenAddDriver}
-            className="px-3 py-1.5 bg-blue-50 dark:bg-blue-950 text-blue-900 dark:text-sky-300 hover:bg-blue-100 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>ثبت راننده جدید</span>
-          </button>
+          <div>
+            <h3 className="text-sm font-black text-slate-900 dark:text-white">
+              لیست رانندگان و سرویس‌های ثبت‌شده ({toPersianDigits(drivers.length)} راننده)
+            </h3>
+            <p className="text-xs text-slate-400">
+              مشخصات تماس سریع، مسیر و ساعت حرکت سرویس‌های مختلف
+            </p>
+          </div>
         </div>
 
         {/* Drivers Cards Grid */}

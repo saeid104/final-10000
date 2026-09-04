@@ -7,13 +7,16 @@ import {
   AlertTriangle,
   X,
   FileJson,
-  RefreshCw,
   ShieldCheck,
   Activity,
+  Trash2,
+  Calendar,
+  Clock,
+  Eye,
+  FilePlus,
+  RefreshCw,
+  HardDrive,
   Check,
-  Copy,
-  Share2,
-  ClipboardCheck,
 } from 'lucide-react';
 import {
   Shift,
@@ -25,7 +28,25 @@ import {
 } from '../types';
 import { getTodayJalali, toPersianDigits } from '../utils/jalali';
 import { useModalBackButton } from '../utils/backButtonManager';
-import { downloadTextFile, shareOrDownloadFile } from '../utils/fileDownloader';
+import { downloadTextFile } from '../utils/fileDownloader';
+
+export interface StoredBackupRecord {
+  id: string;
+  createdAt: string; // ISO string
+  jalaliDate: string; // e.g. "۱۴۰۴/۱۲/۱۴"
+  jalaliTime: string; // e.g. "۱۱:۴۵"
+  fileName: string;
+  data: any;
+  stats: {
+    shiftsCount: number;
+    profilesCount: number;
+    overridesCount: number;
+    workshopsCount: number;
+    staffCount: number;
+    expensesCount: number;
+    hasReportConfig: boolean;
+  };
+}
 
 interface BackupRestoreModalProps {
   isOpen: boolean;
@@ -52,6 +73,8 @@ interface BackupRestoreModalProps {
   }) => void;
 }
 
+const STORAGE_KEY_BACKUPS_ARCHIVE = 'shiftyar_saved_backups_archive';
+
 export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
   isOpen,
   onClose,
@@ -74,12 +97,36 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
     staffCount: number;
     hasReportConfig: boolean;
     date: string;
+    sourceTitle?: string;
+    pendingDataToRestore?: any;
   } | null>(null);
 
+  const [savedBackups, setSavedBackups] = useState<StoredBackupRecord[]>([]);
+  const [confirmRestoreBackup, setConfirmRestoreBackup] = useState<StoredBackupRecord | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Android Back button handler
   useModalBackButton(isOpen, onClose);
+
+  // Load saved backups from localStorage
+  useEffect(() => {
+    if (!isOpen) return;
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_BACKUPS_ARCHIVE);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          // Sort by creation date descending
+          parsed.sort(
+            (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+          );
+          setSavedBackups(parsed);
+        }
+      }
+    } catch (e) {
+      console.warn('Failed to load backup archive from localStorage:', e);
+    }
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -139,10 +186,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
     };
   };
 
-  const [copiedSuccess, setCopiedSuccess] = useState(false);
-  const [manualJsonText, setManualJsonText] = useState('');
-  const [showManualPaste, setShowManualPaste] = useState(false);
-
+  // Generate full backup payload
   const generateBackupData = () => {
     const today = getTodayJalali();
     const extraData = gatherFullStorageData();
@@ -162,115 +206,177 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
     };
   };
 
-  const handleExportBackup = () => {
+  // 1. Create a brand new backup file, save to archive & download directly
+  const handleCreateBackup = () => {
     const today = getTodayJalali();
+    const now = new Date();
+    const hours = String(now.getHours()).padStart(2, '0');
+    const minutes = String(now.getMinutes()).padStart(2, '0');
+
+    const jalaliDateStr = `${toPersianDigits(today.year)}/${toPersianDigits(today.month)}/${toPersianDigits(today.day)}`;
+    const jalaliTimeStr = `${toPersianDigits(hours)}:${toPersianDigits(minutes)}`;
+
     const backupData = generateBackupData();
+    const fileName = `shiftyar_backup_${today.year}_${today.month}_${today.day}_${hours}${minutes}.json`;
     const jsonContent = JSON.stringify(backupData, null, 2);
-    const fileName = `shiftyar_backup_${today.year}_${today.month}_${today.day}.json`;
 
-    // Download using Blob with UTF-8 support
-    const success = downloadTextFile(jsonContent, fileName, 'application/json;charset=utf-8');
+    const extra = gatherFullStorageData();
+    const stats = {
+      shiftsCount: shifts.length,
+      profilesCount: profiles.length,
+      overridesCount: dayOverrides.length + extra.workshopOverrides.length,
+      workshopsCount: extra.workshops.length,
+      staffCount: extra.workshopStaff.length,
+      expensesCount: transitExpenses.length,
+      hasReportConfig: Boolean(extra.officialReport?.stations),
+    };
 
-    if (success) {
-      setMessage({
-        text: `فایل پشتیبان (${fileName}) با موفقیت دانلود شد.`,
-        type: 'success',
-      });
-    } else {
-      setMessage({
-        text: 'دانلود فایل انجام شد. در صورت عدم دریافت، از دکمه کپی کد یا اشتراک‌گذاری استفاده نمایید.',
-        type: 'success',
-      });
+    const newBackupRecord: StoredBackupRecord = {
+      id: `backup-${Date.now()}`,
+      createdAt: now.toISOString(),
+      jalaliDate: jalaliDateStr,
+      jalaliTime: jalaliTimeStr,
+      fileName,
+      data: backupData,
+      stats,
+    };
+
+    // Save into history
+    const updatedHistory = [newBackupRecord, ...savedBackups.filter((b) => b.id !== newBackupRecord.id)];
+    // Cap at 25 backups to preserve storage
+    const cappedHistory = updatedHistory.slice(0, 25);
+    setSavedBackups(cappedHistory);
+    try {
+      localStorage.setItem(STORAGE_KEY_BACKUPS_ARCHIVE, JSON.stringify(cappedHistory));
+    } catch (e) {
+      console.warn('Storage quota exceeded when saving backup history:', e);
     }
+
+    // Trigger file download to device
+    downloadTextFile(jsonContent, fileName, 'application/json;charset=utf-8');
+
+    // Show diagnostic overview
+    setDiagnosticReport({
+      valid: true,
+      shiftsCount: stats.shiftsCount,
+      profilesCount: stats.profilesCount,
+      overridesCount: stats.overridesCount,
+      expensesCount: stats.expensesCount,
+      workshopsCount: stats.workshopsCount,
+      staffCount: stats.staffCount,
+      hasReportConfig: stats.hasReportConfig,
+      date: `${jalaliDateStr} ساعت ${jalaliTimeStr}`,
+      sourceTitle: 'فایل پشتیبان جدید ایجاد و ذخیره شد',
+    });
+
+    setMessage({
+      text: `فایل پشتیبان (${fileName}) با موفقیت ایجاد و دانلود شد و در تاریخچه زیر قرار گرفت.`,
+      type: 'success',
+    });
   };
 
-  const handleCopyBackupText = async () => {
+  // Re-download an existing backup
+  const handleDownloadExistingBackup = (backup: StoredBackupRecord, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    const jsonContent = JSON.stringify(backup.data, null, 2);
+    downloadTextFile(jsonContent, backup.fileName, 'application/json;charset=utf-8');
+    setMessage({
+      text: `فایل ${backup.fileName} مجدداً دانلود گردید.`,
+      type: 'success',
+    });
+  };
+
+  // Delete a backup from history
+  const handleDeleteBackup = (backupId: string, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    const updated = savedBackups.filter((b) => b.id !== backupId);
+    setSavedBackups(updated);
     try {
-      const backupData = generateBackupData();
-      const jsonContent = JSON.stringify(backupData, null, 2);
-      await navigator.clipboard.writeText(jsonContent);
-      setCopiedSuccess(true);
-      setTimeout(() => setCopiedSuccess(false), 3000);
+      localStorage.setItem(STORAGE_KEY_BACKUPS_ARCHIVE, JSON.stringify(updated));
+    } catch (err) {
+      console.warn('Failed to update storage after backup deletion:', err);
+    }
+    setMessage({
+      text: 'نسخه پشتیبان از لیست تاریخچه حذف شد.',
+      type: 'success',
+    });
+  };
+
+  // Test / Inspect a backup before restoring
+  const handleInspectBackup = (backup: StoredBackupRecord) => {
+    setDiagnosticReport({
+      valid: true,
+      shiftsCount: backup.stats.shiftsCount,
+      profilesCount: backup.stats.profilesCount,
+      overridesCount: backup.stats.overridesCount,
+      expensesCount: backup.stats.expensesCount,
+      workshopsCount: backup.stats.workshopsCount,
+      staffCount: backup.stats.staffCount,
+      hasReportConfig: backup.stats.hasReportConfig,
+      date: `${backup.jalaliDate} ساعت ${backup.jalaliTime}`,
+      sourceTitle: `تست محتوای فایل: ${backup.fileName}`,
+      pendingDataToRestore: backup.data,
+    });
+    setMessage({
+      text: `محتوای فایل پشتیبان مورخ ${backup.jalaliDate} در کادر تست زیر بارگذاری شد.`,
+      type: 'success',
+    });
+  };
+
+  // Apply restore for a specific backup dataset
+  const executeRestore = (data: any, label?: string) => {
+    try {
+      const shiftsCount = Array.isArray(data.shifts) ? data.shifts.length : 0;
+      const profilesCount = Array.isArray(data.profiles) ? data.profiles.length : 0;
+      const overridesCount = Array.isArray(data.dayOverrides) ? data.dayOverrides.length : 0;
+      const expensesCount = Array.isArray(data.transitExpenses) ? data.transitExpenses.length : 0;
+      const workshopsCount = Array.isArray(data.workshops) ? data.workshops.length : 0;
+      const staffCount = Array.isArray(data.workshopStaff) ? data.workshopStaff.length : 0;
+      const hasReportConfig = Boolean(data.officialReport);
+
+      onRestoreAll({
+        shifts: Array.isArray(data.shifts) ? data.shifts : undefined,
+        profiles: Array.isArray(data.profiles) ? data.profiles : undefined,
+        dayOverrides: Array.isArray(data.dayOverrides) ? data.dayOverrides : undefined,
+        rosterConfig: data.rosterConfig ? data.rosterConfig : undefined,
+        settings: data.settings ? data.settings : undefined,
+        transitExpenses: Array.isArray(data.transitExpenses) ? data.transitExpenses : undefined,
+        workshops: Array.isArray(data.workshops) ? data.workshops : undefined,
+        workshopStaff: Array.isArray(data.workshopStaff) ? data.workshopStaff : undefined,
+        workshopOverrides: Array.isArray(data.workshopOverrides) ? data.workshopOverrides : undefined,
+        workshopMinQuorum: typeof data.workshopMinQuorum === 'number' ? data.workshopMinQuorum : undefined,
+        officialReport: data.officialReport || undefined,
+        customPresetPatterns: Array.isArray(data.customPresetPatterns) ? data.customPresetPatterns : undefined,
+      });
+
+      setDiagnosticReport({
+        valid: true,
+        shiftsCount,
+        profilesCount,
+        overridesCount,
+        expensesCount,
+        workshopsCount,
+        staffCount,
+        hasReportConfig,
+        date: data.jalaliDate || data.exportedAt || 'نامشخص',
+        sourceTitle: 'اطلاعات با موفقیت بازگردانی شد',
+      });
+
+      setConfirmRestoreBackup(null);
       setMessage({
-        text: 'کد پشتیبان کامل در حافظه کپی شد! می‌توانید آن را در یک فایل متنی یا پیام ذخیره کنید.',
+        text: `تمامی اطلاعات این نسخه پشتیبان ${label ? `(${label})` : ''} با موفقیت بازگردانی شدند.`,
         type: 'success',
       });
-    } catch {
+    } catch (err) {
+      console.error('Failed to restore backup data:', err);
       setMessage({
-        text: 'مرورگر اجازه کپی خودکار نداد. لطفاً از دکمه دانلود فایل استفاده نمایید.',
+        text: 'خطا در بازگردانی اطلاعات فایل پشتیبان.',
         type: 'error',
       });
     }
   };
 
-  const handleShareBackup = async () => {
-    const today = getTodayJalali();
-    const backupData = generateBackupData();
-    const jsonContent = JSON.stringify(backupData, null, 2);
-    const fileName = `shiftyar_backup_${today.year}_${today.month}_${today.day}.json`;
-
-    const res = await shareOrDownloadFile({
-      title: `فایل پشتیبان شیفت‌یار (${today.year}/${today.month}/${today.day})`,
-      text: jsonContent,
-      filename: fileName,
-      fileContent: jsonContent,
-      fileMimeType: 'application/json',
-    });
-
-    if (res.success) {
-      setMessage({
-        text: 'پشتیبان با موفقیت به اشتراک گذاشته شد.',
-        type: 'success',
-      });
-    }
-  };
-
-  const processParsedBackup = (parsed: any) => {
-    if (!parsed || typeof parsed !== 'object') {
-      throw new Error('فرمت فایل یا متن نامعتبر است.');
-    }
-
-    const shiftsCount = Array.isArray(parsed.shifts) ? parsed.shifts.length : 0;
-    const profilesCount = Array.isArray(parsed.profiles) ? parsed.profiles.length : 0;
-    const overridesCount = Array.isArray(parsed.dayOverrides) ? parsed.dayOverrides.length : 0;
-    const expensesCount = Array.isArray(parsed.transitExpenses) ? parsed.transitExpenses.length : 0;
-    const workshopsCount = Array.isArray(parsed.workshops) ? parsed.workshops.length : 0;
-    const staffCount = Array.isArray(parsed.workshopStaff) ? parsed.workshopStaff.length : 0;
-    const hasReportConfig = Boolean(parsed.officialReport);
-
-    setDiagnosticReport({
-      valid: true,
-      shiftsCount,
-      profilesCount,
-      overridesCount,
-      expensesCount,
-      workshopsCount,
-      staffCount,
-      hasReportConfig,
-      date: parsed.jalaliDate || parsed.exportedAt || 'نامشخص',
-    });
-
-    onRestoreAll({
-      shifts: Array.isArray(parsed.shifts) ? parsed.shifts : undefined,
-      profiles: Array.isArray(parsed.profiles) ? parsed.profiles : undefined,
-      dayOverrides: Array.isArray(parsed.dayOverrides) ? parsed.dayOverrides : undefined,
-      rosterConfig: parsed.rosterConfig ? parsed.rosterConfig : undefined,
-      settings: parsed.settings ? parsed.settings : undefined,
-      transitExpenses: Array.isArray(parsed.transitExpenses) ? parsed.transitExpenses : undefined,
-      workshops: Array.isArray(parsed.workshops) ? parsed.workshops : undefined,
-      workshopStaff: Array.isArray(parsed.workshopStaff) ? parsed.workshopStaff : undefined,
-      workshopOverrides: Array.isArray(parsed.workshopOverrides) ? parsed.workshopOverrides : undefined,
-      workshopMinQuorum: typeof parsed.workshopMinQuorum === 'number' ? parsed.workshopMinQuorum : undefined,
-      officialReport: parsed.officialReport || undefined,
-      customPresetPatterns: Array.isArray(parsed.customPresetPatterns) ? parsed.customPresetPatterns : undefined,
-    });
-
-    setMessage({
-      text: 'تمامی اطلاعات (شیفت‌ها، کارگاه‌ها، پرسنل، تنظیمات و گزارش رسمی) با موفقیت بازگردانی شدند.',
-      type: 'success',
-    });
-  };
-
+  // Parse external JSON file picked by user
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -280,38 +386,86 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
       try {
         const content = evt.target?.result as string;
         const parsed = JSON.parse(content);
-        processParsedBackup(parsed);
-      } catch (err) {
-        console.error('Failed to import backup:', err);
+        if (!parsed || typeof parsed !== 'object') {
+          throw new Error('فرمت نامعتبر');
+        }
+
+        const today = getTodayJalali();
+        const now = new Date();
+        const hours = String(now.getHours()).padStart(2, '0');
+        const minutes = String(now.getMinutes()).padStart(2, '0');
+        const jalaliDateStr = `${toPersianDigits(today.year)}/${toPersianDigits(today.month)}/${toPersianDigits(today.day)}`;
+        const jalaliTimeStr = `${toPersianDigits(hours)}:${toPersianDigits(minutes)}`;
+
+        const stats = {
+          shiftsCount: Array.isArray(parsed.shifts) ? parsed.shifts.length : 0,
+          profilesCount: Array.isArray(parsed.profiles) ? parsed.profiles.length : 0,
+          overridesCount: Array.isArray(parsed.dayOverrides) ? parsed.dayOverrides.length : 0,
+          workshopsCount: Array.isArray(parsed.workshops) ? parsed.workshops.length : 0,
+          staffCount: Array.isArray(parsed.workshopStaff) ? parsed.workshopStaff.length : 0,
+          expensesCount: Array.isArray(parsed.transitExpenses) ? parsed.transitExpenses.length : 0,
+          hasReportConfig: Boolean(parsed.officialReport),
+        };
+
+        const importedRecord: StoredBackupRecord = {
+          id: `backup-file-${Date.now()}`,
+          createdAt: now.toISOString(),
+          jalaliDate: jalaliDateStr,
+          jalaliTime: jalaliTimeStr,
+          fileName: file.name,
+          data: parsed,
+          stats,
+        };
+
+        // Also add into backup history list
+        const updated = [importedRecord, ...savedBackups];
+        setSavedBackups(updated);
+        try {
+          localStorage.setItem(STORAGE_KEY_BACKUPS_ARCHIVE, JSON.stringify(updated.slice(0, 25)));
+        } catch (storageErr) {
+          console.warn('Storage quota issue:', storageErr);
+        }
+
+        // Set diagnostic view with option to restore
+        setDiagnosticReport({
+          valid: true,
+          shiftsCount: stats.shiftsCount,
+          profilesCount: stats.profilesCount,
+          overridesCount: stats.overridesCount,
+          expensesCount: stats.expensesCount,
+          workshopsCount: stats.workshopsCount,
+          staffCount: stats.staffCount,
+          hasReportConfig: stats.hasReportConfig,
+          date: `${jalaliDateStr} ساعت ${jalaliTimeStr}`,
+          sourceTitle: `فایل بارگذاری‌شده: ${file.name}`,
+          pendingDataToRestore: parsed,
+        });
+
         setMessage({
-          text: 'خطا در خواندن فایل پشتیبان. لطفاً مطمئن شوید فایل انتخابی معتبر است.',
+          text: `فایل (${file.name}) خوانده شد و در بخش تست و تاریخچه قرار گرفت. برای اعمال، روی «تایید و اجرای بازگردانی» کلیک کنید.`,
+          type: 'success',
+        });
+      } catch (err) {
+        console.error('Failed to import backup file:', err);
+        setMessage({
+          text: 'خطا در خواندن فایل پشتیبان. لطفاً از صحت فایل JSON اطمینان حاصل کنید.',
           type: 'error',
         });
-        setDiagnosticReport(null);
       }
     };
     reader.readAsText(file);
+    // Reset file input so user can pick the same file again if desired
+    e.target.value = '';
   };
 
-  const handleManualTextRestore = () => {
-    if (!manualJsonText.trim()) {
-      setMessage({ text: 'لطفاً کد متنی پشتیبان را در کادر وارد کنید.', type: 'error' });
-      return;
-    }
-    try {
-      const parsed = JSON.parse(manualJsonText);
-      processParsedBackup(parsed);
-      setManualJsonText('');
-      setShowManualPaste(false);
-    } catch {
-      setMessage({ text: 'متن وارد شده ساختار JSON معتبر ندارد.', type: 'error' });
-    }
-  };
-
-  // Live health self-test of local storage
+  // Live health test of active current data
   const handleTestCurrentData = () => {
     const extra = gatherFullStorageData();
     const today = getTodayJalali();
+    const now = new Date();
+    const hours = String(now.getHours()).padStart(2, '0');
+    const minutes = String(now.getMinutes()).padStart(2, '0');
+
     setDiagnosticReport({
       valid: true,
       shiftsCount: shifts.length,
@@ -321,29 +475,30 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
       workshopsCount: extra.workshops.length,
       staffCount: extra.workshopStaff.length,
       hasReportConfig: Boolean(extra.officialReport?.stations),
-      date: `${today.year}-${today.month}-${today.day}`,
+      date: `${toPersianDigits(today.year)}/${toPersianDigits(today.month)}/${toPersianDigits(today.day)} ساعت ${toPersianDigits(hours)}:${toPersianDigits(minutes)}`,
+      sourceTitle: 'تست سلامت اطلاعات فعال سیستم (داده‌های کنونی حافظه)',
     });
     setMessage({
-      text: 'تست سلامت حافظه با موفقیت انجام شد: داده‌های شما سالم و آماده پشتیبان‌گیری هستند.',
+      text: 'تست سلامت حافظه با موفقیت انجام شد: داده‌های جاری شما کاملاً سالم و آماده پشتیبان‌گیری هستند.',
       type: 'success',
     });
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/65 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 w-full max-w-lg border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4 text-right max-h-[90vh] overflow-y-auto">
-        {/* Header */}
+      <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 w-full max-w-xl border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4 text-right max-h-[92vh] overflow-y-auto">
+        {/* Modal Header */}
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-sky-300 flex items-center justify-center">
+            <div className="w-10 h-10 rounded-2xl bg-blue-900 text-white flex items-center justify-center shrink-0 shadow-xs">
               <Database className="w-5 h-5" />
             </div>
             <div>
               <h3 className="text-base font-black text-slate-900 dark:text-white">
-                پشتیبان‌گیری و بازیابی جامع داده‌ها
+                پشتیبان‌گیری و بازگردانی اطلاعات
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                انتقال داده‌ها به گوشی جدید، ذخیره آفلاین و تست سلامت فایل
+                ایجاد فایل پشتیبان و بازیابی بر اساس تاریخ تولید
               </p>
             </div>
           </div>
@@ -358,7 +513,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
         {/* Message Alert */}
         {message && (
           <div
-            className={`p-3 rounded-2xl text-xs font-bold flex items-center gap-2 ${
+            className={`p-3 rounded-2xl text-xs font-bold flex items-center gap-2 animate-in fade-in ${
               message.type === 'success'
                 ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
                 : 'bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
@@ -373,220 +528,327 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
           </div>
         )}
 
-        {/* Diagnostic Report Panel if tested or imported */}
+        {/* ======================================================== */}
+        {/* 1. PRIMARY ACTION: CREATE BACKUP FILE (ایجاد فایل پشتیبان) */}
+        {/* ======================================================== */}
+        <div className="bg-gradient-to-br from-blue-50 to-indigo-50/50 dark:from-blue-950/40 dark:to-indigo-950/30 p-4 rounded-2xl border-2 border-blue-200 dark:border-blue-800 space-y-3 shadow-xs">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-blue-900 text-white flex items-center justify-center shrink-0 shadow-2xs mt-0.5">
+                <FilePlus className="w-5 h-5" />
+              </div>
+              <div className="space-y-0.5">
+                <h4 className="text-sm font-black text-blue-950 dark:text-sky-200">
+                  ایجاد فایل پشتیبان جدید (بکاپ کامل)
+                </h4>
+                <p className="text-xs text-blue-800/80 dark:text-sky-300/80 leading-relaxed">
+                  تولید نسخه پشتیبان کامل از تمامی اطلاعات (شیفت‌ها، کارگاه‌ها، پرسنل، مرخصی‌ها، جابجایی‌ها، سرویس و گزارش رسمی)، ذخیره در حافظه و دانلود خودکار فایل روی دستگاه شما
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-1 flex items-center justify-between flex-wrap gap-2">
+            <span className="text-[11px] text-blue-700 dark:text-sky-400 font-bold">
+              تاریخ امروز: {toPersianDigits(getTodayJalali().year)}/{toPersianDigits(getTodayJalali().month)}/{toPersianDigits(getTodayJalali().day)}
+            </span>
+
+            <button
+              type="button"
+              onClick={handleCreateBackup}
+              className="px-4 py-2.5 rounded-xl bg-blue-900 hover:bg-blue-800 text-white text-xs font-black shadow-md transition cursor-pointer flex items-center gap-2 active:scale-95"
+            >
+              <Download className="w-4 h-4" />
+              <span>ایجاد و دانلود فایل پشتیبان</span>
+            </button>
+          </div>
+        </div>
+
+        {/* ======================================================== */}
+        {/* DIAGNOSTIC / TEST REPORT BOX */}
+        {/* ======================================================== */}
         {diagnosticReport && (
-          <div className="bg-blue-50/80 dark:bg-blue-950/40 p-3.5 rounded-2xl border border-blue-200 dark:border-blue-800 space-y-2">
-            <div className="flex items-center justify-between text-xs font-black text-blue-950 dark:text-sky-200">
+          <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-3 animate-in fade-in">
+            <div className="flex items-center justify-between text-xs font-black text-slate-900 dark:text-white">
               <span className="flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-sky-400" />
-                <span>گزارش سلامت و محتوای فایل پشتیبان:</span>
+                <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <span>{diagnosticReport.sourceTitle || 'گزارش تست و سلامت اطلاعات:'}</span>
               </span>
-              <span className="text-[10px] text-blue-600 dark:text-sky-400 bg-white/70 dark:bg-black/30 px-2 py-0.5 rounded-md">
-                تاریخ: {toPersianDigits(diagnosticReport.date)}
+              <span className="text-[10px] text-slate-500 dark:text-slate-400 bg-white dark:bg-slate-900 px-2.5 py-0.5 rounded-md border border-slate-200 dark:border-slate-700">
+                تاریخ: {diagnosticReport.date}
               </span>
             </div>
+
             <div className="grid grid-cols-3 gap-2 text-center text-xs">
-              <div className="bg-white/80 dark:bg-slate-800/80 p-2 rounded-xl border border-blue-100 dark:border-slate-700">
+              <div className="bg-white dark:bg-slate-900 p-2 rounded-xl border border-slate-200 dark:border-slate-800">
                 <span className="text-[10px] text-slate-400 block">شیفت‌ها</span>
                 <span className="font-black text-slate-800 dark:text-white">
                   {toPersianDigits(diagnosticReport.shiftsCount)}
                 </span>
               </div>
-              <div className="bg-white/80 dark:bg-slate-800/80 p-2 rounded-xl border border-blue-100 dark:border-slate-700">
+              <div className="bg-white dark:bg-slate-900 p-2 rounded-xl border border-slate-200 dark:border-slate-800">
                 <span className="text-[10px] text-slate-400 block">پروفایل و الگوها</span>
                 <span className="font-black text-slate-800 dark:text-white">
                   {toPersianDigits(diagnosticReport.profilesCount)}
                 </span>
               </div>
-              <div className="bg-white/80 dark:bg-slate-800/80 p-2 rounded-xl border border-blue-100 dark:border-slate-700">
+              <div className="bg-white dark:bg-slate-900 p-2 rounded-xl border border-slate-200 dark:border-slate-800">
                 <span className="text-[10px] text-slate-400 block">جابجایی و مرخصی</span>
                 <span className="font-black text-slate-800 dark:text-white">
                   {toPersianDigits(diagnosticReport.overridesCount)}
                 </span>
               </div>
-              <div className="bg-white/80 dark:bg-slate-800/80 p-2 rounded-xl border border-blue-100 dark:border-slate-700">
+              <div className="bg-white dark:bg-slate-900 p-2 rounded-xl border border-slate-200 dark:border-slate-800">
                 <span className="text-[10px] text-slate-400 block">کارگاه‌های سرپرست</span>
                 <span className="font-black text-slate-800 dark:text-white">
                   {toPersianDigits(diagnosticReport.workshopsCount)}
                 </span>
               </div>
-              <div className="bg-white/80 dark:bg-slate-800/80 p-2 rounded-xl border border-blue-100 dark:border-slate-700">
+              <div className="bg-white dark:bg-slate-900 p-2 rounded-xl border border-slate-200 dark:border-slate-800">
                 <span className="text-[10px] text-slate-400 block">پرسنل نوبت‌کار</span>
                 <span className="font-black text-slate-800 dark:text-white">
                   {toPersianDigits(diagnosticReport.staffCount)}
                 </span>
               </div>
-              <div className="bg-white/80 dark:bg-slate-800/80 p-2 rounded-xl border border-blue-100 dark:border-slate-700">
-                <span className="text-[10px] text-slate-400 block">گزارش رسمی اصفهان</span>
+              <div className="bg-white dark:bg-slate-900 p-2 rounded-xl border border-slate-200 dark:border-slate-800">
+                <span className="text-[10px] text-slate-400 block">گزارش رسمی شرکت</span>
                 <span className="font-black text-emerald-600 dark:text-emerald-400">
                   {diagnosticReport.hasReportConfig ? '✓ موجود' : 'ـ'}
                 </span>
               </div>
             </div>
+
+            {/* If there is pending data to restore from inspecting a backup */}
+            {diagnosticReport.pendingDataToRestore && (
+              <div className="pt-1 flex items-center justify-end">
+                <button
+                  type="button"
+                  onClick={() =>
+                    executeRestore(
+                      diagnosticReport.pendingDataToRestore,
+                      diagnosticReport.sourceTitle
+                    )
+                  }
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer active:scale-95"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>تایید و بازگردانی اطلاعات این فایل</span>
+                </button>
+              </div>
+            )}
           </div>
         )}
 
-        {/* Action Blocks */}
+        {/* ======================================================== */}
+        {/* 2. RESTORE SECTION: SELECT BY CREATION DATE */}
+        {/* ======================================================== */}
         <div className="space-y-3">
-          {/* Export Button & Multi-Channel Tools */}
-          <div className="bg-slate-50 dark:bg-slate-800/40 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2.5">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-sky-300 flex items-center justify-center shrink-0">
-                  <Download className="w-4 h-4" />
-                </div>
-                <div>
-                  <h4 className="text-xs font-black text-slate-800 dark:text-slate-100">
-                    دریافت فایل پشتیبان (بکاپ کامل)
-                  </h4>
-                  <p className="text-[10px] text-slate-400">
-                    شامل تمام شیفت‌ها، کارگاه‌ها، پرسنل، مرخصی‌ها و فرم گزارش رسمی
-                  </p>
-                </div>
-              </div>
-
-              <button
-                onClick={handleExportBackup}
-                className="px-3.5 py-2 rounded-xl bg-blue-900 dark:bg-sky-500 text-white dark:text-slate-950 text-xs font-black shadow-md hover:opacity-90 transition cursor-pointer shrink-0 flex items-center gap-1.5"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>دانلود فایل</span>
-              </button>
+          <div className="flex items-center justify-between flex-wrap gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div className="flex items-center gap-2">
+              <HardDrive className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              <h4 className="text-sm font-black text-slate-900 dark:text-white">
+                بازیابی و تست فایل‌های پشتیبان بر اساس تاریخ تولید
+              </h4>
             </div>
 
-            {/* Quick Copy & Share buttons */}
-            <div className="flex items-center gap-2 pt-1 border-t border-slate-200/60 dark:border-slate-700/60">
-              <button
-                onClick={handleCopyBackupText}
-                className="flex-1 py-1.5 px-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-[11px] font-bold hover:bg-slate-100 dark:hover:bg-slate-700/60 transition flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                {copiedSuccess ? (
-                  <>
-                    <ClipboardCheck className="w-3.5 h-3.5 text-emerald-500" />
-                    <span className="text-emerald-600 dark:text-emerald-400">کپی شد!</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5 text-blue-500" />
-                    <span>کپی کد پشتیبان (متنی)</span>
-                  </>
-                )}
-              </button>
-
-              <button
-                onClick={handleShareBackup}
-                className="py-1.5 px-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-[11px] font-bold hover:bg-slate-100 dark:hover:bg-slate-700/60 transition flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
-              >
-                <Share2 className="w-3.5 h-3.5 text-indigo-500" />
-                <span>ارسال در پیام‌رسان‌ها</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Import Button */}
-          <div className="bg-slate-50 dark:bg-slate-800/40 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2.5">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 flex items-center justify-center shrink-0">
-                  <Upload className="w-4 h-4" />
-                </div>
-                <div>
-                  <h4 className="text-xs font-black text-slate-800 dark:text-slate-100">
-                    بازیابی فایل پشتیبان
-                  </h4>
-                  <p className="text-[10px] text-slate-400">
-                    بارگذاری فایل ذخیره‌شده و بازنشانی دقیق تمامی بخش‌ها
-                  </p>
-                </div>
-              </div>
-
+            <div className="flex items-center gap-1.5">
               <input
                 type="file"
                 ref={fileInputRef}
-                accept=".json,application/json,text/plain"
+                accept=".json,application/json"
                 onChange={handleFileChange}
                 className="hidden"
               />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="px-2.5 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-xl flex items-center gap-1.5 transition cursor-pointer border border-slate-200 dark:border-slate-700"
+                title="بارگذاری فایل پشتیبان JSON از حافظه گوشی یا کامپیوتر"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>انتخاب فایل از دستگاه</span>
+              </button>
+            </div>
+          </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  onClick={() => fileInputRef.current?.click()}
-                  className="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-black shadow-md hover:bg-emerald-500 transition cursor-pointer flex items-center gap-1.5"
+          {/* List of previously generated backups */}
+          {savedBackups.length > 0 ? (
+            <div className="space-y-2.5 max-h-72 overflow-y-auto pr-0.5">
+              {savedBackups.map((item) => (
+                <div
+                  key={item.id}
+                  className="p-3 bg-white dark:bg-slate-800/80 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xs hover:border-blue-400 dark:hover:border-blue-600 transition space-y-2"
                 >
-                  <Upload className="w-3.5 h-3.5" />
-                  <span>انتخاب فایل</span>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {/* Date Badge */}
+                      <span className="px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-900 dark:text-sky-300 text-xs font-black flex items-center gap-1 border border-blue-200 dark:border-blue-900">
+                        <Calendar className="w-3.5 h-3.5" />
+                        <span>تاریخ تولید: {item.jalaliDate}</span>
+                      </span>
+
+                      {/* Time Badge */}
+                      <span className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 text-xs font-mono flex items-center gap-1">
+                        <Clock className="w-3 h-3 text-slate-400" />
+                        <span>ساعت {item.jalaliTime}</span>
+                      </span>
+                    </div>
+
+                    {/* Delete button */}
+                    <button
+                      type="button"
+                      onClick={(e) => handleDeleteBackup(item.id, e)}
+                      className="p-1 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-lg transition cursor-pointer"
+                      title="حذف این نسخه از تاریخچه"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {/* Backup Stats Chips */}
+                  <div className="flex items-center gap-1.5 flex-wrap text-[10px] text-slate-600 dark:text-slate-300 font-bold">
+                    <span className="bg-slate-100 dark:bg-slate-900 px-2 py-0.5 rounded-md">
+                      {toPersianDigits(item.stats.shiftsCount)} شیفت
+                    </span>
+                    <span className="bg-slate-100 dark:bg-slate-900 px-2 py-0.5 rounded-md">
+                      {toPersianDigits(item.stats.profilesCount)} پروفایل
+                    </span>
+                    <span className="bg-slate-100 dark:bg-slate-900 px-2 py-0.5 rounded-md">
+                      {toPersianDigits(item.stats.overridesCount)} جابجایی/مرخصی
+                    </span>
+                    {item.stats.workshopsCount > 0 && (
+                      <span className="bg-slate-100 dark:bg-slate-900 px-2 py-0.5 rounded-md">
+                        {toPersianDigits(item.stats.workshopsCount)} کارگاه
+                      </span>
+                    )}
+                    {item.stats.hasReportConfig && (
+                      <span className="bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800">
+                        گزارش رسمی ✓
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Actions for this backup */}
+                  <div className="pt-1 flex items-center justify-between gap-2 border-t border-slate-100 dark:border-slate-700/60">
+                    <span className="text-[10px] text-slate-400 font-mono truncate max-w-[180px]">
+                      {item.fileName}
+                    </span>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {/* Test/Inspect */}
+                      <button
+                        type="button"
+                        onClick={() => handleInspectBackup(item)}
+                        className="px-2.5 py-1 bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-[11px] font-bold rounded-lg transition flex items-center gap-1 cursor-pointer"
+                        title="مشاهده و تست سلامت جزئیات محتوا قبل از بازگردانی"
+                      >
+                        <Eye className="w-3 h-3 text-blue-600" />
+                        <span>تست و بررسی</span>
+                      </button>
+
+                      {/* Re-download */}
+                      <button
+                        type="button"
+                        onClick={(e) => handleDownloadExistingBackup(item, e)}
+                        className="px-2 py-1 bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-bold rounded-lg transition flex items-center gap-1 cursor-pointer"
+                        title="دانلود مجدد فایل JSON"
+                      >
+                        <Download className="w-3 h-3" />
+                        <span>دانلود</span>
+                      </button>
+
+                      {/* Restore Button */}
+                      <button
+                        type="button"
+                        onClick={() => setConfirmRestoreBackup(item)}
+                        className="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black rounded-lg transition flex items-center gap-1 cursor-pointer shadow-2xs active:scale-95"
+                        title="بازگردانی تمامی اطلاعات این نسخه پشتیبان"
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                        <span>بازیابی اطلاعات</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="p-5 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-200 dark:border-slate-800 text-center space-y-2">
+              <FileJson className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600" />
+              <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                هنوز هیچ فایل پشتیبانی در تاریخچه ذخیره نشده است.
+              </p>
+              <p className="text-[11px] text-slate-400">
+                با کلیک بر روی دکمه «ایجاد و دانلود فایل پشتیبان» در بالا، اولین نسخه پشتیبان شما ثبت و در این لیست آماده بازگردانی خواهد بود.
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* 3. System Live Health Test */}
+        <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+          <button
+            type="button"
+            onClick={handleTestCurrentData}
+            className="text-xs font-bold text-purple-700 dark:text-purple-300 hover:underline cursor-pointer flex items-center gap-1.5"
+          >
+            <Activity className="w-3.5 h-3.5" />
+            <span>تست سلامت داده‌های جاری سیستم</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold cursor-pointer transition"
+          >
+            بستن پنجره
+          </button>
+        </div>
+
+        {/* Confirmation Modal for Restore */}
+        {confirmRestoreBackup && (
+          <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs animate-in fade-in">
+            <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 w-full max-w-sm border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4 text-right">
+              <div className="w-10 h-10 rounded-2xl bg-amber-100 dark:bg-amber-950 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+
+              <div className="text-center space-y-1">
+                <h4 className="text-sm font-black text-slate-900 dark:text-white">
+                  آیا از بازگردانی اطلاعات اطمینان دارید؟
+                </h4>
+                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                  نسخه انتخابی: تولید شده در <strong className="text-slate-800 dark:text-white">{confirmRestoreBackup.jalaliDate}</strong> ساعت <strong className="text-slate-800 dark:text-white">{confirmRestoreBackup.jalaliTime}</strong>
+                </p>
+                <p className="text-[11px] text-amber-700 dark:text-amber-400 font-bold mt-1">
+                  توجه: با تایید، تمامی شیفت‌ها، کارگاه‌ها و تنظیمات به این تاریخ بازگردانده می‌شوند.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    executeRestore(
+                      confirmRestoreBackup.data,
+                      `${confirmRestoreBackup.jalaliDate} ساعت ${confirmRestoreBackup.jalaliTime}`
+                    )
+                  }
+                  className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-black shadow-md cursor-pointer transition active:scale-95"
+                >
+                  بله، بازگردانی شود
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmRestoreBackup(null)}
+                  className="px-4 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold cursor-pointer transition"
+                >
+                  انصراف
                 </button>
               </div>
             </div>
-
-            {/* Manual text paste toggle */}
-            <div className="pt-1 border-t border-slate-200/60 dark:border-slate-700/60">
-              <button
-                type="button"
-                onClick={() => setShowManualPaste(!showManualPaste)}
-                className="text-[11px] text-emerald-700 dark:text-emerald-400 font-bold hover:underline cursor-pointer flex items-center gap-1"
-              >
-                <span>{showManualPaste ? '▲ بستن کادر وارد کردن متن' : '▼ یا وارد کردن مستقیم کد پشتیبان (Paste)'}</span>
-              </button>
-
-              {showManualPaste && (
-                <div className="mt-2 space-y-2">
-                  <textarea
-                    value={manualJsonText}
-                    onChange={(e) => setManualJsonText(e.target.value)}
-                    placeholder="کد متنی JSON پشتیبان را در اینجا جای‌گذاری (Paste) کنید..."
-                    rows={3}
-                    dir="ltr"
-                    className="w-full p-2 text-[10px] font-mono rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
-                  />
-                  <button
-                    onClick={handleManualTextRestore}
-                    disabled={!manualJsonText.trim()}
-                    className="w-full py-1.5 bg-emerald-600 disabled:opacity-50 text-white text-xs font-bold rounded-xl hover:bg-emerald-500 transition cursor-pointer"
-                  >
-                    اعمال و بازیابی از متن
-                  </button>
-                </div>
-              )}
-            </div>
           </div>
-
-          {/* Diagnostic Check Button */}
-          <div className="bg-slate-50 dark:bg-slate-800/40 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-300 flex items-center justify-center shrink-0">
-                <Activity className="w-4 h-4" />
-              </div>
-              <div>
-                <h4 className="text-xs font-black text-slate-800 dark:text-slate-100">
-                  تست سلامت داده‌های موجود در حافظه
-                </h4>
-                <p className="text-[10px] text-slate-400">
-                  بررسی صحت داده‌های ذخیره‌شده روی مرورگر شما قبل از بکاپ
-                </p>
-              </div>
-            </div>
-
-            <button
-              onClick={handleTestCurrentData}
-              className="px-3 py-2 rounded-xl bg-purple-100 dark:bg-purple-950/60 hover:bg-purple-200 text-purple-900 dark:text-purple-300 text-xs font-bold transition cursor-pointer shrink-0"
-            >
-              تست سلامت داده‌ها
-            </button>
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
-          <span className="text-[11px] text-slate-400">
-            سازگار با تمامی نسخه‌های شیفت‌یار
-          </span>
-          <button
-            onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold cursor-pointer"
-          >
-            بستن
-          </button>
-        </div>
+        )}
       </div>
     </div>
   );

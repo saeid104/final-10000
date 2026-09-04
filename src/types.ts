@@ -342,6 +342,17 @@ export interface ShiftAlarmConfig {
   vibrate: boolean;
 }
 
+export interface DailySleepLog {
+  day: number;
+  month: number;
+  year: number;
+  usefulHours: number; // ساعت خواب مفید / عمیق
+  disturbedHours: number; // ساعت خواب مقطع یا غیرمفید
+  qualityRating: number; // 1 to 5
+  notes?: string;
+  updatedAt: string;
+}
+
 export interface AppSettings {
   isDarkMode: boolean;
   themeMode?: 'auto' | 'dark' | 'light';

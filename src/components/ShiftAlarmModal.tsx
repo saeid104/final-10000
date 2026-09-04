@@ -62,14 +62,26 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
 
   // Calculate tomorrow's shift status for current profile
   const today = getTodayJalali();
-  const tomorrowDay = today.day + 1;
+  let tomorrowYear = today.year;
+  let tomorrowMonth = today.month;
+  let tomorrowDay = today.day + 1;
+  const daysInCurMonth = today.month <= 6 ? 31 : today.month <= 11 ? 30 : 29;
+  if (tomorrowDay > daysInCurMonth) {
+    tomorrowDay = 1;
+    tomorrowMonth += 1;
+    if (tomorrowMonth > 12) {
+      tomorrowMonth = 1;
+      tomorrowYear += 1;
+    }
+  }
+
   const tomorrowShift = activeProfile
     ? resolveShiftForDate(
         activeProfile,
         {
-          year: today.year,
-          month: today.month,
-          day: tomorrowDay <= 30 ? tomorrowDay : 1,
+          year: tomorrowYear,
+          month: tomorrowMonth,
+          day: tomorrowDay,
         },
         dayOverrides
       )

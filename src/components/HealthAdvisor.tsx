@@ -22,7 +22,7 @@ import {
   ShieldAlert,
   Zap,
   Info,
-  CalendarCheck2,
+  HeartPulse,
 } from 'lucide-react';
 import { ShiftProfile, DayOverride, ShiftType } from '../types';
 import {
@@ -33,7 +33,8 @@ import {
   getWeekdayIndex,
 } from '../utils/jalali';
 import { resolveShiftForDate } from '../utils/patternEngine';
-import { getHolidayForDay, getEventForDay, getEventsForMonth } from '../utils/holidays';
+import { soundSynth } from '../utils/audioAlert';
+import { MonthlyHealthReport } from './MonthlyHealthReport';
 
 interface HealthAdvisorProps {
   activeProfile: ShiftProfile;
@@ -49,9 +50,6 @@ export const HealthAdvisor: React.FC<HealthAdvisorProps> = ({
   const today = getTodayJalali();
   const currentWeekdayIdx = getWeekdayIndex(today);
   const weekdayName = WEEKDAY_NAMES_FA[currentWeekdayIdx];
-  const todayHoliday = getHolidayForDay(today.month, today.day, today.year);
-  const todayEvent = getEventForDay(today.month, today.day, today.year);
-  const monthEvents = getEventsForMonth(today.month, today.year);
 
   // Current shift resolution
   const currentShift = resolveShiftForDate(activeProfile, today, dayOverrides);
@@ -102,8 +100,101 @@ export const HealthAdvisor: React.FC<HealthAdvisorProps> = ({
   const [fatigueQ3, setFatigueQ3] = useState<number>(2); // concentration (1-4)
   const [fatigueQ4, setFatigueQ4] = useState<number>(2); // physical energy (1-4)
 
-  // 6. Tab selection inside Health Advisor
-  const [activeSection, setActiveSection] = useState<'sleep_calc' | 'caffeine' | 'nap_timer' | 'hydration' | 'fatigue_test' | 'holidays'>('sleep_calc');
+  // 6. Active Sleep Cycle Alarm Management
+  const [activeAlarm, setActiveAlarm] = useState<{
+    wakeTime: string;
+    cycles: number;
+    label: string;
+    durationHours: number;
+    enabled: boolean;
+  } | null>(() => {
+    try {
+      const saved = localStorage.getItem('shiftyar_active_sleep_alarm');
+      return saved ? JSON.parse(saved) : null;
+    } catch (e) {
+      return null;
+    }
+  });
+  const [alarmRinging, setAlarmRinging] = useState<boolean>(false);
+  const [alarmToast, setAlarmToast] = useState<string | null>(null);
+
+  const handleSetAlarmForCycle = (cycle: {
+    wakeTime: string;
+    cycles: number;
+    label: string;
+    durationHours: number;
+  }) => {
+    const newAlarm = {
+      wakeTime: cycle.wakeTime,
+      cycles: cycle.cycles,
+      label: cycle.label,
+      durationHours: cycle.durationHours,
+      enabled: true,
+    };
+    setActiveAlarm(newAlarm);
+    try {
+      localStorage.setItem('shiftyar_active_sleep_alarm', JSON.stringify(newAlarm));
+    } catch (e) {}
+
+    // Calculate time remaining
+    const [wH, wM] = cycle.wakeTime.split(':').map(Number);
+    const now = new Date();
+    let diffMinutes = (wH * 60 + wM) - (now.getHours() * 60 + now.getMinutes());
+    if (diffMinutes <= 0) diffMinutes += 24 * 60;
+    const leftH = Math.floor(diffMinutes / 60);
+    const leftM = diffMinutes % 60;
+    const remainingText = leftH > 0
+      ? `${toPersianDigits(leftH)} ساعت و ${toPersianDigits(leftM)} دقیقه`
+      : `${toPersianDigits(leftM)} دقیقه`;
+
+    setAlarmToast(`⏰ زنگ بیدارباش برای ساعت ${toPersianDigits(cycle.wakeTime)} با موفقیت فعال شد (${remainingText} باقیمانده).`);
+    playChimeSound();
+
+    setTimeout(() => {
+      setAlarmToast(null);
+    }, 5000);
+  };
+
+  const handleCancelAlarm = () => {
+    setActiveAlarm(null);
+    try {
+      localStorage.removeItem('shiftyar_active_sleep_alarm');
+    } catch (e) {}
+    soundSynth.stop();
+    setAlarmRinging(false);
+    setAlarmToast('زنگ بیدارباش لغو شد.');
+    setTimeout(() => setAlarmToast(null), 3000);
+  };
+
+  const handleTestAlarmSound = () => {
+    soundSynth.stop();
+    soundSynth.playSound('gentle_piano_continuous', true);
+    setAlarmToast('در حال پخش صدای نمونه آلارم بیدارباش...');
+    setTimeout(() => {
+      soundSynth.stop();
+      setAlarmToast(null);
+    }, 6000);
+  };
+
+  // Alarm background live checker
+  useEffect(() => {
+    if (!activeAlarm || !activeAlarm.enabled) return;
+    const interval = setInterval(() => {
+      const now = new Date();
+      const currentH = now.getHours().toString().padStart(2, '0');
+      const currentM = now.getMinutes().toString().padStart(2, '0');
+      const currentTimeStr = `${currentH}:${currentM}`;
+
+      if (currentTimeStr === activeAlarm.wakeTime && !alarmRinging) {
+        setAlarmRinging(true);
+        soundSynth.playSound('gentle_piano_continuous', true);
+      }
+    }, 2000);
+    return () => clearInterval(interval);
+  }, [activeAlarm, alarmRinging]);
+
+  // 7. Tab selection inside Health Advisor
+  const [activeSection, setActiveSection] = useState<'sleep_calc' | 'caffeine' | 'nap_timer' | 'hydration' | 'fatigue_test' | 'monthly_report'>('sleep_calc');
 
   // Calculate sleep cycles when bedTimeInput changes
   useEffect(() => {
@@ -265,12 +356,6 @@ export const HealthAdvisor: React.FC<HealthAdvisorProps> = ({
               <span>امروز: <strong>{weekdayName} {toPersianDigits(today.day)} {MONTH_NAMES_FA[today.month - 1]}</strong></span>
               <span>•</span>
               <span>شیفت شما: <strong className="text-amber-300">{currentShift ? currentShift.displayTitle : 'استراحت / آف'}</strong></span>
-              {todayHoliday && (
-                <span className="bg-rose-500 text-white px-2 py-0.5 rounded-full font-black text-[10px] flex items-center gap-1 shadow-sm">
-                  <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
-                  <span>تعطیل رسمی: {todayHoliday.title}</span>
-                </span>
-              )}
             </div>
           </div>
 
@@ -349,15 +434,15 @@ export const HealthAdvisor: React.FC<HealthAdvisorProps> = ({
         </button>
 
         <button
-          onClick={() => setActiveSection('holidays')}
+          onClick={() => setActiveSection('monthly_report')}
           className={`flex items-center gap-2 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition whitespace-nowrap cursor-pointer border ${
-            activeSection === 'holidays'
+            activeSection === 'monthly_report'
               ? 'bg-rose-600 text-white border-rose-600 shadow-md shadow-rose-500/20'
               : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50'
           }`}
         >
-          <CalendarCheck2 className="w-4 h-4" />
-          <span>مناسبت‌ها و تعطیلات رسمی ماه</span>
+          <HeartPulse className="w-4 h-4" />
+          <span>گزارش سلامت و بیوریتم ماهانه</span>
         </button>
       </div>
 
@@ -366,6 +451,82 @@ export const HealthAdvisor: React.FC<HealthAdvisorProps> = ({
       {/* Panel 1: Sleep Cycle & Wake Calculator */}
       {activeSection === 'sleep_calc' && (
         <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">
+          {/* Active Ringing Alarm Alert */}
+          {alarmRinging && (
+            <div className="p-4 bg-gradient-to-r from-amber-500 to-rose-600 text-white rounded-2xl shadow-xl flex items-center justify-between flex-wrap gap-3 animate-pulse">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center">
+                  <BellRing className="w-5 h-5 animate-bounce text-white" />
+                </div>
+                <div>
+                  <div className="font-black text-sm sm:text-base">
+                    ⏰ ساعت {toPersianDigits(activeAlarm?.wakeTime || '')} - زمان بیدارباش فرا رسید!
+                  </div>
+                  <div className="text-xs text-white/90">
+                    پایان موفق {toPersianDigits(activeAlarm?.cycles || 5)} چرخه خواب REM با بالاترین سطح انرژی بدنی و مغزی
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  soundSynth.stop();
+                  setAlarmRinging(false);
+                }}
+                className="px-5 py-2.5 bg-white text-slate-900 font-black text-xs rounded-xl shadow-lg hover:bg-slate-100 cursor-pointer transition"
+              >
+                بیدارم (قطع زنگ)
+              </button>
+            </div>
+          )}
+
+          {/* Active Armed Alarm Banner */}
+          {activeAlarm && activeAlarm.enabled && !alarmRinging && (
+            <div className="p-3.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700 rounded-2xl flex items-center justify-between flex-wrap gap-2 text-xs">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold shadow-xs">
+                  <BellRing className="w-4 h-4 animate-bounce" />
+                </div>
+                <div>
+                  <div className="font-black text-emerald-950 dark:text-emerald-200 flex items-center gap-1.5">
+                    <span>زنگ بیدارباش هوشمند فعال است:</span>
+                    <span className="font-mono text-sm bg-emerald-100 dark:bg-emerald-900/80 px-2 py-0.5 rounded-md text-emerald-900 dark:text-emerald-200">
+                      ساعت {toPersianDigits(activeAlarm.wakeTime)}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-emerald-700 dark:text-emerald-400 mt-0.5">
+                    برنامه‌ریزی‌شده برای اتمام {toPersianDigits(activeAlarm.cycles)} چرخه خواب کامل ({activeAlarm.durationHours} ساعت استراحت)
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleTestAlarmSound}
+                  className="px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200 rounded-xl font-bold text-[11px] flex items-center gap-1 cursor-pointer hover:bg-emerald-50 shadow-xs"
+                >
+                  <Volume2 className="w-3.5 h-3.5" />
+                  <span>تست صدا</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCancelAlarm}
+                  className="px-2.5 py-1.5 bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900 rounded-xl font-bold text-[11px] cursor-pointer hover:bg-rose-100 shadow-xs"
+                >
+                  لغو زنگ
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Alarm Feedback Toast */}
+          {alarmToast && (
+            <div className="p-3 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 text-blue-800 dark:text-blue-200 rounded-2xl text-xs font-bold flex items-center gap-2 animate-in fade-in duration-150">
+              <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0" />
+              <span>{alarmToast}</span>
+            </div>
+          )}
+
           <div className="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
             <div>
               <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
@@ -389,49 +550,78 @@ export const HealthAdvisor: React.FC<HealthAdvisorProps> = ({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {calculatedWakeCycles.map((cycle, idx) => (
-              <div
-                key={idx}
-                className={`p-4 rounded-2xl border transition-all space-y-2 relative ${
-                  cycle.cycles === 5
-                    ? 'bg-blue-50/80 dark:bg-blue-950/40 border-blue-300 dark:border-blue-700 ring-2 ring-blue-500/30'
-                    : cycle.cycles === 4
-                    ? 'bg-emerald-50/80 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700'
-                    : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700/80'
-                }`}
-              >
-                {cycle.cycles === 5 && (
-                  <span className="absolute -top-2.5 right-3 bg-blue-600 text-white text-[9px] font-black px-2 py-0.5 rounded-full shadow-sm">
-                    پیشنهاد طلایی
-                  </span>
-                )}
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">{cycle.label}</span>
-                  <span className="text-xs font-black font-mono px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
-                    {cycle.durationHours} ساعت
-                  </span>
-                </div>
+            {calculatedWakeCycles.map((cycle, idx) => {
+              const isThisAlarmSet = activeAlarm?.enabled && activeAlarm.wakeTime === cycle.wakeTime;
+              return (
+                <div
+                  key={idx}
+                  className={`p-4 rounded-2xl border transition-all space-y-2 relative ${
+                    isThisAlarmSet
+                      ? 'bg-emerald-50/90 dark:bg-emerald-950/50 border-emerald-400 dark:border-emerald-600 ring-2 ring-emerald-500/40'
+                      : cycle.cycles === 5
+                      ? 'bg-blue-50/80 dark:bg-blue-950/40 border-blue-300 dark:border-blue-700 ring-2 ring-blue-500/30'
+                      : cycle.cycles === 4
+                      ? 'bg-emerald-50/80 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700'
+                      : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700/80'
+                  }`}
+                >
+                  {isThisAlarmSet ? (
+                    <span className="absolute -top-2.5 right-3 bg-emerald-600 text-white text-[9px] font-black px-2 py-0.5 rounded-full shadow-sm flex items-center gap-1">
+                      <CheckCircle2 className="w-2.5 h-2.5" />
+                      <span>زنگ فعال</span>
+                    </span>
+                  ) : cycle.cycles === 5 ? (
+                    <span className="absolute -top-2.5 right-3 bg-blue-600 text-white text-[9px] font-black px-2 py-0.5 rounded-full shadow-sm">
+                      پیشنهاد طلایی
+                    </span>
+                  ) : null}
 
-                <div className="text-2xl font-black font-mono text-slate-900 dark:text-white text-center py-1">
-                  {cycle.wakeTime}
-                </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">{cycle.label}</span>
+                    <span className="text-xs font-black font-mono px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
+                      {cycle.durationHours} ساعت
+                    </span>
+                  </div>
 
-                <div className="text-[10px] text-slate-500 dark:text-slate-400 text-center">
-                  ساعت زنگ بیدارباش برای اتمام {toPersianDigits(cycle.cycles)} چرخه کامل
-                </div>
+                  <div className="text-2xl font-black font-mono text-slate-900 dark:text-white text-center py-1">
+                    {cycle.wakeTime}
+                  </div>
 
-                {onOpenAlarmConfig && (
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400 text-center">
+                    ساعت زنگ بیدارباش برای اتمام {toPersianDigits(cycle.cycles)} چرخه کامل
+                  </div>
+
                   <button
-                    onClick={onOpenAlarmConfig}
-                    className="w-full py-1.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-[11px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                    type="button"
+                    onClick={() => handleSetAlarmForCycle(cycle)}
+                    className={`w-full py-2 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer shadow-xs active:scale-95 ${
+                      isThisAlarmSet
+                        ? 'bg-emerald-600 text-white hover:bg-emerald-700 ring-1 ring-emerald-400'
+                        : 'bg-blue-900 text-white hover:bg-blue-800 dark:bg-blue-700 dark:hover:bg-blue-600'
+                    }`}
                   >
-                    <BellRing className="w-3.5 h-3.5 text-blue-500" />
-                    <span>کوک کردن زنگ</span>
+                    <BellRing className="w-3.5 h-3.5" />
+                    <span>
+                      {isThisAlarmSet ? '✓ زنگ برای این ساعت کوک شد' : 'کوک کردن زنگ'}
+                    </span>
                   </button>
-                )}
-              </div>
-            ))}
+                </div>
+              );
+            })}
           </div>
+
+          {onOpenAlarmConfig && (
+            <div className="text-center pt-1">
+              <button
+                type="button"
+                onClick={onOpenAlarmConfig}
+                className="text-xs text-blue-600 dark:text-blue-400 hover:underline font-bold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <span>تنظیمات پیشرفته آلارم و هماهنگی با برنامه شیفت‌های کاری</span>
+                <span>←</span>
+              </button>
+            </div>
+          )}
 
           {/* Scientific Protocols for the Shift */}
           <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-2">
@@ -925,66 +1115,13 @@ export const HealthAdvisor: React.FC<HealthAdvisorProps> = ({
         </div>
       )}
 
-      {/* Panel 6: Monthly Holidays & Occasions */}
-      {activeSection === 'holidays' && (
-        <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
-          <div className="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
-            <div>
-              <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
-                <CalendarCheck2 className="w-5 h-5 text-rose-600" />
-                <span>مناسبت‌ها و تقویم تعطیلات رسمی ماه {MONTH_NAMES_FA[today.month - 1]} {toPersianDigits(today.year)}</span>
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                تعطیلات رسمی مصوب تقویم ملی و مذهبی کشور با رنگ قرمز متمایز مشخص شده‌اند.
-              </p>
-            </div>
-
-            <span className="text-xs font-black px-2.5 py-1 rounded-xl bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300">
-              {toPersianDigits(monthEvents.filter((e) => e.isHoliday).length)} روز تعطیل رسمی
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-96 overflow-y-auto pr-1">
-            {monthEvents.map((ev, idx) => (
-              <div
-                key={idx}
-                className={`p-3 rounded-2xl border flex items-center justify-between gap-2 transition ${
-                  ev.isHoliday
-                    ? 'bg-rose-50/80 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900/60 text-rose-800 dark:text-rose-200'
-                    : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700/60 text-slate-700 dark:text-slate-300'
-                }`}
-              >
-                <div className="flex items-center gap-2.5">
-                  <div
-                    className={`w-8 h-8 rounded-xl font-mono font-black text-xs flex items-center justify-center shrink-0 ${
-                      ev.isHoliday
-                        ? 'bg-rose-600 text-white shadow-xs'
-                        : 'bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200'
-                    }`}
-                  >
-                    {toPersianDigits(ev.day)}
-                  </div>
-                  <div>
-                    <div className="text-xs font-bold leading-snug">{ev.title}</div>
-                    <div className="text-[10px] text-slate-400">
-                      {ev.day} {MONTH_NAMES_FA[today.month - 1]}
-                    </div>
-                  </div>
-                </div>
-
-                {ev.isHoliday ? (
-                  <span className="px-2 py-0.5 rounded-lg bg-rose-600 text-white font-black text-[10px] shrink-0">
-                    تعطیل رسمی
-                  </span>
-                ) : (
-                  <span className="px-2 py-0.5 rounded-lg bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 font-bold text-[10px] shrink-0">
-                    مناسبت
-                  </span>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
+      {/* Panel 6: Monthly Circadian Health Report */}
+      {activeSection === 'monthly_report' && (
+        <MonthlyHealthReport
+          activeProfile={activeProfile}
+          dayOverrides={dayOverrides}
+          today={today}
+        />
       )}
     </div>
   );

@@ -40,7 +40,7 @@ export const SleepEnergyModal: React.FC<SleepEnergyModalProps> = ({
                 </span>
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                ماشین‌حساب هوشمند چرخه‌های خواب، ردیاب کافئین و هیدراتاسیون، تایمر چرت و تقویم مناسبت‌ها
+                ماشین‌حساب هوشمند چرخه‌های خواب، ردیاب کافئین و هیدراتاسیون، تایمر چرت و کارنامه ماهانه سلامت
               </p>
             </div>
           </div>

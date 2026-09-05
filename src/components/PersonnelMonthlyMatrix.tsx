@@ -213,12 +213,19 @@ export const PersonnelMonthlyMatrix: React.FC<PersonnelMonthlyMatrixProps> = ({
               onChange={(e) => setSelectedGroupId(e.target.value)}
               className="w-full p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100"
             >
-              <option value="all">👥 تمام گروه‌های کاری ({rosterConfig.groups.length})</option>
-              {rosterConfig.groups.map((g) => (
-                <option key={g.id} value={g.id}>
-                  گروه {g.name}
-                </option>
-              ))}
+              <option value="all">👥 تمام گروه‌های کاری</option>
+              {rosterConfig.groups
+                .filter(
+                  (g) =>
+                    selectedWorkshopId === 'all' ||
+                    !g.workshopId ||
+                    g.workshopId === selectedWorkshopId
+                )
+                .map((g) => (
+                  <option key={g.id} value={g.id}>
+                    گروه {g.name}
+                  </option>
+                ))}
             </select>
           </div>
 

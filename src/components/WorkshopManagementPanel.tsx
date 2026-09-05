@@ -16,6 +16,9 @@ import {
   ChevronDown,
   Info,
   Sliders,
+  Bookmark,
+  Calendar,
+  AlertTriangle,
 } from 'lucide-react';
 import {
   Workshop,
@@ -23,8 +26,14 @@ import {
   ShiftGroup,
   GroupRosterConfig,
   GroupShiftKind,
+  CustomShiftPattern,
 } from '../types';
 import { toPersianDigits } from '../utils/jalali';
+import {
+  getAllShiftPatterns,
+  getShiftKindMeta,
+} from '../utils/rosterCalculator';
+import { GroupPatternDesignerModal } from './GroupPatternDesignerModal';
 
 interface WorkshopManagementPanelProps {
   workshops: Workshop[];
@@ -37,56 +46,17 @@ interface WorkshopManagementPanelProps {
   onUpdateRosterConfig: (config: GroupRosterConfig) => void;
 }
 
-// Predefined Shift Patterns for quick selection
-const PRESET_PATTERNS = [
-  {
-    id: '2D_2N_4OFF',
-    name: '۲ روزکار، ۲ شب‌کار، ۴ استراحت (۱۲ ساعته)',
-    desc: 'استاندارد صنایع نفت، گاز، پتروشیمی و فولاد (چرخه ۸ روزه)',
-    sequence: ['DAY_12H', 'DAY_12H', 'NIGHT_12H', 'NIGHT_12H', 'OFF', 'OFF', 'OFF', 'OFF'] as GroupShiftKind[],
-  },
-  {
-    id: '1D_1N_2OFF',
-    name: '۱ روزکار، ۱ شب‌کار، ۲ استراحت (۱۲ ساعته)',
-    desc: 'چرخه فشرده ۴ روزه مناسب کارگاه‌های ۴ شیفته',
-    sequence: ['DAY_12H', 'NIGHT_12H', 'OFF', 'OFF'] as GroupShiftKind[],
-  },
-  {
-    id: '24_48',
-    name: '۲۴ ساعت کار، ۴۸ ساعت استراحت',
-    desc: 'ویژه حراست، آتش‌نشانی، تاسیسات و اورژانس',
-    sequence: ['DAY_12H', 'OFF', 'OFF'] as GroupShiftKind[],
-  },
-  {
-    id: '12_24_12_48',
-    name: '۱۲ روز، ۲۴ استراحت، ۱۲ شب، ۴۸ استراحت',
-    desc: 'الگوی چرخشی بیمارستانی و کنترل کیفیت',
-    sequence: ['DAY_12H', 'OFF', 'NIGHT_12H', 'OFF', 'OFF'] as GroupShiftKind[],
-  },
-  {
-    id: '14D_14OFF',
-    name: 'اقماری ۱۴ روز کار، ۱۴ روز استراحت',
-    desc: 'مناطق عملیاتی عسلویه و پروژه‌های اقماری',
-    sequence: [
-      ...Array(14).fill('DAY_12H'),
-      ...Array(14).fill('OFF'),
-    ] as GroupShiftKind[],
-  },
-  {
-    id: '7D_7OFF',
-    name: 'اقماری ۷ روز کار، ۷ روز استراحت',
-    desc: 'پروژه‌های اقماری هفتگی',
-    sequence: [
-      ...Array(7).fill('DAY_12H'),
-      ...Array(7).fill('OFF'),
-    ] as GroupShiftKind[],
-  },
-  {
-    id: 'DAY_ONLY',
-    name: 'روزکار عادی / اداری',
-    desc: 'شنبه تا چهارشنبه روزکار، پنج‌شنبه و جمعه استراحت',
-    sequence: ['DAY_12H', 'DAY_12H', 'DAY_12H', 'DAY_12H', 'DAY_12H', 'OFF', 'OFF'] as GroupShiftKind[],
-  },
+const PRESET_COLORS = [
+  '#2563eb', // Blue
+  '#0d9488', // Teal
+  '#d97706', // Amber
+  '#7c3aed', // Purple
+  '#059669', // Emerald
+  '#dc2626', // Red
+  '#e11d48', // Rose
+  '#0891b2', // Cyan
+  '#4f46e5', // Indigo
+  '#475569', // Slate
 ];
 
 export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = ({
@@ -101,11 +71,14 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
 }) => {
   // Selected Workshop State
   const [selectedWorkshopId, setSelectedWorkshopId] = useState<string>(
-    workshops[0]?.id || ''
+    workshops[0]?.id || 'ws-1'
   );
-  const selectedWorkshop = workshops.find((w) => w.id === selectedWorkshopId) || workshops[0];
+  const selectedWorkshop =
+    workshops.find((w) => w.id === selectedWorkshopId) || workshops[0];
 
-  // Workshop Form State
+  // ==========================================
+  // Workshop Modal State
+  // ==========================================
   const [isWorkshopModalOpen, setIsWorkshopModalOpen] = useState(false);
   const [editingWorkshop, setEditingWorkshop] = useState<Workshop | null>(null);
   const [wsName, setWsName] = useState('');
@@ -113,23 +86,40 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
   const [wsDesc, setWsDesc] = useState('');
   const [wsColor, setWsColor] = useState('#2563eb');
 
-  // Staff Form State
+  // ==========================================
+  // Group CRUD Modal State
+  // ==========================================
+  const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
+  const [editingGroup, setEditingGroup] = useState<ShiftGroup | null>(null);
+  const [grpName, setGrpName] = useState('');
+  const [grpWorkshopId, setGrpWorkshopId] = useState('');
+  const [grpColor, setGrpColor] = useState('#2563eb');
+  const [grpPatternId, setGrpPatternId] = useState('2D_2N_4OFF');
+  const [grpOffset, setGrpOffset] = useState<number>(0);
+
+  // Group Filter Mode: 'workshop' (فقط گروه‌های این کارگاه) | 'all' (همه گروه‌ها)
+  const [groupFilterMode, setGroupFilterMode] = useState<'workshop' | 'all'>('workshop');
+
+  // ==========================================
+  // Pattern Designer Modal State
+  // ==========================================
+  const [isPatternDesignerOpen, setIsPatternDesignerOpen] = useState(false);
+  const [targetGroupForPattern, setTargetGroupForPattern] = useState<ShiftGroup | null>(null);
+
+  // ==========================================
+  // Staff Modal State
+  // ==========================================
   const [isStaffModalOpen, setIsStaffModalOpen] = useState(false);
   const [editingStaff, setEditingStaff] = useState<WorkshopStaffMember | null>(null);
   const [staffName, setStaffName] = useState('');
   const [staffRole, setStaffRole] = useState('');
   const [staffPhone, setStaffPhone] = useState('');
-  const [staffGroupId, setStaffGroupId] = useState('group-a');
+  const [staffWorkshopId, setStaffWorkshopId] = useState('');
+  const [staffGroupId, setStaffGroupId] = useState('');
 
-  // Group Pattern Modal State
-  const [isPatternModalOpen, setIsPatternModalOpen] = useState(false);
-  const [targetGroupForPattern, setTargetGroupForPattern] = useState<ShiftGroup | null>(null);
-
-  // Group Edit State
-  const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
-  const [editGroupName, setEditGroupName] = useState('');
-
-  // 1. Open Workshop Modal
+  // ----------------------------------------------------
+  // WORKSHOP HANDLERS
+  // ----------------------------------------------------
   const handleOpenWorkshopModal = (ws?: Workshop) => {
     if (ws) {
       setEditingWorkshop(ws);
@@ -147,7 +137,6 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
     setIsWorkshopModalOpen(true);
   };
 
-  // Save Workshop
   const handleSaveWorkshopSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!wsName.trim()) return;
@@ -166,72 +155,203 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
     setIsWorkshopModalOpen(false);
   };
 
-  // Delete Workshop
   const handleDeleteWorkshopClick = (wsId: string) => {
     if (workshops.length <= 1) {
       alert('حداقل یک کارگاه باید در سیستم وجود داشته باشد.');
       return;
     }
-    if (confirm('آیا از حذف این کارگاه و پرسنل منتسب به آن مطمئن هستید؟')) {
+    if (confirm('آیا از حذف این کارگاه و پرسنل منتسب به آن اطمینان دارید؟')) {
       onDeleteWorkshop(wsId);
       const remaining = workshops.filter((w) => w.id !== wsId);
       if (remaining.length > 0) setSelectedWorkshopId(remaining[0].id);
     }
   };
 
-  // 2. Open Staff Modal
-  const handleOpenStaffModal = (staff?: WorkshopStaffMember) => {
-    if (staff) {
-      setEditingStaff(staff);
-      setStaffName(staff.name);
-      setStaffRole(staff.role);
-      setStaffPhone(staff.phone || '');
-      setStaffGroupId(staff.groupId);
+  // ----------------------------------------------------
+  // GROUP CRUD HANDLERS
+  // ----------------------------------------------------
+  const handleOpenGroupModal = (group?: ShiftGroup) => {
+    if (group) {
+      setEditingGroup(group);
+      setGrpName(group.name);
+      setGrpWorkshopId(group.workshopId || selectedWorkshop?.id || workshops[0]?.id || '');
+      setGrpColor(group.color || '#2563eb');
+      setGrpPatternId(group.patternId || '2D_2N_4OFF');
+      setGrpOffset(group.startOffsetDays !== undefined ? group.startOffsetDays : (group.patternOffset || 0));
     } else {
-      setEditingStaff(null);
-      setStaffName('');
-      setStaffRole('اپراتور');
-      setStaffPhone('');
-      setStaffGroupId(rosterConfig.groups[0]?.id || 'group-a');
+      setEditingGroup(null);
+      setGrpName('');
+      setGrpWorkshopId(selectedWorkshop?.id || workshops[0]?.id || '');
+      setGrpColor(PRESET_COLORS[rosterConfig.groups.length % PRESET_COLORS.length]);
+      setGrpPatternId('2D_2N_4OFF');
+      setGrpOffset(0);
     }
-    setIsStaffModalOpen(true);
+    setIsGroupModalOpen(true);
   };
 
-  // Save Staff
-  const handleSaveStaffSubmit = (e: React.FormEvent) => {
+  const handleSaveGroupSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!staffName.trim() || !selectedWorkshop) return;
+    if (!grpName.trim()) {
+      alert('لطفاً نام گروه کاری را وارد کنید.');
+      return;
+    }
 
-    const newStaff: WorkshopStaffMember = {
-      id: editingStaff ? editingStaff.id : `st-${Date.now()}`,
-      workshopId: selectedWorkshop.id,
-      name: staffName.trim(),
-      role: staffRole.trim() || 'پرسنل',
-      groupId: staffGroupId,
-      phone: staffPhone.trim() || undefined,
-    };
+    const targetWsId = grpWorkshopId || selectedWorkshop?.id || workshops[0]?.id;
 
-    onSaveStaff(newStaff);
-    setIsStaffModalOpen(false);
+    if (editingGroup) {
+      // Update existing group
+      const updatedGroups = rosterConfig.groups.map((g) => {
+        if (g.id === editingGroup.id) {
+          return {
+            ...g,
+            name: grpName.trim(),
+            workshopId: targetWsId,
+            color: grpColor,
+            patternId: grpPatternId,
+            startOffsetDays: grpOffset,
+            patternOffset: grpOffset,
+          };
+        }
+        return g;
+      });
+
+      onUpdateRosterConfig({
+        ...rosterConfig,
+        groups: updatedGroups,
+      });
+    } else {
+      // Add new group
+      const newGroupId = `grp-${Date.now()}`;
+      const newGroup: ShiftGroup = {
+        id: newGroupId,
+        name: grpName.trim(),
+        color: grpColor,
+        members: [],
+        workshopId: targetWsId,
+        patternId: grpPatternId,
+        patternOffset: grpOffset,
+        startOffsetDays: grpOffset,
+      };
+
+      onUpdateRosterConfig({
+        ...rosterConfig,
+        groups: [...rosterConfig.groups, newGroup],
+      });
+    }
+
+    setIsGroupModalOpen(false);
   };
 
-  // Delete Staff
-  const handleDeleteStaffClick = (stId: string) => {
-    if (confirm('آیا از حذف این پرسنل از لیست کارگاه اطمینان دارید؟')) {
-      onDeleteStaff(stId);
+  const handleDeleteGroupClick = (groupId: string) => {
+    if (rosterConfig.groups.length <= 1) {
+      alert('حداقل یک گروه کاری باید در سیستم فعال باشد.');
+      return;
+    }
+
+    const assignedStaffCount = staffList.filter((s) => s.groupId === groupId).length;
+    let message = 'آیا از حذف این گروه کاری اطمینان دارید؟';
+    if (assignedStaffCount > 0) {
+      message = `توجه: تعداد ${toPersianDigits(assignedStaffCount)} نفر پرسنل به این گروه منتسب هستند. با حذف گروه، باید گروه جدیدی برای این پرسنل انتخاب کنید. آیا ادامه می‌دهید؟`;
+    }
+
+    if (confirm(message)) {
+      const updated = rosterConfig.groups.filter((g) => g.id !== groupId);
+      onUpdateRosterConfig({
+        ...rosterConfig,
+        groups: updated,
+      });
     }
   };
 
-  // 3. Assign Pattern to Group
-  const handleAssignPattern = (pattern: (typeof PRESET_PATTERNS)[0]) => {
-    if (!targetGroupForPattern) return;
-
+  // Quick Offset update
+  const handleUpdateGroupOffset = (groupId: string, offset: number) => {
     const updatedGroups = rosterConfig.groups.map((g) => {
-      if (g.id === targetGroupForPattern.id) {
+      if (g.id === groupId) {
+        return {
+          ...g,
+          startOffsetDays: offset,
+          patternOffset: offset,
+        };
+      }
+      return g;
+    });
+    onUpdateRosterConfig({ ...rosterConfig, groups: updatedGroups });
+  };
+
+  // 1-Click Generator: 4 Standard Groups (A, B, C, D) for the currently selected workshop
+  const handleCreateDefaultGroupsForWorkshop = () => {
+    if (!selectedWorkshop) return;
+    const defaultPattern = selectedWorkshop.defaultPatternId || '2D_2N_4OFF';
+    const newGroups: ShiftGroup[] = [
+      {
+        id: `grp-${selectedWorkshop.id}-a-${Date.now()}`,
+        name: `الف (${selectedWorkshop.name.length > 12 ? selectedWorkshop.name.slice(0, 12) + '...' : selectedWorkshop.name})`,
+        color: '#2563eb',
+        members: [],
+        workshopId: selectedWorkshop.id,
+        patternId: defaultPattern,
+        patternOffset: 0,
+        startOffsetDays: 0,
+      },
+      {
+        id: `grp-${selectedWorkshop.id}-b-${Date.now()}`,
+        name: `ب (${selectedWorkshop.name.length > 12 ? selectedWorkshop.name.slice(0, 12) + '...' : selectedWorkshop.name})`,
+        color: '#0d9488',
+        members: [],
+        workshopId: selectedWorkshop.id,
+        patternId: defaultPattern,
+        patternOffset: 6,
+        startOffsetDays: 6,
+      },
+      {
+        id: `grp-${selectedWorkshop.id}-c-${Date.now()}`,
+        name: `ج (${selectedWorkshop.name.length > 12 ? selectedWorkshop.name.slice(0, 12) + '...' : selectedWorkshop.name})`,
+        color: '#d97706',
+        members: [],
+        workshopId: selectedWorkshop.id,
+        patternId: defaultPattern,
+        patternOffset: 4,
+        startOffsetDays: 4,
+      },
+      {
+        id: `grp-${selectedWorkshop.id}-d-${Date.now()}`,
+        name: `د (${selectedWorkshop.name.length > 12 ? selectedWorkshop.name.slice(0, 12) + '...' : selectedWorkshop.name})`,
+        color: '#7c3aed',
+        members: [],
+        workshopId: selectedWorkshop.id,
+        patternId: defaultPattern,
+        patternOffset: 2,
+        startOffsetDays: 2,
+      },
+    ];
+
+    onUpdateRosterConfig({
+      ...rosterConfig,
+      groups: [...rosterConfig.groups, ...newGroups],
+    });
+  };
+
+  // ----------------------------------------------------
+  // PATTERN DESIGNER HANDLERS
+  // ----------------------------------------------------
+  const handleOpenPatternDesigner = (group?: ShiftGroup) => {
+    setTargetGroupForPattern(group || null);
+    setIsPatternDesignerOpen(true);
+  };
+
+  const handleApplyPatternToGroup = (
+    groupId: string,
+    pattern: { id: string; name: string; sequence: GroupShiftKind[]; cycleLength: number },
+    startOffsetDays: number = 0
+  ) => {
+    const updatedGroups = rosterConfig.groups.map((g) => {
+      if (g.id === groupId) {
         return {
           ...g,
           patternId: pattern.id,
-          customSequence: pattern.sequence,
+          customSequence: [...pattern.sequence],
+          startOffsetDays: startOffsetDays,
+          patternOffset: startOffsetDays,
         };
       }
       return g;
@@ -241,23 +361,122 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
       ...rosterConfig,
       groups: updatedGroups,
     });
-
-    setIsPatternModalOpen(false);
   };
 
-  // Update Group Offset
-  const handleUpdateOffset = (groupId: string, offset: number) => {
+  const handleApplyPatternToAllWorkshopGroups = (
+    wsId: string,
+    pattern: { id: string; name: string; sequence: GroupShiftKind[]; cycleLength: number }
+  ) => {
+    const wsGroups = rosterConfig.groups.filter(
+      (g) => g.workshopId === wsId || (!g.workshopId && wsId === workshops[0]?.id)
+    );
+
     const updatedGroups = rosterConfig.groups.map((g) => {
-      if (g.id === groupId) {
-        return { ...g, startOffsetDays: offset };
+      const belongs = g.workshopId === wsId || (!g.workshopId && wsId === workshops[0]?.id);
+      if (belongs) {
+        const groupIndexInWs = wsGroups.findIndex((wg) => wg.id === g.id);
+        const autoOffset =
+          (groupIndexInWs * Math.floor(pattern.cycleLength / Math.max(1, wsGroups.length))) %
+          pattern.cycleLength;
+
+        return {
+          ...g,
+          patternId: pattern.id,
+          customSequence: [...pattern.sequence],
+          startOffsetDays: autoOffset,
+          patternOffset: autoOffset,
+        };
       }
       return g;
     });
-    onUpdateRosterConfig({ ...rosterConfig, groups: updatedGroups });
+
+    onUpdateRosterConfig({
+      ...rosterConfig,
+      patternId: pattern.id,
+      patternSequence: [...pattern.sequence],
+      groups: updatedGroups,
+    });
   };
 
-  // Quick staff count in selected workshop
+  // ----------------------------------------------------
+  // STAFF HANDLERS
+  // ----------------------------------------------------
+  const handleOpenStaffModal = (staff?: WorkshopStaffMember) => {
+    const initialWsId = staff?.workshopId || selectedWorkshop?.id || workshops[0]?.id || '';
+    setStaffWorkshopId(initialWsId);
+
+    // Filter available groups for this workshop
+    const wsGroups = rosterConfig.groups.filter(
+      (g) => g.workshopId === initialWsId || (!g.workshopId && initialWsId === workshops[0]?.id)
+    );
+    const fallbackGroup = wsGroups[0]?.id || rosterConfig.groups[0]?.id || 'group-a';
+
+    if (staff) {
+      setEditingStaff(staff);
+      setStaffName(staff.name);
+      setStaffRole(staff.role);
+      setStaffPhone(staff.phone || '');
+      setStaffGroupId(staff.groupId || fallbackGroup);
+    } else {
+      setEditingStaff(null);
+      setStaffName('');
+      setStaffRole('اپراتور');
+      setStaffPhone('');
+      setStaffGroupId(fallbackGroup);
+    }
+    setIsStaffModalOpen(true);
+  };
+
+  const handleSaveStaffSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!staffName.trim()) return;
+
+    const targetWsId = staffWorkshopId || selectedWorkshop?.id || workshops[0]?.id;
+
+    const newStaff: WorkshopStaffMember = {
+      id: editingStaff ? editingStaff.id : `st-${Date.now()}`,
+      workshopId: targetWsId,
+      name: staffName.trim(),
+      role: staffRole.trim() || 'پرسنل',
+      groupId: staffGroupId || rosterConfig.groups[0]?.id || 'group-a',
+      phone: staffPhone.trim() || undefined,
+    };
+
+    onSaveStaff(newStaff);
+    setIsStaffModalOpen(false);
+  };
+
+  const handleDeleteStaffClick = (stId: string) => {
+    if (confirm('آیا از حذف این پرسنل از لیست کارگاه اطمینان دارید؟')) {
+      onDeleteStaff(stId);
+    }
+  };
+
+  // ----------------------------------------------------
+  // DERIVED DATA FOR ACTIVE VIEW
+  // ----------------------------------------------------
+  // Groups filtered by current workshop
+  const workshopGroups = rosterConfig.groups.filter(
+    (g) =>
+      g.workshopId === selectedWorkshop?.id ||
+      (!g.workshopId && selectedWorkshop?.id === workshops[0]?.id)
+  );
+
+  const displayedGroups =
+    groupFilterMode === 'workshop' ? workshopGroups : rosterConfig.groups;
+
+  // Staff in current workshop
   const workshopStaff = staffList.filter((s) => s.workshopId === selectedWorkshop?.id);
+
+  // All patterns for lookups
+  const allPatterns = getAllShiftPatterns();
+
+  // Groups available for staff modal when staffWorkshopId changes
+  const staffModalAvailableGroups = rosterConfig.groups.filter(
+    (g) =>
+      g.workshopId === staffWorkshopId ||
+      (!g.workshopId && staffWorkshopId === workshops[0]?.id)
+  );
 
   return (
     <div className="space-y-6 text-right">
@@ -275,7 +494,7 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
                 ۱. کارگاه‌ها و ایستگاه‌های عملیاتی
               </h3>
               <p className="text-xs text-slate-500">
-                کارگاه مورد نظر را انتخاب کنید یا کارگاه جدید تعریف نمایید
+                کارگاه مورد نظر را انتخاب کنید تا گروه‌های کاری و پرسنل آن نمایش داده شوند
               </p>
             </div>
           </div>
@@ -294,61 +513,62 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
           {workshops.map((ws) => {
             const isSelected = ws.id === selectedWorkshop?.id;
             const staffCount = staffList.filter((s) => s.workshopId === ws.id).length;
+            const wsGroupCount = rosterConfig.groups.filter(
+              (g) => g.workshopId === ws.id || (!g.workshopId && ws.id === workshops[0]?.id)
+            ).length;
 
             return (
               <div
                 key={ws.id}
                 onClick={() => setSelectedWorkshopId(ws.id)}
-                className={`p-3.5 rounded-2xl border transition-all cursor-pointer relative ${
+                className={`p-4 rounded-2xl border transition-all cursor-pointer relative space-y-2.5 ${
                   isSelected
-                    ? 'bg-blue-50/60 dark:bg-blue-950/40 border-blue-500 shadow-sm'
-                    : 'bg-slate-50 dark:bg-slate-850/60 border-slate-200 dark:border-slate-800 hover:border-slate-300'
+                    ? 'bg-blue-50/70 dark:bg-blue-950/40 border-blue-500 ring-2 ring-blue-500/30 shadow-md'
+                    : 'bg-slate-50 dark:bg-slate-850 border-slate-200 dark:border-slate-800 hover:border-slate-300'
                 }`}
               >
                 <div className="flex items-start justify-between">
                   <div className="flex items-center gap-2">
                     <span
-                      className="w-3 h-3 rounded-full"
+                      className="w-3.5 h-3.5 rounded-full shrink-0"
                       style={{ backgroundColor: ws.color || '#2563eb' }}
                     />
-                    <h4 className="text-xs font-black text-slate-900 dark:text-white truncate max-w-[150px]">
+                    <h4 className="text-xs font-black text-slate-900 dark:text-white truncate">
                       {ws.name}
                     </h4>
                   </div>
+
                   <div className="flex items-center gap-1">
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
                         handleOpenWorkshopModal(ws);
                       }}
-                      className="p-1 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-white dark:hover:bg-slate-800 cursor-pointer"
+                      className="p-1 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-white dark:hover:bg-slate-800 transition cursor-pointer"
                       title="ویرایش کارگاه"
                     >
                       <Edit2 className="w-3.5 h-3.5" />
                     </button>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleDeleteWorkshopClick(ws.id);
-                      }}
-                      className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-white dark:hover:bg-slate-800 cursor-pointer"
-                      title="حذف کارگاه"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    {workshops.length > 1 && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDeleteWorkshopClick(ws.id);
+                        }}
+                        className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-white dark:hover:bg-slate-800 transition cursor-pointer"
+                        title="حذف کارگاه"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
 
-                <div className="mt-2 text-[11px] text-slate-500 space-y-0.5">
-                  <div>سرپرست: {ws.managerName || 'نامشخص'}</div>
-                  <div className="flex items-center justify-between text-[11px] font-bold text-slate-700 dark:text-slate-300 pt-1">
-                    <span>پرسنل: {toPersianDigits(staffCount)} نفر</span>
-                    {isSelected && (
-                      <span className="text-blue-600 text-[10px] bg-blue-100 dark:bg-blue-900 px-1.5 py-0.5 rounded-md">
-                        انتخاب شده
-                      </span>
-                    )}
-                  </div>
+                <div className="flex items-center justify-between text-[11px] text-slate-500">
+                  <span>{ws.managerName ? `مدیر: ${ws.managerName}` : 'بدون سرپرست'}</span>
+                  <span className="font-bold text-blue-600 dark:text-blue-400">
+                    {toPersianDigits(wsGroupCount)} گروه / {toPersianDigits(staffCount)} پرسنل
+                  </span>
                 </div>
               </div>
             );
@@ -361,86 +581,229 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
       {/* ========================================================================= */}
       {selectedWorkshop && (
         <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
             <div className="flex items-center gap-2.5">
               <span className="p-2.5 rounded-2xl bg-purple-50 dark:bg-purple-950 text-purple-700 dark:text-purple-300">
                 <Layers className="w-5 h-5" />
               </span>
               <div>
-                <h3 className="text-sm font-black text-slate-900 dark:text-white">
-                  ۲. گروه‌های کاری و الگوی شیفت نوبت‌کاری
+                <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
+                  <span>۲. گروه‌های کاری و الگوی شیفت</span>
+                  <span className="text-xs font-normal text-purple-600 dark:text-purple-400 bg-purple-100 dark:bg-purple-950/70 px-2 py-0.5 rounded-full">
+                    {selectedWorkshop.name}
+                  </span>
                 </h3>
                 <p className="text-xs text-slate-500">
-                  اختصاص الگوی کاری (۱۲ ساعته، ۲۴-۴۸، اقماری و...) به هر گروه در {selectedWorkshop.name}
+                  تعریف، ویرایش و اختصاص گروه‌های کاری به این کارگاه و تنظیم الگوی شیفت نوبت‌کاری
                 </p>
               </div>
             </div>
-          </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
-            {rosterConfig.groups.map((group, idx) => {
-              const matchedPreset = PRESET_PATTERNS.find((p) => p.id === group.patternId) || PRESET_PATTERNS[0];
-              const groupStaffCount = staffList.filter(
-                (s) => s.workshopId === selectedWorkshop.id && s.groupId === group.id
-              ).length;
-
-              return (
-                <div
-                  key={group.id}
-                  className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 space-y-3"
+            <div className="flex items-center gap-2">
+              {/* Filter toggle */}
+              <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl text-xs">
+                <button
+                  type="button"
+                  onClick={() => setGroupFilterMode('workshop')}
+                  className={`px-2.5 py-1 rounded-lg font-bold transition cursor-pointer ${
+                    groupFilterMode === 'workshop'
+                      ? 'bg-white dark:bg-slate-900 text-purple-700 dark:text-purple-300 shadow-2xs'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className="w-3.5 h-3.5 rounded-full"
-                        style={{ backgroundColor: group.color || '#3b82f6' }}
-                      />
-                      <span className="text-xs font-black text-slate-900 dark:text-white">
-                        گروه {group.name}
-                      </span>
-                    </div>
-                    <span className="text-[11px] text-slate-500 font-bold">
-                      {toPersianDigits(groupStaffCount)} نفر
-                    </span>
-                  </div>
+                  گروه‌های این کارگاه ({toPersianDigits(workshopGroups.length)})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGroupFilterMode('all')}
+                  className={`px-2.5 py-1 rounded-lg font-bold transition cursor-pointer ${
+                    groupFilterMode === 'all'
+                      ? 'bg-white dark:bg-slate-900 text-purple-700 dark:text-purple-300 shadow-2xs'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  همه گروه‌ها ({toPersianDigits(rosterConfig.groups.length)})
+                </button>
+              </div>
 
-                  {/* Shift Pattern Card */}
-                  <div className="p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-purple-100 dark:border-purple-900/50 space-y-1">
-                    <div className="text-[11px] text-slate-400 font-bold">الگوی شیفت اختصاصی:</div>
-                    <div className="text-xs font-black text-purple-700 dark:text-purple-300 truncate">
-                      {matchedPreset.name}
-                    </div>
-                    <button
-                      onClick={() => {
-                        setTargetGroupForPattern(group);
-                        setIsPatternModalOpen(true);
-                      }}
-                      className="mt-1.5 w-full py-1.5 rounded-lg bg-purple-50 dark:bg-purple-950/60 hover:bg-purple-100 text-purple-700 dark:text-purple-300 text-[11px] font-bold transition flex items-center justify-center gap-1 cursor-pointer"
-                    >
-                      <Sparkles className="w-3.5 h-3.5" />
-                      <span>تغییر الگوی شیفت گروه</span>
-                    </button>
-                  </div>
+              {/* Add Group Button */}
+              <button
+                onClick={() => handleOpenGroupModal()}
+                className="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-sm"
+              >
+                <Plus className="w-4 h-4" />
+                <span>+ گروه کاری جدید</span>
+              </button>
 
-                  {/* Shift Phase Offset */}
-                  <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-200/60 dark:border-slate-750">
-                    <span className="text-[11px] text-slate-500">تغییر فاز (آفست):</span>
-                    <select
-                      value={group.startOffsetDays || 0}
-                      onChange={(e) => handleUpdateOffset(group.id, Number(e.target.value))}
-                      className="p-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] font-bold"
-                    >
-                      {Array.from({ length: 8 }).map((_, i) => (
-                        <option key={i} value={i}>
-                          +{toPersianDigits(i)} روز
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-              );
-            })}
+              {/* Pattern Designer / Library Button */}
+              <button
+                onClick={() => handleOpenPatternDesigner()}
+                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-sm"
+                title="طراحی الگوی دلخواه یا کتابخانه الگوها"
+              >
+                <Sparkles className="w-4 h-4 text-purple-300" />
+                <span>طراحی / کتابخانه الگوها</span>
+              </button>
+            </div>
           </div>
+
+          {/* Group Cards Grid */}
+          {displayedGroups.length === 0 ? (
+            <div className="p-8 text-center bg-slate-50 dark:bg-slate-850 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 space-y-3">
+              <div className="text-xs text-slate-500 font-bold">
+                هنوز گروه کاری اختصاصی برای کارگاه «{selectedWorkshop.name}» تعریف نشده است.
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  onClick={() => handleOpenGroupModal()}
+                  className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>+ ایجاد گروه کاری دلخواه</span>
+                </button>
+                <button
+                  onClick={handleCreateDefaultGroupsForWorkshop}
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
+                >
+                  <Sparkles className="w-4 h-4 text-purple-300" />
+                  <span>+ ایجاد ۴ گروه استاندارد (الف، ب، ج، د) با ۱ کلیک</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5">
+              {displayedGroups.map((group) => {
+                const assignedWs = workshops.find((w) => w.id === group.workshopId);
+                const matchedPattern =
+                  allPatterns.find((p) => p.id === group.patternId) ||
+                  allPatterns[0];
+
+                const groupStaffCount = staffList.filter(
+                  (s) => s.groupId === group.id && (s.workshopId === selectedWorkshop.id || groupFilterMode === 'all')
+                ).length;
+
+                const effectiveOffset =
+                  group.startOffsetDays !== undefined
+                    ? group.startOffsetDays
+                    : (group.patternOffset || 0);
+
+                return (
+                  <div
+                    key={group.id}
+                    className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 space-y-3 relative hover:border-purple-300 dark:hover:border-purple-700 transition"
+                  >
+                    {/* Header */}
+                    <div className="flex items-start justify-between">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="w-3.5 h-3.5 rounded-full shrink-0 shadow-2xs"
+                          style={{ backgroundColor: group.color || '#3b82f6' }}
+                        />
+                        <div>
+                          <h4 className="text-xs font-black text-slate-900 dark:text-white">
+                            گروه {group.name}
+                          </h4>
+                          {assignedWs && (
+                            <span className="text-[10px] text-slate-400 font-bold">
+                              کارگاه: {assignedWs.name}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Group Action Buttons: Edit, Delete */}
+                      <div className="flex items-center gap-1">
+                        <button
+                          onClick={() => handleOpenGroupModal(group)}
+                          className="p-1 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-white dark:hover:bg-slate-800 transition cursor-pointer"
+                          title="ویرایش نام، رنگ و کارگاه گروه"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => handleDeleteGroupClick(group.id)}
+                          className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-white dark:hover:bg-slate-800 transition cursor-pointer"
+                          title="حذف گروه کاری"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Shift Pattern Card */}
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-purple-100 dark:border-purple-950 space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-slate-400 font-bold">الگوی نوبت‌کاری:</span>
+                        <span className="text-purple-600 dark:text-purple-400 font-bold">
+                          {toPersianDigits(matchedPattern?.cycleLength || 8)} روزه
+                        </span>
+                      </div>
+
+                      <div className="text-xs font-black text-purple-700 dark:text-purple-300 truncate">
+                        {matchedPattern?.name || '۲ روزکار، ۲ شب‌کار، ۴ استراحت'}
+                      </div>
+
+                      {/* Sequence Pills Mini Preview */}
+                      <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                        {(group.customSequence && group.customSequence.length > 0
+                          ? group.customSequence
+                          : matchedPattern?.sequence || []
+                        )
+                          .slice(0, 8)
+                          .map((k, sIdx) => {
+                            const meta = getShiftKindMeta(k);
+                            return (
+                              <span
+                                key={sIdx}
+                                className={`text-[9px] font-bold px-1 py-0.5 rounded border ${meta.badgeBg} ${meta.badgeText} ${meta.borderColor}`}
+                              >
+                                {meta.shortLabel}
+                              </span>
+                            );
+                          })}
+                        {(matchedPattern?.cycleLength || 8) > 8 && (
+                          <span className="text-[9px] text-slate-400">...</span>
+                        )}
+                      </div>
+
+                      <button
+                        onClick={() => handleOpenPatternDesigner(group)}
+                        className="mt-1.5 w-full py-1.5 rounded-lg bg-purple-50 dark:bg-purple-950/60 hover:bg-purple-100 dark:hover:bg-purple-900 text-purple-700 dark:text-purple-300 text-[11px] font-bold transition flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>تغییر / طراحی الگوی این گروه</span>
+                      </button>
+                    </div>
+
+                    {/* Phase Offset & Member count */}
+                    <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-200/60 dark:border-slate-800">
+                      <div className="flex items-center gap-1 text-[11px] text-slate-500">
+                        <Users className="w-3.5 h-3.5" />
+                        <span>{toPersianDigits(groupStaffCount)} پرسنل</span>
+                      </div>
+
+                      <div className="flex items-center gap-1">
+                        <span className="text-[10px] text-slate-400">آفست:</span>
+                        <select
+                          value={effectiveOffset}
+                          onChange={(e) =>
+                            handleUpdateGroupOffset(group.id, Number(e.target.value))
+                          }
+                          className="p-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] font-bold"
+                        >
+                          {Array.from({ length: 12 }).map((_, i) => (
+                            <option key={i} value={i}>
+                              +{toPersianDigits(i)} روز
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
@@ -459,7 +822,7 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
                   ۳. اعضای گروه و پرسنل ({selectedWorkshop.name})
                 </h3>
                 <p className="text-xs text-slate-500">
-                  لیست پرسنل، سمت‌ها و انتساب به گروه‌های کاری نوبت‌کاری
+                  لیست پرسنل، سمت‌ها و انتساب به گروه‌های کاری نوبت‌کاری این کارگاه
                 </p>
               </div>
             </div>
@@ -480,6 +843,7 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
                 <tr className="bg-slate-100 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 font-bold text-slate-700 dark:text-slate-300">
                   <th className="p-3">نام و نام خانوادگی</th>
                   <th className="p-3">سمت سازمانی</th>
+                  <th className="p-3">کارگاه</th>
                   <th className="p-3">گروه نوبت‌کاری</th>
                   <th className="p-3">شماره تماس / پرسنلی</th>
                   <th className="p-3 text-center w-24">عملیات</th>
@@ -488,13 +852,15 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {workshopStaff.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="p-6 text-center text-slate-400">
-                      هنوز پرسنلی در این کارگاه ثبت نشده است. با زدن دکمه «+ افزودن پرسنل» اعضا را اضافه کنید.
+                    <td colSpan={6} className="p-6 text-center text-slate-400">
+                      هنوز پرسنلی در کارگاه «{selectedWorkshop.name}» ثبت نشده است. با زدن دکمه «+ افزودن پرسنل» نفرات گروه را تعیین کنید.
                     </td>
                   </tr>
                 ) : (
                   workshopStaff.map((staff) => {
                     const grp = rosterConfig.groups.find((g) => g.id === staff.groupId);
+                    const ws = workshops.find((w) => w.id === staff.workshopId);
+
                     return (
                       <tr
                         key={staff.id}
@@ -505,6 +871,9 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
                         </td>
                         <td className="p-3 text-slate-600 dark:text-slate-400">
                           {staff.role}
+                        </td>
+                        <td className="p-3 text-slate-600 dark:text-slate-400">
+                          {ws?.name || selectedWorkshop.name}
                         </td>
                         <td className="p-3">
                           <span
@@ -613,21 +982,19 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
                   رنگ شناسه کارگاه:
                 </label>
                 <div className="flex items-center gap-2">
-                  {['#2563eb', '#059669', '#d97706', '#7c3aed', '#dc2626', '#0891b2'].map(
-                    (c) => (
-                      <button
-                        key={c}
-                        type="button"
-                        onClick={() => setWsColor(c)}
-                        className={`w-7 h-7 rounded-full transition cursor-pointer flex items-center justify-center ${
-                          wsColor === c ? 'ring-2 ring-offset-2 ring-blue-600' : ''
-                        }`}
-                        style={{ backgroundColor: c }}
-                      >
-                        {wsColor === c && <Check className="w-3.5 h-3.5 text-white" />}
-                      </button>
-                    )
-                  )}
+                  {PRESET_COLORS.slice(0, 6).map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setWsColor(c)}
+                      className={`w-7 h-7 rounded-full transition cursor-pointer flex items-center justify-center ${
+                        wsColor === c ? 'ring-2 ring-offset-2 ring-blue-600' : ''
+                      }`}
+                      style={{ backgroundColor: c }}
+                    >
+                      {wsColor === c && <Check className="w-3.5 h-3.5 text-white" />}
+                    </button>
+                  ))}
                 </div>
               </div>
             </div>
@@ -652,7 +1019,136 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
       )}
 
       {/* ========================================================================= */}
-      {/* MODAL 2: ADD / EDIT STAFF                                                */}
+      {/* MODAL 2: ADD / EDIT WORK GROUP                                           */}
+      {/* ========================================================================= */}
+      {isGroupModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/60 backdrop-blur-xs">
+          <form
+            onSubmit={handleSaveGroupSubmit}
+            className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 max-w-md w-full border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4 text-right"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+              <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                {editingGroup ? 'ویرایش اطلاعات گروه کاری' : 'افزودن گروه کاری جدید'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsGroupModalOpen(false)}
+                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  نام گروه کاری: *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={grpName}
+                  onChange={(e) => setGrpName(e.target.value)}
+                  placeholder="مثلاً: گروه الف (A) یا شیفت شب یا نوبت ۱"
+                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  اختصاص به کدام کارگاه؟ *
+                </label>
+                <select
+                  value={grpWorkshopId}
+                  onChange={(e) => setGrpWorkshopId(e.target.value)}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold"
+                >
+                  {workshops.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      کارگاه {w.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  الگوی نوبت‌کاری گروه:
+                </label>
+                <select
+                  value={grpPatternId}
+                  onChange={(e) => setGrpPatternId(e.target.value)}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold"
+                >
+                  {allPatterns.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({toPersianDigits(p.cycleLength)} روزه)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  تغییر فاز (روز شروع در چرخه نوبت):
+                </label>
+                <select
+                  value={grpOffset}
+                  onChange={(e) => setGrpOffset(Number(e.target.value))}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold"
+                >
+                  {Array.from({ length: 12 }).map((_, i) => (
+                    <option key={i} value={i}>
+                      {i === 0 ? 'بدون تاخیر (از روز ۱ چرخه)' : `+${toPersianDigits(i)} روز تاخیر فاز`}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  رنگ شناسه گروه کاری:
+                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  {PRESET_COLORS.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setGrpColor(c)}
+                      className={`w-7 h-7 rounded-full transition cursor-pointer flex items-center justify-center ${
+                        grpColor === c ? 'ring-2 ring-offset-2 ring-purple-600 scale-110' : ''
+                      }`}
+                      style={{ backgroundColor: c }}
+                    >
+                      {grpColor === c && <Check className="w-3.5 h-3.5 text-white" />}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setIsGroupModalOpen(false)}
+                className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
+              >
+                انصراف
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold cursor-pointer"
+              >
+                ذخیره گروه کاری
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* MODAL 3: ADD / EDIT STAFF                                                */}
       {/* ========================================================================= */}
       {isStaffModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/60 backdrop-blur-xs">
@@ -684,7 +1180,7 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
                   value={staffName}
                   onChange={(e) => setStaffName(e.target.value)}
                   placeholder="مثلاً: علی رضایی"
-                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800"
+                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold"
                 />
               </div>
 
@@ -701,20 +1197,53 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
                 />
               </div>
 
+              {/* Workshop Selection */}
               <div>
                 <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  انتساب به گروه کاری نوبت‌کاری:
+                  کارگاه منتسب: *
+                </label>
+                <select
+                  value={staffWorkshopId}
+                  onChange={(e) => {
+                    const newWsId = e.target.value;
+                    setStaffWorkshopId(newWsId);
+                    // Filter groups for this workshop
+                    const matching = rosterConfig.groups.filter(
+                      (g) => g.workshopId === newWsId || (!g.workshopId && newWsId === workshops[0]?.id)
+                    );
+                    if (matching.length > 0) {
+                      setStaffGroupId(matching[0].id);
+                    }
+                  }}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold"
+                >
+                  {workshops.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      کارگاه {w.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Group Selection within this workshop */}
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  انتساب به گروه کاری نوبت‌کاری: *
                 </label>
                 <select
                   value={staffGroupId}
                   onChange={(e) => setStaffGroupId(e.target.value)}
                   className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold"
                 >
-                  {rosterConfig.groups.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      گروه {g.name}
-                    </option>
-                  ))}
+                  {staffModalAvailableGroups.length === 0 ? (
+                    <option value="">(هیچ گروهی در این کارگاه تعریف نشده است)</option>
+                  ) : (
+                    staffModalAvailableGroups.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        گروه {g.name}
+                      </option>
+                    ))
+                  )}
                 </select>
               </div>
 
@@ -752,67 +1281,18 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
       )}
 
       {/* ========================================================================= */}
-      {/* MODAL 3: ASSIGN SHIFT PATTERN TO GROUP                                   */}
+      {/* MODAL 4: GROUP PATTERN DESIGNER & LIBRARY MODAL                          */}
       {/* ========================================================================= */}
-      {isPatternModalOpen && targetGroupForPattern && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 max-w-xl w-full border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4 text-right">
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-              <div>
-                <h3 className="text-sm font-black text-slate-900 dark:text-white">
-                  اختصاص الگوی شیفت نوبت‌کاری به گروه {targetGroupForPattern.name}
-                </h3>
-                <p className="text-xs text-slate-500">
-                  یکی از الگوهای رایج صنعتی زیر را انتخاب نمایید:
-                </p>
-              </div>
-              <button
-                onClick={() => setIsPatternModalOpen(false)}
-                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-2.5 max-h-[60vh] overflow-y-auto">
-              {PRESET_PATTERNS.map((pattern) => {
-                const isCurrent = targetGroupForPattern.patternId === pattern.id;
-                return (
-                  <div
-                    key={pattern.id}
-                    onClick={() => handleAssignPattern(pattern)}
-                    className={`p-3 rounded-2xl border transition-all cursor-pointer flex items-center justify-between ${
-                      isCurrent
-                        ? 'bg-purple-50 dark:bg-purple-950/40 border-purple-500 ring-1 ring-purple-500'
-                        : 'bg-slate-50 dark:bg-slate-850 border-slate-200 dark:border-slate-800 hover:border-purple-300'
-                    }`}
-                  >
-                    <div>
-                      <h4 className="text-xs font-black text-slate-900 dark:text-white">
-                        {pattern.name}
-                      </h4>
-                      <p className="text-[11px] text-slate-500 mt-0.5">{pattern.desc}</p>
-                    </div>
-
-                    <button className="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold transition">
-                      {isCurrent ? 'الگوی فعال' : 'انتخاب'}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="flex justify-end pt-3 border-t border-slate-100 dark:border-slate-800">
-              <button
-                onClick={() => setIsPatternModalOpen(false)}
-                className="px-4 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300"
-              >
-                بستن
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <GroupPatternDesignerModal
+        isOpen={isPatternDesignerOpen}
+        onClose={() => setIsPatternDesignerOpen(false)}
+        targetGroup={targetGroupForPattern}
+        selectedWorkshop={selectedWorkshop}
+        workshops={workshops}
+        allGroups={workshopGroups.length > 0 ? workshopGroups : rosterConfig.groups}
+        onApplyPatternToGroup={handleApplyPatternToGroup}
+        onApplyPatternToAllWorkshopGroups={handleApplyPatternToAllWorkshopGroups}
+      />
     </div>
   );
 };

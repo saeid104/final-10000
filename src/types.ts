@@ -28,8 +28,10 @@ export interface ShiftGroup {
   members: string[];
   patternOffset: number; // initial cycle offset in days (روز شروع در چرخه الگو)
   startDayInCycle?: number; // روز شروع شیفت این گروه در چرخه الگو (۱-indexed: روز ۱، ۲، ...)
+  startOffsetDays?: number; // آفست فاز شروع شیفت به روز
   customSequence?: GroupShiftKind[]; // الگوی اختصاصی مستقل برای این گروه
   patternId?: string; // شناسه الگوی اختصاصی گروه
+  workshopId?: string; // کارگاه منتسب به این گروه کاری
 }
 
 export interface DetailedGroupOverride {

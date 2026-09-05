@@ -262,6 +262,8 @@ export const DEFAULT_GROUPS: ShiftGroup[] = [
     color: '#2563eb', // Blue
     members: ['علی رضایی', 'رضا عظیمی', 'حسین کریمی'],
     patternOffset: 0,
+    workshopId: 'ws-1',
+    patternId: '2D_2N_4OFF',
   },
   {
     id: 'group-b',
@@ -269,6 +271,8 @@ export const DEFAULT_GROUPS: ShiftGroup[] = [
     color: '#0d9488', // Teal
     members: ['مهدی احمدی', 'سعید اسکندری', 'محمد حسینی'],
     patternOffset: 6,
+    workshopId: 'ws-1',
+    patternId: '2D_2N_4OFF',
   },
   {
     id: 'group-c',
@@ -276,6 +280,8 @@ export const DEFAULT_GROUPS: ShiftGroup[] = [
     color: '#d97706', // Amber
     members: ['امیر موسوی', 'وحید رحمانی', 'صادق مرادی'],
     patternOffset: 4,
+    workshopId: 'ws-1',
+    patternId: '2D_2N_4OFF',
   },
   {
     id: 'group-d',
@@ -283,6 +289,8 @@ export const DEFAULT_GROUPS: ShiftGroup[] = [
     color: '#7c3aed', // Purple
     members: ['پیمان کاظمی', 'جواد ابراهیمی', 'فرزاد شریفی'],
     patternOffset: 2,
+    workshopId: 'ws-1',
+    patternId: '2D_2N_4OFF',
   },
 ];
 
@@ -315,7 +323,14 @@ export function getJalaliDaysDiff(from: JalaliDateObj, to: JalaliDateObj): numbe
  */
 export function getGroupShiftForDate(
   config: GroupRosterConfig,
-  group: { id: string; patternOffset?: number; startDayInCycle?: number; customSequence?: GroupShiftKind[]; patternId?: string },
+  group: {
+    id: string;
+    patternOffset?: number;
+    startOffsetDays?: number;
+    startDayInCycle?: number;
+    customSequence?: GroupShiftKind[];
+    patternId?: string;
+  },
   targetDate: JalaliDateObj
 ): GroupShiftKind {
   const dateKey = `${targetDate.year}-${String(targetDate.month).padStart(2, '0')}-${String(targetDate.day).padStart(2, '0')}_${group.id}`;
@@ -348,8 +363,10 @@ export function getGroupShiftForDate(
   const cycleLen = seq.length;
   if (cycleLen === 0) return 'OFF';
 
-  // Calculate modulo with offset
-  const offset = group.patternOffset || (group.startDayInCycle ? group.startDayInCycle - 1 : 0);
+  // Calculate modulo with offset (support startOffsetDays, patternOffset, or startDayInCycle)
+  const offset = group.startOffsetDays !== undefined
+    ? group.startOffsetDays
+    : (group.patternOffset || (group.startDayInCycle ? group.startDayInCycle - 1 : 0));
   const rawIdx = (daysDiff + offset) % cycleLen;
   const normalizedIdx = (rawIdx + cycleLen) % cycleLen;
 
@@ -362,7 +379,14 @@ export function getGroupShiftForDate(
  */
 export function resolveDayAttendanceForGroup(
   workshopId: string,
-  group: { id: string; name: string; patternOffset?: number; customSequence?: GroupShiftKind[]; patternId?: string },
+  group: {
+    id: string;
+    name: string;
+    patternOffset?: number;
+    startOffsetDays?: number;
+    customSequence?: GroupShiftKind[];
+    patternId?: string;
+  },
   targetDate: JalaliDateObj,
   staffList: WorkshopStaffMember[] = [],
   workshopOverrides: WorkshopDayOverride[] = [],

@@ -907,6 +907,7 @@ export default function App() {
               onDeleteProfile={handleDeleteProfile}
               onSaveOverride={handleSaveOverride}
               onDeleteOverride={handleDeleteOverride}
+              onNavigateToRosterTab={() => navigateToTab('roster')}
               onNavigateToSwapsTab={(pId, targetDay, targetMonth, targetYear, targetAction) => {
                 if (pId) {
                   setActiveProfileId(pId);

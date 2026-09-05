@@ -30,6 +30,7 @@ interface DayShiftPreviewModalProps {
   allProfiles: ShiftProfile[];
   dayOverrides: DayOverride[];
   onSelectProfile?: (id: string) => void;
+  onNavigateToRoster?: () => void;
 }
 
 export const DayShiftPreviewModal: React.FC<DayShiftPreviewModalProps> = ({
@@ -41,6 +42,7 @@ export const DayShiftPreviewModal: React.FC<DayShiftPreviewModalProps> = ({
   activeProfile,
   allProfiles,
   dayOverrides,
+  onNavigateToRoster,
 }) => {
   useModalBackButton(isOpen, onClose);
 
@@ -260,8 +262,18 @@ export const DayShiftPreviewModal: React.FC<DayShiftPreviewModalProps> = ({
           </div>
         </div>
 
-        {/* Footer: Only Close button, no edit or transfer buttons */}
-        <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex justify-end">
+        {/* Footer */}
+        <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex items-center justify-between gap-2 flex-wrap">
+          {onNavigateToRoster && (
+            <button
+              type="button"
+              onClick={onNavigateToRoster}
+              className="px-3 py-2 text-xs font-bold text-sky-900 dark:text-sky-200 bg-sky-100 dark:bg-sky-950/80 hover:bg-sky-200 dark:hover:bg-sky-900 rounded-xl transition flex items-center gap-1.5 cursor-pointer"
+            >
+              <Building2 className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+              <span>استعلام شیفت سایر کارگاه‌های مجتمع</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}

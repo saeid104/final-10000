@@ -115,6 +115,7 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
   const [workshopNameInput, setWorkshopNameInput] = useState('');
   const [workshopManagerInput, setWorkshopManagerInput] = useState('');
   const [workshopDescInput, setWorkshopDescInput] = useState('');
+  const [workshopPatternInput, setWorkshopPatternInput] = useState('2D_2N_4OFF');
 
   // Work Group Modal (Add / Edit Group)
   const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
@@ -207,6 +208,7 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
     setWorkshopNameInput('');
     setWorkshopManagerInput('');
     setWorkshopDescInput('');
+    setWorkshopPatternInput('2D_2N_4OFF');
     setIsAddWorkshopOpen(true);
   };
 
@@ -217,6 +219,7 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
     setWorkshopNameInput(ws.name);
     setWorkshopManagerInput(ws.managerName || '');
     setWorkshopDescInput(ws.description || '');
+    setWorkshopPatternInput(ws.defaultPatternId || '2D_2N_4OFF');
     setIsAddWorkshopOpen(true);
   };
 
@@ -230,6 +233,7 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
       managerName: workshopManagerInput.trim() || undefined,
       description: workshopDescInput.trim() || undefined,
       color: editingWorkshop?.color || '#2563eb',
+      defaultPatternId: workshopPatternInput || '2D_2N_4OFF',
     };
 
     onSaveWorkshop(ws);
@@ -590,7 +594,7 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
                     <Factory className="w-5 h-5" />
                   </div>
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
                         {workshop.name}
                       </h3>
@@ -599,6 +603,14 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
                           سرپرست: {workshop.managerName}
                         </span>
                       )}
+                      {(() => {
+                        const pat = allPatterns.find((p) => p.id === workshop.defaultPatternId) || allPatterns[0];
+                        return (
+                          <span className="text-[10px] bg-blue-50 dark:bg-blue-950/60 text-blue-800 dark:text-sky-300 px-2 py-0.5 rounded-full font-bold border border-blue-200 dark:border-blue-800">
+                            الگوی کارگاه: {pat ? pat.name.split('(')[0] : '۲ روزکار ۲ شب ۴ آف'}
+                          </span>
+                        );
+                      })()}
                     </div>
                     <p className="text-xs text-slate-400 mt-0.5">
                       {workshop.description || 'واحد صنعتی و نوبت‌کاری'} • {toPersianDigits(wsStaff.length)} نفر پرسنل
@@ -1043,6 +1055,26 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
                   placeholder="مثال: خطوط اصلی تولید، تعمیرات مکانیک یا انبار قطعات"
                   className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
                 />
+              </div>
+
+              <div>
+                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                  الگوی شیفت مبنای این کارگاه:
+                </label>
+                <select
+                  value={workshopPatternInput}
+                  onChange={(e) => setWorkshopPatternInput(e.target.value)}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-bold cursor-pointer"
+                >
+                  {allPatterns.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({p.cycleLength} روزه)
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
+                  گروه‌های این کارگاه طبق این الگوی شیفت نوبت‌بندی می‌شوند (امکان سفارشی‌سازی هر گروه نیز وجود دارد).
+                </p>
               </div>
             </div>
 

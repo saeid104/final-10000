@@ -18,6 +18,7 @@ import {
   Info,
   Calendar,
   CheckCircle2,
+  AlertTriangle,
 } from 'lucide-react';
 import {
   ShiftGroup,
@@ -64,7 +65,7 @@ export const GroupPatternDesignerModal: React.FC<GroupPatternDesignerModalProps>
 }) => {
   useModalBackButton(isOpen, onClose);
 
-  // Tab State: 'presets' (کتابخانه الگوها) | 'builder' (طراحی الگوی دلخواه)
+  // Tab State: 'presets' (کتابخانه الگوها و انتساب) | 'builder' (طراحی الگوی دلخواه)
   const [activeTab, setActiveTab] = useState<'presets' | 'builder'>('presets');
 
   // Patterns list (built-in + saved)
@@ -91,19 +92,24 @@ export const GroupPatternDesignerModal: React.FC<GroupPatternDesignerModalProps>
   const [batchCount, setBatchCount] = useState<number>(2);
   const [batchKind, setBatchKind] = useState<GroupShiftKind>('DAY_12H');
 
-  // Assignment Target
+  // Assignment Target (for Tab 1 or direct apply)
   const [targetGroupId, setTargetGroupId] = useState<string>(targetGroup?.id || 'all');
   const [startOffset, setStartOffset] = useState<number>(targetGroup?.startOffsetDays || 0);
+
+  // Notification & Confirmation Modal State (No window.alert or window.confirm)
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [patternToDelete, setPatternToDelete] = useState<CustomShiftPattern | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       const all = getAllShiftPatterns();
       setPatterns(all);
+      setErrorMessage(null);
 
       if (targetGroup) {
         setTargetGroupId(targetGroup.id);
-        setStartOffset(targetGroup.startOffsetDays || 0);
+        setStartOffset(targetGroup.startOffsetDays !== undefined ? targetGroup.startOffsetDays : (targetGroup.patternOffset || 0));
 
         if (targetGroup.customSequence && targetGroup.customSequence.length > 0) {
           setCustomSequence([...targetGroup.customSequence]);
@@ -129,20 +135,23 @@ export const GroupPatternDesignerModal: React.FC<GroupPatternDesignerModalProps>
 
   // 1. One-click Add Single Shift to Custom Sequence
   const handleAddSingleShift = (kind: GroupShiftKind) => {
+    setErrorMessage(null);
     setCustomSequence((prev) => [...prev, kind]);
   };
 
   // 2. Batch Add Shifts
   const handleAddBatchShifts = () => {
-    const additions = Array(Math.max(1, batchCount)).fill(batchKind);
+    setErrorMessage(null);
+    const count = Math.max(1, Math.min(30, batchCount));
+    const additions = Array(count).fill(batchKind);
     setCustomSequence((prev) => [...prev, ...additions]);
-    showToast(`+${toPersianDigits(batchCount)} روز به چرخه اضافه شد.`);
+    showToast(`+${toPersianDigits(count)} روز به توالی چرخه اضافه شد.`);
   };
 
   // 3. Remove Single Shift from Sequence
   const handleRemoveShiftAt = (idx: number) => {
     if (customSequence.length <= 1) {
-      alert('حداقل ۱ شیفت یا روز استراحت باید در چرخه الگو وجود داشته باشد.');
+      setErrorMessage('حداقل ۱ شیفت یا روز استراحت باید در چرخه الگو وجود داشته باشد.');
       return;
     }
     setCustomSequence((prev) => prev.filter((_, i) => i !== idx));
@@ -170,21 +179,21 @@ export const GroupPatternDesignerModal: React.FC<GroupPatternDesignerModalProps>
     setCustomName('۲ روزکار، ۲ شب‌کار، ۴ استراحت');
   };
 
-  // 6. Save Custom Pattern to Library
-  const handleSaveCustomPatternToLibrary = () => {
+  // 6. Save Custom Pattern to Library (Independent of Group Assignment!)
+  const handleSaveCustomPatternToLibrary = (): CustomShiftPattern | null => {
     if (!customName.trim()) {
-      alert('لطفاً یک نام برای الگوی شیفت دلخواه وارد کنید.');
-      return;
+      setErrorMessage('لطفاً یک نام مشخص برای الگوی شیفت دلخواه وارد کنید.');
+      return null;
     }
     if (customSequence.length === 0) {
-      alert('چرخه شیفت نمی‌تواند خالی باشد.');
-      return;
+      setErrorMessage('چرخه شیفت نمی‌تواند خالی باشد. حداقل یک روز شیفت یا استراحت اضافه کنید.');
+      return null;
     }
 
     const newPattern: CustomShiftPattern = {
       id: `pat-custom-${Date.now()}`,
       name: customName.trim(),
-      description: customDesc.trim() || `الگوی سفارشی ${customSequence.length} روزه`,
+      description: customDesc.trim() || `الگوی سفارشی ${toPersianDigits(customSequence.length)} روزه`,
       sequence: [...customSequence],
       cycleLength: customSequence.length,
       isBuiltIn: false,
@@ -193,66 +202,48 @@ export const GroupPatternDesignerModal: React.FC<GroupPatternDesignerModalProps>
     const updated = saveCustomShiftPattern(newPattern);
     setPatterns(updated);
     setSelectedPatternId(newPattern.id);
-    showToast(`الگوی «${newPattern.name}» با موفقیت در کتابخانه ذخیره شد.`);
+    setErrorMessage(null);
+    showToast(`الگوی «${newPattern.name}» در کتابخانه و لیست الگوهای سریع ذخیره شد.`);
+
+    // Switch to presets tab to view it in the library
+    setActiveTab('presets');
+    return newPattern;
   };
 
-  // 7. Delete Custom Pattern from Library
-  const handleDeleteCustomPattern = (patternId: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (confirm('آیا از حذف این الگوی ذخیره‌شده اطمینان دارید؟')) {
-      const updated = deleteCustomShiftPattern(patternId);
-      setPatterns(updated);
+  // 7. Delete Custom Pattern from Library (Using In-App Dialog)
+  const handleConfirmDeleteCustomPattern = () => {
+    if (!patternToDelete) return;
+    const updated = deleteCustomShiftPattern(patternToDelete.id);
+    setPatterns(updated);
+    if (selectedPatternId === patternToDelete.id) {
       setSelectedPatternId('2D_2N_4OFF');
-      showToast('الگو حذف شد.');
     }
+    setPatternToDelete(null);
+    showToast('الگوی سفارشی با موفقیت از کتابخانه حذف شد.');
   };
 
-  // 8. Apply Chosen Pattern
-  const handleApply = () => {
-    let appliedPattern: {
-      id: string;
-      name: string;
-      sequence: GroupShiftKind[];
-      cycleLength: number;
-    };
+  // 8. Apply Pattern from Library (Tab 1)
+  const handleApplyPresetPattern = () => {
+    const found = patterns.find((p) => p.id === selectedPatternId) || patterns[0];
+    if (!found) return;
 
-    if (activeTab === 'builder') {
-      if (customSequence.length === 0) {
-        alert('چرخه شیفت نمی‌تواند خالی باشد.');
-        return;
-      }
-      appliedPattern = {
-        id: `pat-custom-${Date.now()}`,
-        name: customName.trim() || `الگوی سفارشی ${customSequence.length} روزه`,
-        sequence: [...customSequence],
-        cycleLength: customSequence.length,
-      };
-      // Save it as well
-      saveCustomShiftPattern({
-        ...appliedPattern,
-        isBuiltIn: false,
-      });
-    } else {
-      const found = patterns.find((p) => p.id === selectedPatternId) || patterns[0];
-      appliedPattern = {
-        id: found.id,
-        name: found.name,
-        sequence: [...found.sequence],
-        cycleLength: found.cycleLength,
-      };
-    }
+    const appliedPattern = {
+      id: found.id,
+      name: found.name,
+      sequence: [...found.sequence],
+      cycleLength: found.cycleLength,
+    };
 
     if (targetGroupId === 'all') {
       if (selectedWorkshop && onApplyPatternToAllWorkshopGroups) {
         onApplyPatternToAllWorkshopGroups(selectedWorkshop.id, appliedPattern);
       } else {
-        // Apply to all
         allGroups.forEach((g, idx) => {
           const autoOffset = (idx * 2) % appliedPattern.cycleLength;
           onApplyPatternToGroup(g.id, appliedPattern, autoOffset);
         });
       }
-      showToast(`الگوی «${appliedPattern.name}» به تمام گروه‌ها اختصاص یافت.`);
+      showToast(`الگوی «${appliedPattern.name}» به تمام گروه‌های کارگاه اختصاص یافت.`);
     } else {
       onApplyPatternToGroup(targetGroupId, appliedPattern, startOffset);
       const grp = allGroups.find((g) => g.id === targetGroupId);
@@ -264,6 +255,42 @@ export const GroupPatternDesignerModal: React.FC<GroupPatternDesignerModalProps>
     }, 600);
   };
 
+  // 9. Save & Directly Apply from Builder (Tab 2)
+  const handleSaveAndDirectlyApply = () => {
+    const saved = handleSaveCustomPatternToLibrary();
+    if (!saved) return;
+
+    const appliedPattern = {
+      id: saved.id,
+      name: saved.name,
+      sequence: [...saved.sequence],
+      cycleLength: saved.cycleLength,
+    };
+
+    if (targetGroupId === 'all') {
+      if (selectedWorkshop && onApplyPatternToAllWorkshopGroups) {
+        onApplyPatternToAllWorkshopGroups(selectedWorkshop.id, appliedPattern);
+      } else {
+        allGroups.forEach((g, idx) => {
+          const autoOffset = (idx * 2) % appliedPattern.cycleLength;
+          onApplyPatternToGroup(g.id, appliedPattern, autoOffset);
+        });
+      }
+      showToast(`الگوی «${appliedPattern.name}» ذخیره و به تمام گروه‌ها اختصاص یافت.`);
+    } else {
+      onApplyPatternToGroup(targetGroupId, appliedPattern, startOffset);
+      const grp = allGroups.find((g) => g.id === targetGroupId);
+      showToast(`الگوی «${appliedPattern.name}» ذخیره و به ${grp?.name || 'گروه'} اختصاص یافت.`);
+    }
+
+    setTimeout(() => {
+      onClose();
+    }, 600);
+  };
+
+  // Selected pattern object in Tab 1
+  const selectedPattern = patterns.find((p) => p.id === selectedPatternId) || patterns[0];
+
   // Helpers for shift count in custom sequence
   const dayCount = customSequence.filter((k) => k === 'DAY_12H').length;
   const nightCount = customSequence.filter((k) => k === 'NIGHT_12H').length;
@@ -273,7 +300,7 @@ export const GroupPatternDesignerModal: React.FC<GroupPatternDesignerModalProps>
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/65 backdrop-blur-xs animate-in fade-in">
-      <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 max-w-3xl w-full border border-slate-200 dark:border-slate-800 shadow-2xl space-y-5 text-right max-h-[92vh] overflow-y-auto">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 max-w-3xl w-full border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4 text-right max-h-[92vh] overflow-y-auto">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
           <div className="flex items-center gap-2.5">
@@ -282,16 +309,17 @@ export const GroupPatternDesignerModal: React.FC<GroupPatternDesignerModalProps>
             </div>
             <div>
               <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
-                تعیین و طراحی الگوی شیفت نوبت‌کاری
+                مدیریت و طراحی الگوهای شیفت نوبت‌کاری
               </h3>
               <p className="text-xs text-slate-500">
                 {targetGroup
-                  ? `اختصاص الگوی کاری به ${targetGroup.name} (${selectedWorkshop?.name || 'کارگاه'})`
-                  : `مدیریت و طراحی الگوهای کاری کارگاه ${selectedWorkshop?.name || ''}`}
+                  ? `اختصاص الگوی کاری به گروه ${targetGroup.name} (${selectedWorkshop?.name || 'کارگاه'})`
+                  : `کتابخانه الگوهای استاندارد و طراحی الگوی دلخواه کارگاه ${selectedWorkshop?.name || ''}`}
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl cursor-pointer"
           >
@@ -299,11 +327,17 @@ export const GroupPatternDesignerModal: React.FC<GroupPatternDesignerModalProps>
           </button>
         </div>
 
-        {/* Toast */}
+        {/* Toast / Error Notification */}
         {toastMessage && (
           <div className="p-3 bg-emerald-600 text-white text-xs font-bold rounded-2xl flex items-center gap-2 shadow-md animate-in slide-in-from-top-1">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>{toastMessage}</span>
+          </div>
+        )}
+        {errorMessage && (
+          <div className="p-3 bg-rose-600 text-white text-xs font-bold rounded-2xl flex items-center gap-2 shadow-md animate-in slide-in-from-top-1">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>{errorMessage}</span>
           </div>
         )}
 
@@ -311,7 +345,10 @@ export const GroupPatternDesignerModal: React.FC<GroupPatternDesignerModalProps>
         <div className="grid grid-cols-2 gap-2 bg-slate-100 dark:bg-slate-800 p-1.5 rounded-2xl">
           <button
             type="button"
-            onClick={() => setActiveTab('presets')}
+            onClick={() => {
+              setActiveTab('presets');
+              setErrorMessage(null);
+            }}
             className={`py-2 px-3 rounded-xl text-xs font-black transition cursor-pointer flex items-center justify-center gap-1.5 ${
               activeTab === 'presets'
                 ? 'bg-white dark:bg-slate-900 text-purple-700 dark:text-purple-300 shadow-sm'
@@ -319,11 +356,14 @@ export const GroupPatternDesignerModal: React.FC<GroupPatternDesignerModalProps>
             }`}
           >
             <Bookmark className="w-4 h-4" />
-            <span>۱. کتابخانه الگوهای استاندارد و آماده ({toPersianDigits(patterns.length)})</span>
+            <span>۱. کتابخانه الگوها و انتساب به گروه ({toPersianDigits(patterns.length)})</span>
           </button>
           <button
             type="button"
-            onClick={() => setActiveTab('builder')}
+            onClick={() => {
+              setActiveTab('builder');
+              setErrorMessage(null);
+            }}
             className={`py-2 px-3 rounded-xl text-xs font-black transition cursor-pointer flex items-center justify-center gap-1.5 ${
               activeTab === 'builder'
                 ? 'bg-white dark:bg-slate-900 text-purple-700 dark:text-purple-300 shadow-sm'
@@ -336,15 +376,30 @@ export const GroupPatternDesignerModal: React.FC<GroupPatternDesignerModalProps>
         </div>
 
         {/* ========================================================================= */}
-        {/* TAB 1: PRESET PATTERNS LIBRARY                                            */}
+        {/* TAB 1: PRESETS LIBRARY & GROUP ASSIGNMENT                                */}
         {/* ========================================================================= */}
         {activeTab === 'presets' && (
-          <div className="space-y-3">
-            <div className="text-xs font-bold text-slate-600 dark:text-slate-400">
-              یک الگو را انتخاب کنید تا توالی و مشخصات آن نمایش داده شود:
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-600 dark:text-slate-400">
+                یک الگو را انتخاب کنید تا توالی و مشخصات آن نمایش داده شده و به گروه انتساب یابد:
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('builder');
+                  setCustomName('');
+                  setCustomDesc('');
+                }}
+                className="text-xs font-bold text-purple-600 dark:text-purple-400 hover:underline flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>+ طراحی الگوی جدید</span>
+              </button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-[44vh] overflow-y-auto p-1">
+            {/* Pattern Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-[38vh] overflow-y-auto p-1">
               {patterns.map((p) => {
                 const isSelected = selectedPatternId === p.id;
                 return (
@@ -382,9 +437,13 @@ export const GroupPatternDesignerModal: React.FC<GroupPatternDesignerModalProps>
                         )}
                         {!p.isBuiltIn && (
                           <button
-                            onClick={(e) => handleDeleteCustomPattern(p.id, e)}
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setPatternToDelete(p);
+                            }}
                             className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-white dark:hover:bg-slate-800 cursor-pointer"
-                            title="حذف الگو"
+                            title="حذف الگو از کتابخانه"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -413,6 +472,83 @@ export const GroupPatternDesignerModal: React.FC<GroupPatternDesignerModalProps>
                 );
               })}
             </div>
+
+            {/* Selected Pattern Assignment to Group Box (Explicitly in Tab 1!) */}
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Layers className="w-4 h-4 text-purple-600" />
+                  <h4 className="text-xs font-black text-slate-900 dark:text-white">
+                    اختصاص این الگو به گروه‌های کاری:
+                  </h4>
+                </div>
+                {selectedPattern && (
+                  <span className="text-[11px] font-bold text-purple-700 dark:text-purple-300">
+                    الگوی انتخابی: {selectedPattern.name} ({toPersianDigits(selectedPattern.cycleLength)} روزه)
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div>
+                  <label className="block font-bold text-slate-600 dark:text-slate-400 mb-1">
+                    اختصاص به کدام گروه کاری؟
+                  </label>
+                  <select
+                    value={targetGroupId}
+                    onChange={(e) => setTargetGroupId(e.target.value)}
+                    className="w-full p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold"
+                  >
+                    <option value="all">
+                      ✨ تمام گروه‌های کارگاه ({selectedWorkshop?.name || 'این کارگاه'})
+                    </option>
+                    {allGroups.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        گروه {g.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-600 dark:text-slate-400 mb-1">
+                    تغییر فاز (روز شروع در چرخه نوبت):
+                  </label>
+                  <select
+                    value={startOffset}
+                    onChange={(e) => setStartOffset(Number(e.target.value))}
+                    className="w-full p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold"
+                  >
+                    {Array.from({ length: 15 }).map((_, i) => (
+                      <option key={i} value={i}>
+                        {i === 0 ? 'بدون تاخیر (از روز ۱ چرخه)' : `+${toPersianDigits(i)} روز تاخیر فاز`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Apply Button */}
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200/60 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
+                >
+                  بستن
+                </button>
+                <button
+                  type="button"
+                  onClick={handleApplyPresetPattern}
+                  className="px-6 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-black transition flex items-center gap-1.5 cursor-pointer shadow-md"
+                >
+                  <Check className="w-4 h-4" />
+                  <span>
+                    تایید و اختصاص این الگو به {targetGroupId === 'all' ? 'تمام گروه‌های کارگاه' : 'گروه کاری'}
+                  </span>
+                </button>
+              </div>
+            </div>
           </div>
         )}
 
@@ -430,7 +566,10 @@ export const GroupPatternDesignerModal: React.FC<GroupPatternDesignerModalProps>
                 <input
                   type="text"
                   value={customName}
-                  onChange={(e) => setCustomName(e.target.value)}
+                  onChange={(e) => {
+                    setCustomName(e.target.value);
+                    setErrorMessage(null);
+                  }}
                   placeholder="مثلاً: اقماری ۱۰-۱۰ یا چرخشی کوره ۲"
                   className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold"
                 />
@@ -444,7 +583,7 @@ export const GroupPatternDesignerModal: React.FC<GroupPatternDesignerModalProps>
                   type="text"
                   value={customDesc}
                   onChange={(e) => setCustomDesc(e.target.value)}
-                  placeholder="مثلاً: ۲ روز اول روزکار، ۲ روز دوم شب‌کار..."
+                  placeholder="مثلاً: شیفت‌های چرخشی ویژه پرسنل عملیاتی"
                   className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
                 />
               </div>
@@ -588,7 +727,7 @@ export const GroupPatternDesignerModal: React.FC<GroupPatternDesignerModalProps>
                         className={`group relative flex items-center gap-1.5 pl-1.5 pr-2.5 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer shadow-2xs hover:scale-105 select-none ${meta.badgeBg} ${meta.badgeText} ${meta.borderColor}`}
                       >
                         <span className="text-[10px] text-slate-400 dark:text-slate-500 font-mono">
-                          {idx + 1}.
+                          {toPersianDigits(idx + 1)}.
                         </span>
                         <span>{meta.shortLabel}</span>
 
@@ -616,87 +755,96 @@ export const GroupPatternDesignerModal: React.FC<GroupPatternDesignerModalProps>
                 {eveCount > 0 && <span>• عصرکار: {toPersianDigits(eveCount)}</span>}
                 {shift24Count > 0 && <span>• ۲۴س: {toPersianDigits(shift24Count)}</span>}
                 <span>• استراحت: {toPersianDigits(offCount)}</span>
+              </div>
+            </div>
+
+            {/* Action Bar for Tab 2: Save to Library WITHOUT forced assignment */}
+            <div className="p-4 rounded-2xl bg-purple-50/70 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-900/60 flex flex-col sm:flex-row items-center justify-between gap-3">
+              <div className="text-xs text-slate-600 dark:text-slate-400">
+                <span className="font-bold text-purple-900 dark:text-purple-300">
+                  ذخیره در کتابخانه و لیست الگوهای سریع:
+                </span>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  الگو مستقیماً ذخیره شده و بدون الزام به انتساب به گروه، در لیست الگوهای سریع قرار می‌گیرد.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
                 <button
                   type="button"
-                  onClick={handleSaveCustomPatternToLibrary}
-                  className="mr-auto px-3 py-1 rounded-xl bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 text-xs font-black hover:bg-purple-200 transition cursor-pointer flex items-center gap-1"
+                  onClick={onClose}
+                  className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
                 >
-                  <Bookmark className="w-3.5 h-3.5" />
-                  <span>ذخیره در کتابخانه الگوها</span>
+                  انصراف
+                </button>
+
+                {/* Primary Button: Save to Library without assignment */}
+                <button
+                  type="button"
+                  onClick={() => handleSaveCustomPatternToLibrary()}
+                  className="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer shadow-md"
+                >
+                  <Bookmark className="w-4 h-4" />
+                  <span>ذخیره در کتابخانه و الگوهای سریع</span>
+                </button>
+
+                {/* Secondary Button: Optional Direct Apply */}
+                <button
+                  type="button"
+                  onClick={handleSaveAndDirectlyApply}
+                  className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold transition flex items-center justify-center gap-1 cursor-pointer shadow-sm"
+                  title="ذخیره و اختصاص مستقیم به گروه کاری فعلی"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>ذخیره و اختصاص مستقیم</span>
                 </button>
               </div>
             </div>
           </div>
         )}
-
-        {/* ========================================================================= */}
-        {/* ASSIGNMENT FOOTER CONTROLS                                                */}
-        {/* ========================================================================= */}
-        <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 space-y-3">
-          <div className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-            <Layers className="w-4 h-4 text-purple-600" />
-            <span>تنظیمات انتساب الگو به گروه کاری و کارگاه:</span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-            <div>
-              <label className="block font-bold text-slate-600 dark:text-slate-400 mb-1">
-                اختصاص به کدام گروه کاری؟
-              </label>
-              <select
-                value={targetGroupId}
-                onChange={(e) => setTargetGroupId(e.target.value)}
-                className="w-full p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold"
-              >
-                <option value="all">
-                  ✨ تمام گروه‌های کارگاه ({selectedWorkshop?.name || 'این کارگاه'})
-                </option>
-                {allGroups.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    گروه {g.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block font-bold text-slate-600 dark:text-slate-400 mb-1">
-                تغییر فاز (روز شروع در چرخه نوبت):
-              </label>
-              <select
-                value={startOffset}
-                onChange={(e) => setStartOffset(Number(e.target.value))}
-                className="w-full p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold"
-              >
-                {Array.from({ length: 15 }).map((_, i) => (
-                  <option key={i} value={i}>
-                    {i === 0 ? 'بدون تاخیر (از روز ۱ چرخه)' : `+${toPersianDigits(i)} روز تاخیر فاز`}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        </div>
-
-        {/* Modal Actions */}
-        <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
-          >
-            انصراف
-          </button>
-          <button
-            type="button"
-            onClick={handleApply}
-            className="px-6 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-black transition flex items-center gap-1.5 cursor-pointer shadow-md"
-          >
-            <Check className="w-4 h-4" />
-            <span>تایید و اختصاص الگو به گروه کاری</span>
-          </button>
-        </div>
       </div>
+
+      {/* In-App Confirmation Dialog for deleting custom pattern */}
+      {patternToDelete && (
+        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-in fade-in">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 max-w-sm w-full border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4 text-right">
+            <div className="flex items-center gap-3">
+              <div className="p-3 rounded-2xl bg-rose-100 dark:bg-rose-950/80 text-rose-600 dark:text-rose-400">
+                <Trash2 className="w-6 h-6" />
+              </div>
+              <div>
+                <h4 className="text-sm font-black text-slate-900 dark:text-white">
+                  حذف الگوی سفارشی
+                </h4>
+                <p className="text-xs text-slate-500">
+                  {patternToDelete.name}
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              آیا از حذف این الگوی ذخیره‌شده از کتابخانه الگوهای کاری اطمینان دارید؟ این عملیات قابل بازگشت نیست.
+            </p>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setPatternToDelete(null)}
+                className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
+              >
+                انصراف
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteCustomPattern}
+                className="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black transition cursor-pointer shadow-sm"
+              >
+                حذف الگو
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

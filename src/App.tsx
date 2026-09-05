@@ -153,12 +153,6 @@ export default function App() {
       setActiveTab(previousTab);
       return true; // successfully moved one step back
     }
-    // If not on graphic_calendar and history somehow has 1 entry, go back to graphic_calendar
-    if (activeTabRef.current !== 'graphic_calendar') {
-      setActiveTab('graphic_calendar');
-      tabHistoryRef.current = ['graphic_calendar'];
-      return true;
-    }
     return false; // at root of navigation
   };
 

@@ -117,6 +117,24 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
   const [staffWorkshopId, setStaffWorkshopId] = useState('');
   const [staffGroupId, setStaffGroupId] = useState('');
 
+  // Notification & Confirmation Modal State (No window.alert or window.confirm)
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3200);
+  };
+
+  const [confirmDialog, setConfirmDialog] = useState<{
+    isOpen: boolean;
+    title: string;
+    message: string;
+    confirmText?: string;
+    danger?: boolean;
+    onConfirm: () => void;
+  } | null>(null);
+
+  const [patternsRevision, setPatternsRevision] = useState(0);
+
   // ----------------------------------------------------
   // WORKSHOP HANDLERS
   // ----------------------------------------------------
@@ -139,8 +157,12 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
 
   const handleSaveWorkshopSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!wsName.trim()) return;
+    if (!wsName.trim()) {
+      showToast('لطفاً نام کارگاه را وارد کنید.');
+      return;
+    }
 
+    const isEdit = !!editingWorkshop;
     const newWs: Workshop = {
       id: editingWorkshop ? editingWorkshop.id : `ws-${Date.now()}`,
       name: wsName.trim(),
@@ -153,18 +175,28 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
     onSaveWorkshop(newWs);
     setSelectedWorkshopId(newWs.id);
     setIsWorkshopModalOpen(false);
+    showToast(isEdit ? `کارگاه «${newWs.name}» بروزرسانی شد.` : `کارگاه «${newWs.name}» با موفقیت افزوده شد.`);
   };
 
   const handleDeleteWorkshopClick = (wsId: string) => {
     if (workshops.length <= 1) {
-      alert('حداقل یک کارگاه باید در سیستم وجود داشته باشد.');
+      showToast('حداقل یک کارگاه باید در سیستم وجود داشته باشد.');
       return;
     }
-    if (confirm('آیا از حذف این کارگاه و پرسنل منتسب به آن اطمینان دارید؟')) {
-      onDeleteWorkshop(wsId);
-      const remaining = workshops.filter((w) => w.id !== wsId);
-      if (remaining.length > 0) setSelectedWorkshopId(remaining[0].id);
-    }
+    const ws = workshops.find((w) => w.id === wsId);
+    setConfirmDialog({
+      isOpen: true,
+      title: 'حذف کارگاه',
+      message: `آیا از حذف کارگاه «${ws?.name || ''}» و پرسنل منتسب به آن اطمینان دارید؟ این عملیات قابل بازگشت نیست.`,
+      confirmText: 'حذف کارگاه',
+      danger: true,
+      onConfirm: () => {
+        onDeleteWorkshop(wsId);
+        const remaining = workshops.filter((w) => w.id !== wsId);
+        if (remaining.length > 0) setSelectedWorkshopId(remaining[0].id);
+        showToast('کارگاه با موفقیت حذف شد.');
+      },
+    });
   };
 
   // ----------------------------------------------------
@@ -192,7 +224,7 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
   const handleSaveGroupSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!grpName.trim()) {
-      alert('لطفاً نام گروه کاری را وارد کنید.');
+      showToast('لطفاً نام گروه کاری را وارد کنید.');
       return;
     }
 
@@ -219,6 +251,7 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
         ...rosterConfig,
         groups: updatedGroups,
       });
+      showToast(`گروه کاری «${grpName.trim()}» بروزرسانی شد.`);
     } else {
       // Add new group
       const newGroupId = `grp-${Date.now()}`;
@@ -237,6 +270,7 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
         ...rosterConfig,
         groups: [...rosterConfig.groups, newGroup],
       });
+      showToast(`گروه کاری «${newGroup.name}» با موفقیت افزوده شد.`);
     }
 
     setIsGroupModalOpen(false);
@@ -244,23 +278,32 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
 
   const handleDeleteGroupClick = (groupId: string) => {
     if (rosterConfig.groups.length <= 1) {
-      alert('حداقل یک گروه کاری باید در سیستم فعال باشد.');
+      showToast('حداقل یک گروه کاری باید در سیستم فعال باشد.');
       return;
     }
 
+    const targetGroup = rosterConfig.groups.find((g) => g.id === groupId);
     const assignedStaffCount = staffList.filter((s) => s.groupId === groupId).length;
-    let message = 'آیا از حذف این گروه کاری اطمینان دارید؟';
+    let message = `آیا از حذف گروه کاری «${targetGroup?.name || ''}» اطمینان دارید؟`;
     if (assignedStaffCount > 0) {
-      message = `توجه: تعداد ${toPersianDigits(assignedStaffCount)} نفر پرسنل به این گروه منتسب هستند. با حذف گروه، باید گروه جدیدی برای این پرسنل انتخاب کنید. آیا ادامه می‌دهید؟`;
+      message = `توجه: تعداد ${toPersianDigits(assignedStaffCount)} نفر پرسنل به این گروه منتسب هستند. آیا از حذف گروه اطمینان دارید؟`;
     }
 
-    if (confirm(message)) {
-      const updated = rosterConfig.groups.filter((g) => g.id !== groupId);
-      onUpdateRosterConfig({
-        ...rosterConfig,
-        groups: updated,
-      });
-    }
+    setConfirmDialog({
+      isOpen: true,
+      title: 'حذف گروه کاری',
+      message,
+      confirmText: 'حذف گروه',
+      danger: true,
+      onConfirm: () => {
+        const updated = rosterConfig.groups.filter((g) => g.id !== groupId);
+        onUpdateRosterConfig({
+          ...rosterConfig,
+          groups: updated,
+        });
+        showToast('گروه کاری با موفقیت حذف شد.');
+      },
+    });
   };
 
   // Quick Offset update
@@ -429,9 +472,13 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
 
   const handleSaveStaffSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!staffName.trim()) return;
+    if (!staffName.trim()) {
+      showToast('لطفاً نام پرسنل را وارد کنید.');
+      return;
+    }
 
     const targetWsId = staffWorkshopId || selectedWorkshop?.id || workshops[0]?.id;
+    const isEdit = !!editingStaff;
 
     const newStaff: WorkshopStaffMember = {
       id: editingStaff ? editingStaff.id : `st-${Date.now()}`,
@@ -444,12 +491,22 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
 
     onSaveStaff(newStaff);
     setIsStaffModalOpen(false);
+    showToast(isEdit ? `اطلاعات «${newStaff.name}» بروزرسانی شد.` : `پرسنل «${newStaff.name}» به کارگاه اضافه شد.`);
   };
 
   const handleDeleteStaffClick = (stId: string) => {
-    if (confirm('آیا از حذف این پرسنل از لیست کارگاه اطمینان دارید؟')) {
-      onDeleteStaff(stId);
-    }
+    const st = staffList.find((s) => s.id === stId);
+    setConfirmDialog({
+      isOpen: true,
+      title: 'حذف پرسنل',
+      message: `آیا از حذف «${st?.name || 'این پرسنل'}» از لیست کارگاه اطمینان دارید؟`,
+      confirmText: 'حذف پرسنل',
+      danger: true,
+      onConfirm: () => {
+        onDeleteStaff(stId);
+        showToast('پرسنل با موفقیت حذف شد.');
+      },
+    });
   };
 
   // ----------------------------------------------------
@@ -540,22 +597,24 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
 
                   <div className="flex items-center gap-1">
                     <button
+                      type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         handleOpenWorkshopModal(ws);
                       }}
-                      className="p-1 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-white dark:hover:bg-slate-800 transition cursor-pointer"
-                      title="ویرایش کارگاه"
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-white dark:hover:bg-slate-800 transition cursor-pointer"
+                      title="ویرایش مشخصات کارگاه"
                     >
                       <Edit2 className="w-3.5 h-3.5" />
                     </button>
                     {workshops.length > 1 && (
                       <button
+                        type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           handleDeleteWorkshopClick(ws.id);
                         }}
-                        className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-white dark:hover:bg-slate-800 transition cursor-pointer"
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-white dark:hover:bg-slate-800 transition cursor-pointer"
                         title="حذف کارگاه"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -714,15 +773,23 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
                       {/* Group Action Buttons: Edit, Delete */}
                       <div className="flex items-center gap-1">
                         <button
-                          onClick={() => handleOpenGroupModal(group)}
-                          className="p-1 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-white dark:hover:bg-slate-800 transition cursor-pointer"
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleOpenGroupModal(group);
+                          }}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-white dark:hover:bg-slate-800 transition cursor-pointer"
                           title="ویرایش نام، رنگ و کارگاه گروه"
                         >
                           <Edit2 className="w-3.5 h-3.5" />
                         </button>
                         <button
-                          onClick={() => handleDeleteGroupClick(group.id)}
-                          className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-white dark:hover:bg-slate-800 transition cursor-pointer"
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteGroupClick(group.id);
+                          }}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-white dark:hover:bg-slate-800 transition cursor-pointer"
                           title="حذف گروه کاری"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -889,6 +956,7 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
                         <td className="p-3 text-center">
                           <div className="flex items-center justify-center gap-1">
                             <button
+                              type="button"
                               onClick={() => handleOpenStaffModal(staff)}
                               className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                               title="ویرایش پرسنل"
@@ -896,6 +964,7 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
                               <Edit2 className="w-4 h-4" />
                             </button>
                             <button
+                              type="button"
                               onClick={() => handleDeleteStaffClick(staff.id)}
                               className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                               title="حذف پرسنل"
@@ -1073,9 +1142,22 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  الگوی نوبت‌کاری گروه:
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block font-bold text-slate-700 dark:text-slate-300">
+                    الگوی نوبت‌کاری گروه:
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsGroupModalOpen(false);
+                      handleOpenPatternDesigner(editingGroup || undefined);
+                    }}
+                    className="text-[11px] font-bold text-purple-600 dark:text-purple-400 hover:underline flex items-center gap-1 cursor-pointer"
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    <span>+ طراحی الگوی دلخواه</span>
+                  </button>
+                </div>
                 <select
                   value={grpPatternId}
                   onChange={(e) => setGrpPatternId(e.target.value)}
@@ -1285,7 +1367,10 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
       {/* ========================================================================= */}
       <GroupPatternDesignerModal
         isOpen={isPatternDesignerOpen}
-        onClose={() => setIsPatternDesignerOpen(false)}
+        onClose={() => {
+          setIsPatternDesignerOpen(false);
+          setPatternsRevision((r) => r + 1);
+        }}
         targetGroup={targetGroupForPattern}
         selectedWorkshop={selectedWorkshop}
         workshops={workshops}
@@ -1293,6 +1378,67 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
         onApplyPatternToGroup={handleApplyPatternToGroup}
         onApplyPatternToAllWorkshopGroups={handleApplyPatternToAllWorkshopGroups}
       />
+
+      {/* In-App Confirmation Dialog (replaces window.confirm) */}
+      {confirmDialog && confirmDialog.isOpen && (
+        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-in fade-in">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 max-w-sm w-full border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4 text-right">
+            <div className="flex items-center gap-3">
+              <div
+                className={`p-3 rounded-2xl ${
+                  confirmDialog.danger
+                    ? 'bg-rose-100 text-rose-600 dark:bg-rose-950/80 dark:text-rose-400'
+                    : 'bg-blue-100 text-blue-600 dark:bg-blue-950/80'
+                }`}
+              >
+                <AlertTriangle className="w-6 h-6" />
+              </div>
+              <div>
+                <h4 className="text-sm font-black text-slate-900 dark:text-white">
+                  {confirmDialog.title}
+                </h4>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              {confirmDialog.message}
+            </p>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setConfirmDialog(null)}
+                className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
+              >
+                انصراف
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const cb = confirmDialog.onConfirm;
+                  setConfirmDialog(null);
+                  cb();
+                }}
+                className={`px-5 py-2 rounded-xl text-xs font-black text-white transition cursor-pointer shadow-sm ${
+                  confirmDialog.danger
+                    ? 'bg-rose-600 hover:bg-rose-700'
+                    : 'bg-blue-600 hover:bg-blue-700'
+                }`}
+              >
+                {confirmDialog.confirmText || 'تایید'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Floating Toast Notification */}
+      {toastMessage && (
+        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-60 px-5 py-2.5 bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold rounded-2xl shadow-2xl flex items-center gap-2 animate-in slide-in-from-top-2 border border-slate-700 dark:border-slate-200">
+          <Check className="w-4 h-4 text-emerald-400 dark:text-emerald-600 shrink-0" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
     </div>
   );
 };

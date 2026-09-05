@@ -9,6 +9,7 @@ type BackHandler = () => boolean | void;
 const handlerStack: { id: string; handler: BackHandler }[] = [];
 let lastBackPressTime = 0;
 let isGlobalInitialized = false;
+let programmaticBackCount = 0;
 
 /**
  * Register a back-button handler (e.g. for a modal or drawer).
@@ -55,11 +56,14 @@ export function useModalBackButton(isOpen: boolean, onClose: () => void) {
     return () => {
       unregister();
       // If modal was closed via UI click (not by hardware back button),
-      // we need to safely sync history state if the top state is still this modal
+      // we need to safely sync history state without triggering tab step-back
       if (!isClosedByPopState && window.history.state?.modalId === modalId) {
+        programmaticBackCount++;
         try {
           window.history.back();
-        } catch {}
+        } catch {
+          programmaticBackCount = Math.max(0, programmaticBackCount - 1);
+        }
       }
     };
   }, [isOpen]);
@@ -88,6 +92,12 @@ export function initGlobalBackButtonManager(
   }
 
   window.addEventListener('popstate', () => {
+    // 0. If this popstate was triggered by our own programmatic history.back() for a closing modal, consume it
+    if (programmaticBackCount > 0) {
+      programmaticBackCount--;
+      return;
+    }
+
     // 1. If any modal is in the stack, close the top modal first
     if (handlerStack.length > 0) {
       const top = handlerStack.pop();

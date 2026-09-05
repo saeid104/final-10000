@@ -364,8 +364,8 @@ export function resolveDayAttendanceForGroup(
   workshopId: string,
   group: { id: string; name: string; patternOffset?: number; customSequence?: GroupShiftKind[]; patternId?: string },
   targetDate: JalaliDateObj,
-  staffList: WorkshopStaffMember[],
-  workshopOverrides: WorkshopDayOverride[],
+  staffList: WorkshopStaffMember[] = [],
+  workshopOverrides: WorkshopDayOverride[] = [],
   rosterConfig: GroupRosterConfig = DEFAULT_ROSTER_CONFIG
 ): {
   scheduledShiftKind: GroupShiftKind;
@@ -374,8 +374,10 @@ export function resolveDayAttendanceForGroup(
   swappedStaff: { staffId: string; name: string; substituteName: string }[];
   overtimeStaff: { staffId: string; name: string; hours?: number }[];
 } {
+  const safeOverrides = Array.isArray(workshopOverrides) ? workshopOverrides : [];
+  const safeStaffList = Array.isArray(staffList) ? staffList : [];
   const scheduledShiftKind = getGroupShiftForDate(rosterConfig, group, targetDate);
-  const members = staffList.filter((s) => s.workshopId === workshopId && s.groupId === group.id);
+  const members = safeStaffList.filter((s) => s.workshopId === workshopId && s.groupId === group.id);
 
   const workingStaff: string[] = [];
   const onLeaveStaff: { staffId: string; name: string; leaveType: string; hourlyHours?: number }[] = [];
@@ -388,7 +390,7 @@ export function resolveDayAttendanceForGroup(
   // 1. Process regular scheduled members of this group
   members.forEach((member) => {
     // Check if this member has an override on this date
-    const memberOverride = workshopOverrides.find(
+    const memberOverride = safeOverrides.find(
       (o) =>
         o.staffId === member.id &&
         Number(o.jalaliYear) === Number(targetDate.year) &&
@@ -459,7 +461,7 @@ export function resolveDayAttendanceForGroup(
   });
 
   // 2. Also check if members from OTHER groups in this workshop came to work in THIS group today (e.g. via direct overtime assignment)
-  workshopOverrides.forEach((o) => {
+  safeOverrides.forEach((o) => {
     if (
       o.workshopId === workshopId &&
       Number(o.jalaliYear) === Number(targetDate.year) &&
@@ -467,7 +469,7 @@ export function resolveDayAttendanceForGroup(
       Number(o.jalaliDay) === Number(targetDate.day)
     ) {
       if (o.type === 'overtime' && !members.some((m) => m.id === o.staffId)) {
-        const staffObj = staffList.find((s) => s.id === o.staffId);
+        const staffObj = safeStaffList.find((s) => s.id === o.staffId);
         // If assigned specifically to this group or targeting this shift
         if (staffObj && staffObj.groupId === group.id && !processedWorkingStaffIds.has(o.staffId)) {
           workingStaff.push(`${o.staffName} (اضافه‌کار)`);

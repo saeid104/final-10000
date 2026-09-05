@@ -61,22 +61,24 @@ import { DailyDutyAttendanceModal } from './DailyDutyAttendanceModal';
 interface WorkshopsAndGroupsTabProps {
   workshops: Workshop[];
   staffList: WorkshopStaffMember[];
-  workshopOverrides: WorkshopDayOverride[];
-  rosterConfig: GroupRosterConfig;
+  workshopOverrides?: WorkshopDayOverride[];
+  overrides?: WorkshopDayOverride[];
+  rosterConfig?: GroupRosterConfig;
   onSaveWorkshop: (workshop: Workshop) => void;
   onDeleteWorkshop: (id: string) => void;
   onSaveStaff: (staff: WorkshopStaffMember) => void;
   onDeleteStaff: (id: string) => void;
   onSaveOverride: (override: WorkshopDayOverride) => void;
   onDeleteOverride: (id: string) => void;
-  onUpdateRosterConfig: (config: GroupRosterConfig) => void;
+  onUpdateRosterConfig?: (config: GroupRosterConfig) => void;
   onOpenOfficialReport?: (workshopId?: string) => void;
 }
 
 export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
   workshops,
   staffList,
-  workshopOverrides,
+  workshopOverrides: propOverrides,
+  overrides: propOverridesAlias,
   rosterConfig = DEFAULT_ROSTER_CONFIG,
   onSaveWorkshop,
   onDeleteWorkshop,
@@ -87,6 +89,7 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
   onUpdateRosterConfig,
   onOpenOfficialReport,
 }) => {
+  const workshopOverrides = propOverrides || propOverridesAlias || [];
   const today = getTodayJalali();
 
   // Collapsible Accordion State

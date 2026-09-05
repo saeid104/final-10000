@@ -3,30 +3,28 @@ import {
   Printer,
   Download,
   Copy,
-  RotateCcw,
-  Sparkles,
   Calendar,
   ChevronLeft,
   ChevronRight,
-  Edit3,
-  Plus,
-  Trash2,
   Check,
   X,
   FileSpreadsheet,
   Building2,
   Users,
-  Phone,
-  HelpCircle,
-  RefreshCw,
   FileDown,
   Loader2,
+  RotateCcw,
+  Edit2,
+  CheckCircle2,
+  Factory,
 } from 'lucide-react';
 import {
-  StationPersonnelGroup,
-  DriverContactItem,
-  OfficialMonthlyReportData,
   GroupRosterConfig,
+  GroupShiftKind,
+  ShiftGroup,
+  Workshop,
+  WorkshopStaffMember,
+  WorkshopDayOverride,
 } from '../types';
 import {
   MONTH_NAMES_FA,
@@ -35,60 +33,84 @@ import {
   getWeekdayIndex,
   toPersianDigits,
   getTodayJalali,
+  formatJalaliReadable,
 } from '../utils/jalali';
-import { getGroupShiftForDate, DEFAULT_ROSTER_CONFIG } from '../utils/rosterCalculator';
+import {
+  getGroupShiftForDate,
+  getShiftKindMeta,
+  DEFAULT_ROSTER_CONFIG,
+} from '../utils/rosterCalculator';
 import { pushBackHandler } from '../utils/backButtonManager';
 import { exportElementToPdf } from '../utils/pdfGenerator';
 
-// Default station personnel taken exactly from the company's uploaded document (سشرکت.png)
-export const DEFAULT_STATIONS_DATA: StationPersonnelGroup[] = [
+const STORAGE_WORKSHOPS_KEY = 'shiftyar_workshops_list';
+const STORAGE_STAFF_KEY = 'shiftyar_workshop_staff_list';
+const STORAGE_WORKSHOP_OVERRIDES_KEY = 'shiftyar_workshop_overrides_list';
+
+const DEFAULT_WORKSHOPS: Workshop[] = [
   {
-    stationName: 'اصفهان ۱',
-    shiftA: ['بهرامی', 'سیامک'],
-    shiftB: ['چوپانی', 'دوستی'],
-    shiftC: ['ابراهیمی', 'شادمان'],
-    shiftD: ['فروزمند', 'جهانبانی'],
+    id: 'ws-1',
+    name: 'ایستگاه و کارگاه شماره ۱ (واحد فرآیند و تولید)',
+    description: 'خطوط اصلی تولید و بهره‌برداری پیوسته',
+    managerName: 'مهندس رضایی',
+    color: '#2563eb',
+    defaultPatternId: '2D_2N_4OFF',
   },
   {
-    stationName: 'اصفهان ۲',
-    shiftA: ['فاضل', 'اسکندری'],
-    shiftB: ['شهسواری', 'دیلمی نژاد'],
-    shiftC: ['حاجیان', 'تقوی'],
-    shiftD: ['موسوی', 'صفاری'],
+    id: 'ws-2',
+    name: 'ایستگاه و کارگاه شماره ۲ (تعمیرات و نگهداری مکانیک و برق)',
+    description: 'تعمیرات دوره‌ای، مکانیک، ابزار دقیق و برقی',
+    managerName: 'مهندس حسینی',
+    color: '#059669',
+    defaultPatternId: 'DAY_ONLY',
   },
   {
-    stationName: 'اصفهان ۱۰',
-    shiftA: ['امیرکاوه', 'حاج صادقی'],
-    shiftB: ['باقری', 'کاوه'],
-    shiftC: ['صفری', 'پورشفیعی'],
-    shiftD: ['کمالی', 'اقتصادی'],
+    id: 'ws-10',
+    name: 'ایستگاه شماره ۱۰ (انبار و تدارکات قطعات)',
+    description: 'مدیریت موجودی، توزیع قطعات یدکی و لجستیک',
+    managerName: 'مهندس اکبری',
+    color: '#d97706',
+    defaultPatternId: '1D_1N_2OFF',
   },
   {
-    stationName: 'اصفهان ۳',
-    shiftA: ['کبیری‌زاده', 'عطایی', 'هوایی'],
-    shiftB: ['امینی', 'همتیان', 'مازیار'],
-    shiftC: ['ابراهیم زاده', 'رجائی', 'رحیمی'],
-    shiftD: ['ترابی', 'خوش نیت', 'ترکی'],
+    id: 'ws-3',
+    name: 'ایستگاه شماره ۳ (کنترل کیفیت و آزمایشگاه)',
+    description: 'پایش مستمر کیفیت، بازرسی و آزمایشگاه متالورژی',
+    managerName: 'دکتر شادمان',
+    color: '#7c3aed',
+    defaultPatternId: '12_24_12_48',
   },
 ];
 
-// Default drivers and contact numbers taken exactly from the document
-export const DEFAULT_DRIVERS = ['براتی', 'صادقی', 'عرب', 'سواری', 'عالی پور'];
+const DEFAULT_STAFF: WorkshopStaffMember[] = [
+  { id: 'st-1', workshopId: 'ws-1', name: 'قاسمی', role: 'سرشیفت', groupId: 'group-a', phone: '09131110001' },
+  { id: 'st-2', workshopId: 'ws-1', name: 'محمدی', role: 'اپراتور ارشد', groupId: 'group-a', phone: '09131110002' },
+  { id: 'st-3', workshopId: 'ws-1', name: 'نادری', role: 'سرشیفت', groupId: 'group-b', phone: '09131110003' },
+  { id: 'st-4', workshopId: 'ws-1', name: 'دوستی', role: 'اپراتور', groupId: 'group-b', phone: '09131110004' },
+  { id: 'st-5', workshopId: 'ws-1', name: 'ابراهیمی', role: 'سرشیفت', groupId: 'group-c', phone: '09131110005' },
+  { id: 'st-6', workshopId: 'ws-1', name: 'شادمان', role: 'اپراتور', groupId: 'group-c', phone: '09131110006' },
+  { id: 'st-7', workshopId: 'ws-1', name: 'فروزمند', role: 'سرشیفت', groupId: 'group-d', phone: '09131110007' },
+  { id: 'st-8', workshopId: 'ws-1', name: 'جهانبانی', role: 'اپراتور', groupId: 'group-d', phone: '09131110008' },
 
-export const DEFAULT_DRIVER_CONTACTS: DriverContactItem[] = [
-  { id: 'dc-1', name: 'براتی', role: 'راننده ون', phone: '09100939599' },
-  { id: 'dc-2', name: 'عالی‌پور', role: 'راننده ون', phone: '09140236737' },
-  { id: 'dc-3', name: 'سجاد براتی', role: 'راننده سرویس', phone: '09136716729' },
-  { id: 'dc-4', name: 'بشیر صادقی', role: 'راننده سرویس', phone: '09131372582' },
-  { id: 'dc-5', name: 'مجید عرب', role: 'راننده سواری', phone: '09138689519' },
-  { id: 'dc-6', name: 'اکبر سواری', role: 'راننده سواری', phone: '09138144012' },
+  { id: 'st-9', workshopId: 'ws-2', name: 'فاضل', role: 'سرشیفت', groupId: 'group-a', phone: '09132220001' },
+  { id: 'st-10', workshopId: 'ws-2', name: 'اسکندری', role: 'تکنسین برق', groupId: 'group-a', phone: '09132220002' },
+  { id: 'st-11', workshopId: 'ws-2', name: 'شهسواری', role: 'سرشیفت', groupId: 'group-b', phone: '09132220003' },
+  { id: 'st-12', workshopId: 'ws-2', name: 'دیلمی نژاد', role: 'تکنسین مکانیک', groupId: 'group-b', phone: '09132220004' },
+  { id: 'st-13', workshopId: 'ws-2', name: 'حاجیان', role: 'سرشیفت', groupId: 'group-c', phone: '09132220005' },
+  { id: 'st-14', workshopId: 'ws-2', name: 'تقوی', role: 'تکنسین مکانیک', groupId: 'group-c', phone: '09132220006' },
+  { id: 'st-15', workshopId: 'ws-2', name: 'موسوی', role: 'سرشیفت', groupId: 'group-d', phone: '09132220007' },
+  { id: 'st-16', workshopId: 'ws-2', name: 'صفاری', role: 'تکنسین برق', groupId: 'group-d', phone: '09132220008' },
 ];
 
-interface OfficialMonthlyShiftReportProps {
+export interface OfficialMonthlyShiftReportProps {
   rosterConfig?: GroupRosterConfig;
   onClose?: () => void;
   initialYear?: number;
   initialMonth?: number;
+  workshopId?: string;
+  workshops?: Workshop[];
+  staffList?: WorkshopStaffMember[];
+  workshopOverrides?: WorkshopDayOverride[];
 }
 
 export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProps> = ({
@@ -96,199 +118,118 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
   onClose,
   initialYear,
   initialMonth,
+  workshopId,
+  workshops: propWorkshops,
+  staffList: propStaffList,
+  workshopOverrides: propWorkshopOverrides,
 }) => {
   const today = getTodayJalali();
+  const printAreaRef = useRef<HTMLDivElement>(null);
 
-  // Selected Year & Month (Defaults to initial props, or 1405 Mordad from the user's uploaded paper, or current year)
+  // Jalali Year & Month
   const [selectedYear, setSelectedYear] = useState<number>(() => {
     if (initialYear) return initialYear;
     const saved = localStorage.getItem('shiftyar_official_report_year');
-    return saved ? parseInt(saved, 10) : 1405; // 1405 from the photo!
+    return saved ? parseInt(saved, 10) : today.year;
   });
 
   const [selectedMonth, setSelectedMonth] = useState<number>(() => {
     if (initialMonth) return initialMonth;
     const saved = localStorage.getItem('shiftyar_official_report_month');
-    return saved ? parseInt(saved, 10) : 5; // Mordad from the photo!
+    return saved ? parseInt(saved, 10) : today.month;
   });
 
-  // Sync with initialYear/Month when parent changes
-  useEffect(() => {
-    if (initialYear && initialYear !== selectedYear) {
-      setSelectedYear(initialYear);
+  // Load workshops from props or localStorage
+  const workshops = useMemo<Workshop[]>(() => {
+    if (propWorkshops && propWorkshops.length > 0) return propWorkshops;
+    try {
+      const saved = localStorage.getItem(STORAGE_WORKSHOPS_KEY);
+      return saved ? JSON.parse(saved) : DEFAULT_WORKSHOPS;
+    } catch {
+      return DEFAULT_WORKSHOPS;
     }
+  }, [propWorkshops]);
+
+  // Load staff from props or localStorage
+  const staffList = useMemo<WorkshopStaffMember[]>(() => {
+    if (propStaffList && propStaffList.length > 0) return propStaffList;
+    try {
+      const saved = localStorage.getItem(STORAGE_STAFF_KEY);
+      return saved ? JSON.parse(saved) : DEFAULT_STAFF;
+    } catch {
+      return DEFAULT_STAFF;
+    }
+  }, [propStaffList]);
+
+  // Load overrides from props or localStorage
+  const workshopOverrides = useMemo<WorkshopDayOverride[]>(() => {
+    if (propWorkshopOverrides && Array.isArray(propWorkshopOverrides)) return propWorkshopOverrides;
+    try {
+      const saved =
+        localStorage.getItem('shiftyar_workshop_overrides_v2') ||
+        localStorage.getItem(STORAGE_WORKSHOP_OVERRIDES_KEY);
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  }, [propWorkshopOverrides]);
+
+  // Selected Workshop filter: 'all' or specific workshop id
+  const [selectedWorkshopId, setSelectedWorkshopId] = useState<string>(() => {
+    return workshopId || 'all';
+  });
+
+  useEffect(() => {
+    if (workshopId) {
+      setSelectedWorkshopId(workshopId);
+    }
+  }, [workshopId]);
+
+  // Report Header Metadata
+  const [companyName, setCompanyName] = useState<string>(() => {
+    return localStorage.getItem('shiftyar_report_company_name') || 'مجتمع صنعتی و تولیدی';
+  });
+
+  const [documentNumber, setDocumentNumber] = useState<string>(() => {
+    return (
+      localStorage.getItem('shiftyar_report_doc_number') ||
+      `SF-${selectedYear}-${String(selectedMonth).padStart(2, '0')}-01`
+    );
+  });
+
+  const [isEditingHeader, setIsEditingHeader] = useState(false);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [copiedToast, setCopiedToast] = useState(false);
+
+  // Sync year/month with initial props
+  useEffect(() => {
+    if (initialYear && initialYear !== selectedYear) setSelectedYear(initialYear);
   }, [initialYear]);
 
   useEffect(() => {
-    if (initialMonth && initialMonth !== selectedMonth) {
-      setSelectedMonth(initialMonth);
-    }
+    if (initialMonth && initialMonth !== selectedMonth) setSelectedMonth(initialMonth);
   }, [initialMonth]);
 
-  const [reportTitle, setReportTitle] = useState<string>(() => {
-    const saved = localStorage.getItem('shiftyar_official_report_title');
-    return saved || 'برنامه شیفت مجتمع اصفهان';
-  });
-
-  // Stations & Personnel data
-  const [stations, setStations] = useState<StationPersonnelGroup[]>(() => {
-    try {
-      const saved = localStorage.getItem('shiftyar_official_report_stations');
-      return saved ? JSON.parse(saved) : DEFAULT_STATIONS_DATA;
-    } catch {
-      return DEFAULT_STATIONS_DATA;
-    }
-  });
-
-  // Drivers and contacts
-  const [drivers, setDrivers] = useState<string[]>(() => {
-    try {
-      const saved = localStorage.getItem('shiftyar_official_report_drivers');
-      return saved ? JSON.parse(saved) : DEFAULT_DRIVERS;
-    } catch {
-      return DEFAULT_DRIVERS;
-    }
-  });
-
-  const [driverContacts, setDriverContacts] = useState<DriverContactItem[]>(() => {
-    try {
-      const saved = localStorage.getItem('shiftyar_official_report_contacts');
-      return saved ? JSON.parse(saved) : DEFAULT_DRIVER_CONTACTS;
-    } catch {
-      return DEFAULT_DRIVER_CONTACTS;
-    }
-  });
-
-  // Manual shift overrides per date key: `${year}-${month}-${day}` -> { A, B, C, D }
-  // Enables the supervisor to manually edit ("خودشم بتونه دستی") any cell!
-  const [manualCellShifts, setManualCellShifts] = useState<Record<string, { A: string; B: string; C: string; D: string }>>(() => {
-    try {
-      const saved = localStorage.getItem('shiftyar_official_report_manual_shifts');
-      return saved ? JSON.parse(saved) : {};
-    } catch {
-      return {};
-    }
-  });
-
-  // Station Filter: 'all' or specific station name
-  const [selectedStationFilter, setSelectedStationFilter] = useState<string>('all');
-
-  const displayedStations = useMemo(() => {
-    if (selectedStationFilter === 'all') return stations;
-    return stations.filter((st) => st.stationName === selectedStationFilter);
-  }, [stations, selectedStationFilter]);
-
-  // Modal / Inline Editing States
-  const [editingCell, setEditingCell] = useState<{ day: number; shiftKey: 'A' | 'B' | 'C' | 'D' } | null>(null);
-  const [isEditingStationsOpen, setIsEditingStationsOpen] = useState(false);
-  const [isEditingDriversOpen, setIsEditingDriversOpen] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const printableSheetRef = useRef<HTMLDivElement>(null);
-  const [isExportingPdf, setIsExportingPdf] = useState(false);
-
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3000);
-  };
-
-  const handleExportPDF = async () => {
-    if (!printableSheetRef.current) return;
-    setIsExportingPdf(true);
-    showToast('در حال آماده‌سازی و دانلود فایل PDF گزارش (لندسکیپ)...');
-    try {
-      const filename = `گزارش_رسمی_نوبت‌کاری_${MONTH_NAMES_FA[selectedMonth - 1]}_${selectedYear}.pdf`;
-      const res = await exportElementToPdf(printableSheetRef.current, {
-        filename,
-        orientation: 'landscape',
-        format: 'a4',
-        scale: 2,
-      });
-      if (res.success) {
-        showToast('فایل PDF با موفقیت دانلود شد.');
-      } else {
-        window.print();
-      }
-    } catch (e) {
-      console.error('PDF generation error:', e);
-      window.print();
-    } finally {
-      setIsExportingPdf(false);
-    }
-  };
-
-  // Sync to localStorage
+  // Handle modal back button if onClose is provided
   useEffect(() => {
-    localStorage.setItem('shiftyar_official_report_year', selectedYear.toString());
-    localStorage.setItem('shiftyar_official_report_month', selectedMonth.toString());
-  }, [selectedYear, selectedMonth]);
-
-  useEffect(() => {
-    localStorage.setItem('shiftyar_official_report_title', reportTitle);
-  }, [reportTitle]);
-
-  useEffect(() => {
-    localStorage.setItem('shiftyar_official_report_stations', JSON.stringify(stations));
-  }, [stations]);
-
-  useEffect(() => {
-    localStorage.setItem('shiftyar_official_report_drivers', JSON.stringify(drivers));
-  }, [drivers]);
-
-  useEffect(() => {
-    localStorage.setItem('shiftyar_official_report_contacts', JSON.stringify(driverContacts));
-  }, [driverContacts]);
-
-  useEffect(() => {
-    localStorage.setItem('shiftyar_official_report_manual_shifts', JSON.stringify(manualCellShifts));
-  }, [manualCellShifts]);
-
-  // Android Back button handler for open modals in official report
-  useEffect(() => {
-    if (isEditingStationsOpen) {
-      return pushBackHandler(() => {
-        setIsEditingStationsOpen(false);
-        return true;
-      });
-    }
-    if (isEditingDriversOpen) {
-      return pushBackHandler(() => {
-        setIsEditingDriversOpen(false);
-        return true;
-      });
-    }
-    if (editingCell !== null) {
-      return pushBackHandler(() => {
-        setEditingCell(null);
-        return true;
-      });
-    }
-  }, [isEditingStationsOpen, isEditingDriversOpen, editingCell]);
-
-  // Sync listener from other tabs / backup restore
-  useEffect(() => {
-    const handleSync = () => {
-      try {
-        const savedStations = localStorage.getItem('shiftyar_official_report_stations');
-        if (savedStations) setStations(JSON.parse(savedStations));
-        const savedDrivers = localStorage.getItem('shiftyar_official_report_drivers');
-        if (savedDrivers) setDrivers(JSON.parse(savedDrivers));
-        const savedContacts = localStorage.getItem('shiftyar_official_report_contacts');
-        if (savedContacts) setDriverContacts(JSON.parse(savedContacts));
-        const savedManual = localStorage.getItem('shiftyar_official_report_manual_shifts');
-        if (savedManual) setManualCellShifts(JSON.parse(savedManual));
-      } catch {}
-    };
-    window.addEventListener('shiftyar_data_sync', handleSync);
-    return () => window.removeEventListener('shiftyar_data_sync', handleSync);
-  }, []);
+    if (!onClose) return;
+    const removeHandler = pushBackHandler(onClose);
+    return removeHandler;
+  }, [onClose]);
 
   const daysInMonth = getDaysInJalaliMonth(selectedYear, selectedMonth);
+
+  // Active workshop object
+  const activeWorkshop = useMemo(() => {
+    if (selectedWorkshopId === 'all') return null;
+    return workshops.find((w) => w.id === selectedWorkshopId) || null;
+  }, [workshops, selectedWorkshopId]);
 
   // Month navigation
   const handlePrevMonth = () => {
     if (selectedMonth === 1) {
-      setSelectedMonth(12);
       setSelectedYear((y) => y - 1);
+      setSelectedMonth(12);
     } else {
       setSelectedMonth((m) => m - 1);
     }
@@ -296,1072 +237,582 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
 
   const handleNextMonth = () => {
     if (selectedMonth === 12) {
-      setSelectedMonth(1);
       setSelectedYear((y) => y + 1);
+      setSelectedMonth(1);
     } else {
       setSelectedMonth((m) => m + 1);
     }
   };
 
-  // Auto-calculated shift symbol for a group on a date
-  // Translates: DAY_12H -> 'ر', NIGHT_12H -> 'ش', OFF -> '۱' or '۲'
-  const getAutoShiftSymbol = (groupIndex: number, day: number): string => {
+  // Compute shift for a specific workshop, group and day
+  const getCellShift = (ws: Workshop, group: ShiftGroup, day: number) => {
     const targetDate = { year: selectedYear, month: selectedMonth, day };
-    const group = rosterConfig.groups[groupIndex] || rosterConfig.groups[0];
-    const kind = getGroupShiftForDate(rosterConfig, group, targetDate);
 
-    if (kind === 'DAY_12H') return 'ر';
-    if (kind === 'NIGHT_12H') return 'ش';
-
-    // For off days: compute cycle position to show '۱' or '۲'
-    const dayMod = (day + groupIndex * 2) % 4;
-    return dayMod === 0 ? '۲' : '۱';
-  };
-
-  // Get cell shift value for a day (Manual edit takes precedence, fallback to auto)
-  const getShiftValue = (day: number, shiftKey: 'A' | 'B' | 'C' | 'D'): string => {
-    const key = `${selectedYear}-${selectedMonth}-${day}`;
-    if (manualCellShifts[key] && manualCellShifts[key][shiftKey] !== undefined) {
-      return manualCellShifts[key][shiftKey];
+    let effectiveGroup: ShiftGroup = { ...group };
+    if (ws.defaultPatternId && !group.patternId) {
+      effectiveGroup.patternId = ws.defaultPatternId;
     }
 
-    const groupIndex = shiftKey === 'A' ? 0 : shiftKey === 'B' ? 1 : shiftKey === 'C' ? 2 : 3;
-    return getAutoShiftSymbol(groupIndex, day);
-  };
+    const shiftKind = getGroupShiftForDate(rosterConfig, effectiveGroup, targetDate);
+    const members = staffList.filter((s) => s.workshopId === ws.id && s.groupId === group.id);
 
-  // Handler to manually update a shift cell
-  const handleUpdateShiftCell = (day: number, shiftKey: 'A' | 'B' | 'C' | 'D', newValue: string) => {
-    const key = `${selectedYear}-${selectedMonth}-${day}`;
-    const currentDayRecord = manualCellShifts[key] || {
-      A: getShiftValue(day, 'A'),
-      B: getShiftValue(day, 'B'),
-      C: getShiftValue(day, 'C'),
-      D: getShiftValue(day, 'D'),
+    return {
+      shiftKind,
+      members,
     };
-
-    setManualCellShifts((prev) => ({
-      ...prev,
-      [key]: {
-        ...currentDayRecord,
-        [shiftKey]: newValue,
-      },
-    }));
-    setEditingCell(null);
-    showToast(`شیفت ${shiftKey} در روز ${toPersianDigits(day)} به «${newValue}» تغییر یافت.`);
   };
 
-  // Reset month's manual edits and recalculate automatically
-  const handleResetCurrentMonthManualShifts = () => {
-    if (confirm(`آیا از بازنشانی تغییرات دستی ماه ${MONTH_NAMES_FA[selectedMonth - 1]} به شیفت‌های خودکار الگو اطمینان دارید؟`)) {
-      setManualCellShifts((prev) => {
-        const next = { ...prev };
-        for (let d = 1; d <= 31; d++) {
-          delete next[`${selectedYear}-${selectedMonth}-${d}`];
+  // Calculate monthly statistics for groups of the active workshop or all workshops
+  const monthlyStats = useMemo(() => {
+    const targetWorkshops = activeWorkshop ? [activeWorkshop] : workshops;
+    const groupStats: Record<string, { day: number; night: number; off: number; hours: number; staffCount: number }> = {};
+
+    rosterConfig.groups.forEach((grp) => {
+      let dayCount = 0;
+      let nightCount = 0;
+      let offCount = 0;
+      let totalHours = 0;
+      let staffTotal = 0;
+
+      targetWorkshops.forEach((ws) => {
+        staffTotal += staffList.filter((s) => s.workshopId === ws.id && s.groupId === grp.id).length;
+
+        for (let d = 1; d <= daysInMonth; d++) {
+          const { shiftKind } = getCellShift(ws, grp, d);
+          if (shiftKind === 'DAY_12H') {
+            dayCount++;
+            totalHours += 12;
+          } else if (shiftKind === 'NIGHT_12H') {
+            nightCount++;
+            totalHours += 12;
+          } else if (shiftKind === 'SHIFT_24H') {
+            dayCount++;
+            totalHours += 24;
+          } else if (shiftKind === 'EVENING_8H') {
+            dayCount++;
+            totalHours += 8;
+          } else {
+            offCount++;
+          }
         }
-        return next;
-      });
-      showToast('شیفت‌های این ماه بر اساس الگوی هوشمند بازنشانی شدند.');
-    }
-  };
-
-  // Load default photo template
-  const handleLoadPhotoTemplate = () => {
-    if (confirm('آیا مایلید تمام مشخصات، ایستگاه‌ها، پرسنل و رانندگان مطابق برگه اسکن شده شرکت بارگذاری شود؟')) {
-      setSelectedYear(1405);
-      setSelectedMonth(5);
-      setReportTitle('برنامه شیفت مجتمع اصفهان');
-      setStations(DEFAULT_STATIONS_DATA);
-      setDrivers(DEFAULT_DRIVERS);
-      setDriverContacts(DEFAULT_DRIVER_CONTACTS);
-      showToast('الگوی رسمی مجتمع اصفهان با موفقیت بارگذاری شد.');
-    }
-  };
-
-  // Sync stations and staff from registered workshops
-  const handleSyncFromWorkshopsAndStaff = () => {
-    try {
-      const savedWs = localStorage.getItem('shiftyar_workshops');
-      const savedStaff = localStorage.getItem('shiftyar_workshop_staff');
-      if (!savedWs || !savedStaff) {
-        showToast('هنوز کارگاه یا پرسنلی در تب کارگاه‌ها تعریف نشده است.');
-        return;
-      }
-      const parsedWs: any[] = JSON.parse(savedWs);
-      const parsedStaff: any[] = JSON.parse(savedStaff);
-
-      if (parsedWs.length === 0) {
-        showToast('لیست کارگاه‌ها خالی است.');
-        return;
-      }
-
-      const newStations: StationPersonnelGroup[] = parsedWs.map((ws) => {
-        const wsStaff = parsedStaff.filter((s) => s.workshopId === ws.id);
-        const shiftA = wsStaff.filter((s) => s.groupId === 'group-a' || s.groupId.includes('a')).map((s) => s.name);
-        const shiftB = wsStaff.filter((s) => s.groupId === 'group-b' || s.groupId.includes('b')).map((s) => s.name);
-        const shiftC = wsStaff.filter((s) => s.groupId === 'group-c' || s.groupId.includes('c')).map((s) => s.name);
-        const shiftD = wsStaff.filter((s) => s.groupId === 'group-d' || s.groupId.includes('d')).map((s) => s.name);
-
-        return {
-          stationName: ws.name,
-          shiftA: shiftA.length > 0 ? shiftA : ['-'],
-          shiftB: shiftB.length > 0 ? shiftB : ['-'],
-          shiftC: shiftC.length > 0 ? shiftC : ['-'],
-          shiftD: shiftD.length > 0 ? shiftD : ['-'],
-        };
       });
 
-      setStations(newStations);
-      showToast(`${toPersianDigits(newStations.length)} کارگاه و پرسنل با موفقیت به جدول گزارش همگام شدند.`);
-    } catch (e) {
-      showToast('خطا در همگام‌سازی اطلاعات.');
-    }
-  };
-
-  // Print function
-  const handlePrint = () => {
-    window.print();
-  };
-
-  // Export to CSV
-  const handleExportCSV = () => {
-    let csv = `\uFEFF${reportTitle}\n`;
-    csv += `شروع از تاریخ: ${selectedYear}/${String(selectedMonth).padStart(2, '0')}/01\n\n`;
-
-    // Stations
-    csv += 'ایستگاه,شیفت A,شیفت B,شیفت C,شیفت D\n';
-    stations.forEach((st) => {
-      csv += `"${st.stationName}","${st.shiftA.join(' - ')}","${st.shiftB.join(' - ')}","${st.shiftC.join(' - ')}","${st.shiftD.join(' - ')}"\n`;
+      // Average days across workshops if multiple workshops
+      const wsCount = Math.max(1, targetWorkshops.length);
+      groupStats[grp.id] = {
+        day: Math.round(dayCount / wsCount),
+        night: Math.round(nightCount / wsCount),
+        off: Math.round(offCount / wsCount),
+        hours: Math.round(totalHours / wsCount),
+        staffCount: staffTotal,
+      };
     });
 
-    csv += '\nجدول روزانه نوبت‌کاری\n';
-    csv += 'تاریخ,روز هفته,شیفت A,شیفت B,شیفت C,شیفت D\n';
-    for (let day = 1; day <= daysInMonth; day++) {
-      const weekday = WEEKDAY_NAMES_FA[getWeekdayIndex({ year: selectedYear, month: selectedMonth, day })];
-      const valA = getShiftValue(day, 'A');
-      const valB = getShiftValue(day, 'B');
-      const valC = getShiftValue(day, 'C');
-      const valD = getShiftValue(day, 'D');
-      csv += `${selectedYear}/${String(selectedMonth).padStart(2, '0')}/${String(day).padStart(2, '0')},${weekday},${valA},${valB},${valC},${valD}\n`;
-    }
+    return groupStats;
+  }, [activeWorkshop, workshops, rosterConfig, selectedYear, selectedMonth, daysInMonth, staffList]);
 
-    csv += '\nلیست رانندگان و سرویس\n';
-    driverContacts.forEach((dc) => {
-      csv += `"${dc.name}","${dc.role}","${dc.phone}"\n`;
+  // Export to standard Excel (CSV with UTF-8 BOM)
+  const handleExportCsv = () => {
+    let csv = '\uFEFF'; // UTF-8 BOM
+    csv += `"${companyName}"\n`;
+    csv += `"گزارش رسمی نوبت‌کاری - ${MONTH_NAMES_FA[selectedMonth - 1]} ${toPersianDigits(selectedYear)}"\n`;
+    csv += `"واحد/کارگاه: ${activeWorkshop ? activeWorkshop.name : 'تمام کارگاه‌های مجتمع'}"\n\n`;
+
+    // Headers
+    const headers = ['ردیف', 'تاریخ شمسی', 'روز هفته'];
+    rosterConfig.groups.forEach((g) => {
+      headers.push(`شیفت ${g.name}`);
     });
+    csv += headers.map((h) => `"${h}"`).join(',') + '\n';
+
+    // Rows
+    for (let d = 1; d <= daysInMonth; d++) {
+      const wIdx = getWeekdayIndex({ year: selectedYear, month: selectedMonth, day: d });
+      const row = [
+        d,
+        `${selectedYear}/${String(selectedMonth).padStart(2, '0')}/${String(d).padStart(2, '0')}`,
+        WEEKDAY_NAMES_FA[wIdx],
+      ];
+
+      rosterConfig.groups.forEach((grp) => {
+        const ws = activeWorkshop || workshops[0];
+        const { shiftKind } = getCellShift(ws, grp, d);
+        let text = 'استراحت';
+        if (shiftKind === 'DAY_12H') text = 'روزکار (۱۲س)';
+        else if (shiftKind === 'NIGHT_12H') text = 'شب‌کار (۱۲س)';
+        else if (shiftKind === 'SHIFT_24H') text = '۲۴ ساعته';
+        else if (shiftKind === 'EVENING_8H') text = 'عصرکار';
+        row.push(`"${text}"`);
+      });
+
+      csv += row.join(',') + '\n';
+    }
 
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `برنامه_شیفت_${reportTitle.replace(/\s+/g, '_')}_${selectedYear}_${selectedMonth}.csv`;
+    link.download = `گزارش_رسمی_شیفت_${selectedYear}_${selectedMonth}.csv`;
     link.click();
     URL.revokeObjectURL(url);
-    showToast('فایل اکسل (CSV) با موفقیت دانلود شد.');
   };
 
-  // Helper for cell badge styling matching photo
-  const getBadgeStyle = (val: string) => {
-    switch (val) {
-      case 'ر':
-        // Day shift: Bright yellow highlight from photo
-        return 'bg-amber-300 dark:bg-amber-400 text-slate-950 font-black border border-amber-500 shadow-xs';
-      case 'ش':
-        // Night shift: Sky/cyan or slate soft
-        return 'bg-sky-200 dark:bg-sky-300 text-sky-950 font-black border border-sky-400 shadow-xs';
-      case 'م':
-        // Leave
-        return 'bg-pink-300 text-pink-950 font-black border border-pink-500';
-      case 'ج':
-        // Swap
-        return 'bg-orange-300 text-orange-950 font-black border border-orange-500';
-      case 'اض':
-        // Overtime
-        return 'bg-purple-300 text-purple-950 font-black border border-purple-500';
-      case '۱':
-      case '۲':
-      default:
-        // Off day
-        return 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold border border-slate-300 dark:border-slate-700';
+  // Export PDF
+  const handleExportPdf = async () => {
+    if (!printAreaRef.current) return;
+    setIsExportingPdf(true);
+    try {
+      await exportElementToPdf(printAreaRef.current, {
+        filename: `گزارش_شیفت_${selectedYear}_${selectedMonth}.pdf`,
+        orientation: 'landscape',
+        format: 'a4',
+        scale: 2,
+      });
+    } catch (e) {
+      console.error('PDF export failed:', e);
+    } finally {
+      setIsExportingPdf(false);
     }
+  };
+
+  // Print direct
+  const handlePrint = () => {
+    window.print();
+  };
+
+  // Copy text summary
+  const handleCopyReport = () => {
+    let text = `📄 ${companyName}\n`;
+    text += `📋 گزارش رسمی نوبت‌کاری - ${MONTH_NAMES_FA[selectedMonth - 1]} ${toPersianDigits(selectedYear)}\n`;
+    text += `🏢 واحد: ${activeWorkshop ? activeWorkshop.name : 'تمام کارگاه‌ها'}\n`;
+    text += `------------------------------------\n`;
+    rosterConfig.groups.forEach((grp) => {
+      const stat = monthlyStats[grp.id] || { day: 0, night: 0, off: 0, hours: 0 };
+      text += `• ${grp.name}: ${toPersianDigits(stat.day)} روزکار | ${toPersianDigits(stat.night)} شب‌کار | ${toPersianDigits(stat.off)} استراحت | مجموع: ${toPersianDigits(stat.hours)} ساعت\n`;
+    });
+
+    navigator.clipboard.writeText(text);
+    setCopiedToast(true);
+    setTimeout(() => setCopiedToast(false), 2500);
   };
 
   return (
     <div className="space-y-4 text-right">
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed bottom-16 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white px-4 py-2.5 rounded-2xl shadow-2xl border border-slate-700 text-xs font-bold animate-in fade-in print:hidden">
-          {toastMessage}
+      {/* Top Action Toolbar (Hidden during browser print) */}
+      <div className="print:hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <span className="p-2 rounded-2xl bg-blue-50 dark:bg-blue-950 text-blue-900 dark:text-sky-400">
+              <FileSpreadsheet className="w-5 h-5" />
+            </span>
+            <div>
+              <h3 className="text-base font-black text-slate-900 dark:text-white">
+                گزارش رسمی نوبت‌کاری و کارکرد ماهانه (طرح استاندارد A4)
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                تراز دقیق شیفت‌ها، ساعات موظف، اسامی پرسنل هر گروه و بخش امضاهای اداری
+              </p>
+            </div>
+          </div>
         </div>
-      )}
 
-      {/* Top Toolbar (Hidden when printing!) */}
-      <div className="print:hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 sm:p-5 shadow-sm space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="p-2 rounded-2xl bg-amber-100 dark:bg-amber-950 text-amber-600 dark:text-amber-400">
-                <FileSpreadsheet className="w-5 h-5" />
+        {/* Action Controls */}
+        <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto justify-end">
+          {/* Workshop Selector */}
+          <select
+            value={selectedWorkshopId}
+            onChange={(e) => setSelectedWorkshopId(e.target.value)}
+            className="p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 cursor-pointer"
+          >
+            <option value="all">🏢 تمام کارگاه‌های مجتمع</option>
+            {workshops.map((ws) => (
+              <option key={ws.id} value={ws.id}>
+                {ws.name}
+              </option>
+            ))}
+          </select>
+
+          {/* Month Navigator */}
+          <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl border border-slate-200 dark:border-slate-700">
+            <button
+              onClick={handleNextMonth}
+              className="p-1 hover:bg-white dark:hover:bg-slate-700 rounded-xl transition cursor-pointer"
+              title="ماه بعد"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+            <span className="text-xs font-black px-2">
+              {MONTH_NAMES_FA[selectedMonth - 1]} {toPersianDigits(selectedYear)}
+            </span>
+            <button
+              onClick={handlePrevMonth}
+              className="p-1 hover:bg-white dark:hover:bg-slate-700 rounded-xl transition cursor-pointer"
+              title="ماه قبل"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Print A4 */}
+          <button
+            onClick={handlePrint}
+            className="px-3 py-2 rounded-xl bg-blue-900 hover:bg-blue-800 text-white text-xs font-black shadow-md transition flex items-center gap-1.5 cursor-pointer"
+            title="چاپ مستقیم با پرینتر (اندازه استاندارد A4 لندسکیپ)"
+          >
+            <Printer className="w-4 h-4" />
+            <span>چاپ A4</span>
+          </button>
+
+          {/* Download PDF */}
+          <button
+            onClick={handleExportPdf}
+            disabled={isExportingPdf}
+            className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black shadow-md transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            title="دانلود فایل PDF گزارش"
+          >
+            {isExportingPdf ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileDown className="w-4 h-4" />}
+            <span>PDF</span>
+          </button>
+
+          {/* Download CSV */}
+          <button
+            onClick={handleExportCsv}
+            className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow-md transition flex items-center gap-1.5 cursor-pointer"
+            title="دانلود فایل اکسل (CSV)"
+          >
+            <Download className="w-4 h-4" />
+            <span>اکسل</span>
+          </button>
+
+          {/* Copy Report */}
+          <button
+            onClick={handleCopyReport}
+            className="p-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition cursor-pointer"
+            title="کپی خلاصه گزارش"
+          >
+            {copiedToast ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+          </button>
+
+          {/* Close modal if applicable */}
+          {onClose && (
+            <button
+              onClick={onClose}
+              className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition cursor-pointer"
+              title="بستن پنجره گزارش"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* ========================================================================= */}
+      {/* THE OFFICIAL PRINTABLE REPORT SHEET (A4 Landscape Form)                   */}
+      {/* ========================================================================= */}
+      <div
+        ref={printAreaRef}
+        className="bg-white text-slate-900 border border-slate-300 rounded-3xl p-6 sm:p-8 shadow-sm space-y-6 print:border-none print:shadow-none print:p-0 print:m-0 print:rounded-none"
+        style={{ direction: 'rtl' }}
+      >
+        {/* REPORT HEADER */}
+        <div className="border-b-2 border-slate-900 pb-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 rounded-2xl bg-slate-900 text-white flex items-center justify-center font-black text-xl shadow-xs print:bg-black">
+              <Factory className="w-6 h-6" />
+            </div>
+            <div>
+              <h1 className="text-lg sm:text-xl font-black text-slate-950 tracking-tight">
+                {companyName}
+              </h1>
+              <h2 className="text-sm font-bold text-slate-700 mt-0.5">
+                گزارش رسمی برنامه نوبت‌کاری و کارکرد شیفت ({MONTH_NAMES_FA[selectedMonth - 1]} ماه {toPersianDigits(selectedYear)})
+              </h2>
+            </div>
+          </div>
+
+          <div className="text-xs space-y-1 text-slate-600 bg-slate-50 border border-slate-200 rounded-2xl p-3 print:bg-transparent print:border-slate-900">
+            <div>
+              <span className="font-bold text-slate-900">واحد / کارگاه: </span>
+              <span className="font-black text-blue-900">
+                {activeWorkshop ? activeWorkshop.name : 'کلیه ایستگاه‌ها و کارگاه‌های مجتمع'}
               </span>
+            </div>
+            {activeWorkshop?.managerName && (
               <div>
-                <h3 className="text-base font-black text-slate-900 dark:text-white">
-                  فرم رسمی گزارش نوبت‌کاری مجتمع (طرح چاپی استاندارد شرکت)
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  گزارش ماهیانه تفکیکی ایستگاه‌ها، شیفت‌های A, B, C, D، رانندگان و شماره تماس با امکان ویرایش دستی و چاپ A4
-                </p>
+                <span className="font-bold text-slate-900">سرپرست واحد: </span>
+                <span>{activeWorkshop.managerName}</span>
               </div>
-            </div>
-          </div>
-
-          {/* Action buttons */}
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={handleLoadPhotoTemplate}
-              className="flex items-center gap-1.5 px-3 py-2 bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-300 hover:bg-amber-100 rounded-xl text-xs font-bold border border-amber-300 dark:border-amber-700 transition cursor-pointer"
-              title="بارگذاری اسامی و شماره‌های سند مجتمع اصفهان"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>بارگذاری الگوی عکس (مرداد ۱۴۰۵)</span>
-            </button>
-
-            <button
-              onClick={handleExportPDF}
-              disabled={isExportingPdf}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-900 hover:bg-blue-800 text-white rounded-xl text-xs font-black shadow-md transition cursor-pointer disabled:opacity-50"
-              title="دانلود فایل PDF گزارش رسمی با ابعاد استاندارد A4 لندسکیپ"
-            >
-              {isExportingPdf ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <FileDown className="w-4 h-4" />
-              )}
-              <span>دانلود PDF (A4)</span>
-            </button>
-
-            <button
-              onClick={handlePrint}
-              className="flex items-center gap-1.5 px-3 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 transition cursor-pointer"
-              title="چاپ مستقیم با پرینتر مرورگر"
-            >
-              <Printer className="w-4 h-4" />
-              <span>چاپ پرینتر</span>
-            </button>
-
-            <button
-              onClick={handleExportCSV}
-              className="flex items-center gap-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>اکسل (CSV)</span>
-            </button>
-
-            <button
-              onClick={handleResetCurrentMonthManualShifts}
-              className="p-2 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition cursor-pointer"
-              title="بازنشانی تغییرات دستی این ماه به حالت خودکار"
-            >
-              <RotateCcw className="w-4 h-4" />
-            </button>
-
-            {onClose && (
-              <button
-                onClick={onClose}
-                className="p-2 text-slate-400 hover:text-slate-600 rounded-xl cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
             )}
+            <div className="flex items-center gap-4 pt-0.5">
+              <span>
+                <strong className="text-slate-900">شماره سند: </strong>
+                <span className="font-mono">{documentNumber}</span>
+              </span>
+              <span>
+                <strong className="text-slate-900">تاریخ صدور: </strong>
+                <span>{formatJalaliReadable(today)}</span>
+              </span>
+            </div>
           </div>
         </div>
 
-        {/* Month Selector & Controls */}
-        <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs font-bold text-slate-500">انتخاب ماه و سال گزارش:</span>
-            <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800 p-1 rounded-2xl border border-slate-200 dark:border-slate-700">
-              <button
-                onClick={handleNextMonth}
-                className="p-1.5 hover:bg-white dark:hover:bg-slate-700 rounded-xl transition cursor-pointer"
-                title="ماه بعد"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-
-              {/* Month Dropdown */}
-              <select
-                value={selectedMonth}
-                onChange={(e) => setSelectedMonth(parseInt(e.target.value, 10))}
-                className="bg-transparent text-xs font-black text-slate-900 dark:text-white px-2 py-1 cursor-pointer focus:outline-none"
-              >
-                {MONTH_NAMES_FA.map((m, idx) => (
-                  <option key={idx} value={idx + 1} className="dark:bg-slate-900">
-                    {m}
-                  </option>
-                ))}
-              </select>
-
-              {/* Year Dropdown */}
-              <select
-                value={selectedYear}
-                onChange={(e) => setSelectedYear(parseInt(e.target.value, 10))}
-                className="bg-transparent text-xs font-black text-slate-900 dark:text-white px-2 py-1 cursor-pointer focus:outline-none font-mono"
-              >
-                {[1403, 1404, 1405, 1406, 1407, 1408].map((y) => (
-                  <option key={y} value={y} className="dark:bg-slate-900">
-                    {toPersianDigits(y)}
-                  </option>
-                ))}
-              </select>
-
-              <button
-                onClick={handlePrevMonth}
-                className="p-1.5 hover:bg-white dark:hover:bg-slate-700 rounded-xl transition cursor-pointer"
-                title="ماه قبل"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-            </div>
-
-            <button
-              onClick={() => {
-                setSelectedYear(today.year);
-                setSelectedMonth(today.month);
-              }}
-              className="px-2.5 py-1 text-xs font-bold text-blue-600 hover:underline cursor-pointer"
-            >
-              ماه جاری ({MONTH_NAMES_FA[today.month - 1]} {toPersianDigits(today.year)})
-            </button>
-
-            {/* Single Workshop vs All Workshops Selector */}
-            <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl border border-slate-200 dark:border-slate-700">
-              <span className="text-[11px] font-bold text-slate-500 px-1.5">نحوه گزارش:</span>
-              <select
-                value={selectedStationFilter}
-                onChange={(e) => setSelectedStationFilter(e.target.value)}
-                className="bg-white dark:bg-slate-900 text-xs font-black text-slate-900 dark:text-white px-2 py-1 rounded-xl border border-slate-300 dark:border-slate-700 cursor-pointer"
-              >
-                <option value="all">🏢 تمام کارگاه‌ها / ایستگاه‌ها (جامع مجتمع)</option>
-                {stations.map((st, sIdx) => (
-                  <option key={sIdx} value={st.stationName}>
-                    📌 تک کارگاهی: {st.stationName}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {/* Quick Editing Toggles */}
-          <div className="flex items-center gap-2">
-            <button
-              onClick={handleSyncFromWorkshopsAndStaff}
-              className="flex items-center gap-1 px-3 py-1.5 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 text-blue-700 dark:text-sky-300 border border-blue-200 dark:border-blue-800 rounded-xl text-xs font-bold transition cursor-pointer"
-              title="بارگذاری اسامی و ساختار کارگاه‌ها از بخش مدیریت کارگاه‌ها"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>همگام‌سازی از کارگاه‌ها</span>
-            </button>
-
-            <button
-              onClick={() => setIsEditingStationsOpen(true)}
-              className="flex items-center gap-1 px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold transition cursor-pointer"
-            >
-              <Edit3 className="w-3.5 h-3.5 text-blue-500" />
-              <span>ویرایش ایستگاه‌ها و پرسنل ({toPersianDigits(stations.length)})</span>
-            </button>
-
-            <button
-              onClick={() => setIsEditingDriversOpen(true)}
-              className="flex items-center gap-1 px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold transition cursor-pointer"
-            >
-              <Phone className="w-3.5 h-3.5 text-emerald-500" />
-              <span>ویرایش رانندگان و شماره‌ها ({toPersianDigits(driverContacts.length)})</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Tip for manual edit */}
-        <div className="bg-amber-50/70 dark:bg-amber-950/30 p-2.5 rounded-2xl border border-amber-200 dark:border-amber-800/50 flex items-center justify-between text-xs text-amber-900 dark:text-amber-200">
-          <div className="flex items-center gap-2">
-            <HelpCircle className="w-4 h-4 text-amber-600 shrink-0" />
-            <span>
-              💡 <strong>ویرایش دستی:</strong> برای تغییر دستی هر شیفت در روز دلخواه، کافیست روی نماد آن روز در جدول کلیک کنید و بین «ر» روزکار، «ش» شب‌کار، «۱»، «۲»، «م» مرخصی، یا «اض» انتخاب نمایید.
+        {/* SECTION 1: SHIFT DEPLOYMENT & PERSONNEL (Real Workshop Staff, No Drivers!) */}
+        <div className="border border-slate-300 rounded-2xl p-4 bg-slate-50/70 print:bg-transparent space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-black text-slate-900 flex items-center gap-1.5">
+              <Users className="w-4 h-4 text-blue-900" />
+              <span>ترکیب و پرسنل تخصیص‌یافته به گروه‌های نوبت‌کاری</span>
+            </h3>
+            <span className="text-[11px] text-slate-500 font-bold">
+              نظام نوبت‌کاری استاندارد ۴ گروهی
             </span>
           </div>
-          <span className="text-[11px] font-mono text-amber-700 dark:text-amber-400">
-            شروع دوره: {selectedYear}/{String(selectedMonth).padStart(2, '0')}/01
-          </span>
-        </div>
-      </div>
 
-      {/* ========================================================= */}
-      {/* PRINTABLE OFFICIAL REPORT CANVAS (Landscape Styled) */}
-      {/* ========================================================= */}
-      <div ref={printableSheetRef} className="bg-white text-black p-4 sm:p-6 rounded-3xl border border-slate-300 shadow-sm print:p-0 print:border-none print:shadow-none print:rounded-none">
-        {/* Document Header (Identical to scan header) */}
-        <div className="border-2 border-black p-3 bg-amber-50/40 print:bg-transparent rounded-2xl mb-3">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 pt-1">
+            {rosterConfig.groups.map((grp) => {
+              const targetWorkshops = activeWorkshop ? [activeWorkshop] : workshops;
+              const groupStaff = staffList.filter(
+                (s) => targetWorkshops.some((w) => w.id === s.workshopId) && s.groupId === grp.id
+              );
+
+              return (
+                <div
+                  key={grp.id}
+                  className="bg-white border border-slate-300 rounded-xl p-2.5 text-xs space-y-1.5 shadow-2xs"
+                >
+                  <div className="flex items-center justify-between border-b border-slate-200 pb-1">
+                    <span className="font-black text-slate-900 flex items-center gap-1.5">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full"
+                        style={{ backgroundColor: grp.color || '#2563eb' }}
+                      />
+                      <span>{grp.name}</span>
+                    </span>
+                    <span className="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.2 rounded font-bold">
+                      {toPersianDigits(groupStaff.length)} نفر
+                    </span>
+                  </div>
+
+                  <div className="space-y-1 text-[11px] text-slate-700 min-h-[36px]">
+                    {groupStaff.length > 0 ? (
+                      groupStaff.map((st) => (
+                        <div key={st.id} className="flex items-center justify-between truncate">
+                          <span className="font-bold">{st.name}</span>
+                          <span className="text-[10px] text-slate-500">{st.role}</span>
+                        </div>
+                      ))
+                    ) : (
+                      <span className="text-[10px] text-slate-400 italic">بدون پرسنل ثبت‌شده</span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* SECTION 2: 31-DAY SHIFT MATRIX */}
+        <div className="space-y-2">
           <div className="flex items-center justify-between">
-            {/* Start Date */}
-            <div className="text-right">
-              <span className="text-sm font-black block">
-                شروع از تاریخ: {toPersianDigits(selectedYear)}/{toPersianDigits(String(selectedMonth).padStart(2, '0'))}/۰۱
+            <h3 className="text-xs font-black text-slate-900 flex items-center gap-1.5">
+              <Calendar className="w-4 h-4 text-blue-900" />
+              <span>جدول تقویم و شیفت‌های نوبت‌کاری در طول ماه</span>
+            </h3>
+            <div className="flex items-center gap-3 text-[11px] font-bold text-slate-600">
+              <span className="flex items-center gap-1">
+                <span className="w-2.5 h-2.5 rounded-xs bg-amber-200 border border-amber-500 inline-block" />
+                <span>☀️ روزکار (۱۲ ساعت)</span>
               </span>
-              <span className="text-[10px] text-slate-600 block mt-0.5">
-                ماه {MONTH_NAMES_FA[selectedMonth - 1]} سال {toPersianDigits(selectedYear)} (دوره ماهیانه {toPersianDigits(daysInMonth)} روز)
+              <span className="flex items-center gap-1">
+                <span className="w-2.5 h-2.5 rounded-xs bg-sky-200 border border-sky-500 inline-block" />
+                <span>🌙 شب‌کار (۱۲ ساعت)</span>
               </span>
-            </div>
-
-            {/* Center / Right Title */}
-            <div className="text-center flex-1">
-              <h1 className="text-base sm:text-xl font-black tracking-tight text-slate-950">
-                {reportTitle}
-              </h1>
-              <span className="text-[11px] font-bold text-slate-700">
-                جدول زمان‌بندی عملیات و نوبت‌کاری پیوسته مجتمع
+              <span className="flex items-center gap-1">
+                <span className="w-2.5 h-2.5 rounded-xs bg-slate-100 border border-slate-400 inline-block" />
+                <span>🌴 استراحت (آف)</span>
               </span>
-            </div>
-
-            {/* Shift legend stamp */}
-            <div className="text-left font-mono text-xs font-bold border border-black/30 p-1.5 rounded-lg bg-white">
-              <div className="text-[10px]">راهنما: <strong className="bg-amber-300 px-1 rounded">ر</strong>=روزکار | <strong className="bg-sky-200 px-1 rounded">ش</strong>=شب‌کار | <strong>۱, ۲</strong>=استراحت</div>
             </div>
           </div>
-        </div>
 
-        {/* ========================================================= */}
-        {/* TOP SECTION: Stations & Personnel Table (Right) + Day Matrix (Center) */}
-        {/* ========================================================= */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
-          {/* 1. Stations and Shift Personnel (5 Columns in Grid) */}
-          <div className="lg:col-span-5 space-y-2">
-            <div className="border border-black rounded-xl overflow-hidden shadow-xs">
-              <table className="w-full text-right text-xs border-collapse">
-                <thead>
-                  <tr className="bg-slate-100 border-b border-black text-center font-black text-[11px]">
-                    <th className="p-1.5 border-l border-black w-20">ایستگاه</th>
-                    <th className="p-1.5 border-l border-black bg-blue-50">شیفت A</th>
-                    <th className="p-1.5 border-l border-black bg-teal-50">شیفت B</th>
-                    <th className="p-1.5 border-l border-black bg-amber-50">شیفت C</th>
-                    <th className="p-1.5 bg-purple-50">شیفت D</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-black/40 text-[11px]">
-                  {displayedStations.map((st, sIdx) => (
-                    <tr key={sIdx} className="hover:bg-slate-50">
-                      <td className="p-2 font-black bg-slate-50 border-l border-black text-center align-middle">
-                        {st.stationName}
-                      </td>
-                      <td className="p-1.5 border-l border-black align-top">
-                        <div className="space-y-0.5">
-                          {st.shiftA.map((name, i) => (
-                            <div key={i} className="font-bold text-slate-900">
-                              {name}
-                            </div>
-                          ))}
-                        </div>
-                      </td>
-                      <td className="p-1.5 border-l border-black align-top">
-                        <div className="space-y-0.5">
-                          {st.shiftB.map((name, i) => (
-                            <div key={i} className="font-bold text-slate-900">
-                              {name}
-                            </div>
-                          ))}
-                        </div>
-                      </td>
-                      <td className="p-1.5 border-l border-black align-top">
-                        <div className="space-y-0.5">
-                          {st.shiftC.map((name, i) => (
-                            <div key={i} className="font-bold text-slate-900">
-                              {name}
-                            </div>
-                          ))}
-                        </div>
-                      </td>
-                      <td className="p-1.5 align-top">
-                        <div className="space-y-0.5">
-                          {st.shiftD.map((name, i) => (
-                            <div key={i} className="font-bold text-slate-900">
-                              {name}
-                            </div>
-                          ))}
-                        </div>
-                      </td>
-                    </tr>
+          <div className="overflow-x-auto border border-slate-300 rounded-2xl">
+            <table className="w-full text-right text-xs border-collapse">
+              <thead>
+                <tr className="bg-slate-100 border-b border-slate-300 font-black text-slate-800 text-[11px]">
+                  <th className="p-2 text-center w-12 border-l border-slate-300">روز</th>
+                  <th className="p-2 text-center w-24 border-l border-slate-300">روز هفته</th>
+                  {rosterConfig.groups.map((grp) => (
+                    <th key={grp.id} className="p-2 text-center border-l border-slate-300 last:border-l-0">
+                      <div className="flex items-center justify-center gap-1.5">
+                        <span
+                          className="w-2 h-2 rounded-full"
+                          style={{ backgroundColor: grp.color || '#2563eb' }}
+                        />
+                        <span>{grp.name}</span>
+                      </div>
+                    </th>
                   ))}
-                </tbody>
-              </table>
-            </div>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 text-[11px]">
+                {Array.from({ length: daysInMonth }).map((_, idx) => {
+                  const day = idx + 1;
+                  const weekday =
+                    WEEKDAY_NAMES_FA[
+                      getWeekdayIndex({
+                        year: selectedYear,
+                        month: selectedMonth,
+                        day,
+                      })
+                    ];
+                  const isFriday = weekday === 'جمعه';
 
-            {/* Drivers Summary Box on the left side */}
-            <div className="border border-black rounded-xl p-2.5 bg-slate-50 text-xs space-y-1.5">
-              <div className="flex items-center justify-between border-b border-black/20 pb-1 font-black">
-                <span>ناوگان سرویس و رانندگان مجتمع:</span>
-                <span className="text-[10px] text-slate-600">پوشش ایاب و ذهاب ۲۴س</span>
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                {drivers.map((drv, i) => (
-                  <span
-                    key={i}
-                    className="px-2 py-0.5 bg-white border border-slate-300 rounded-lg font-black text-[11px]"
-                  >
-                    {drv}
-                  </span>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* 2. Monthly Shift Schedule Table (7 Columns in Grid) */}
-          <div className="lg:col-span-7">
-            <div className="border border-black rounded-xl overflow-x-auto shadow-xs">
-              <table className="w-full text-center text-xs border-collapse">
-                <thead>
-                  <tr className="bg-slate-200 border-b border-black font-black text-[11px]">
-                    <th className="p-1.5 border-l border-black w-24">تاریخ</th>
-                    <th className="p-1.5 border-l border-black w-20">روز</th>
-                    <th className="p-1.5 border-l border-black bg-blue-100 text-blue-950 font-black">
-                      شیفت A
-                    </th>
-                    <th className="p-1.5 border-l border-black bg-teal-100 text-teal-950 font-black">
-                      شیفت B
-                    </th>
-                    <th className="p-1.5 border-l border-black bg-amber-100 text-amber-950 font-black">
-                      شیفت C
-                    </th>
-                    <th className="p-1.5 bg-purple-100 text-purple-950 font-black">
-                      شیفت D
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-black/30 text-xs">
-                  {Array.from({ length: daysInMonth }).map((_, idx) => {
-                    const day = idx + 1;
-                    const weekday =
-                      WEEKDAY_NAMES_FA[
-                        getWeekdayIndex({
-                          year: selectedYear,
-                          month: selectedMonth,
-                          day,
-                        })
-                      ];
-                    const isFriday = weekday === 'جمعه';
-
-                    const valA = getShiftValue(day, 'A');
-                    const valB = getShiftValue(day, 'B');
-                    const valC = getShiftValue(day, 'C');
-                    const valD = getShiftValue(day, 'D');
-
-                    return (
-                      <tr
-                        key={day}
-                        className={`hover:bg-amber-50/50 transition-colors ${
-                          isFriday ? 'bg-rose-50/60 font-black' : ''
+                  return (
+                    <tr
+                      key={day}
+                      className={isFriday ? 'bg-rose-50/60 print:bg-slate-100/60' : 'hover:bg-slate-50'}
+                    >
+                      <td className="p-1.5 text-center font-mono font-bold border-l border-slate-300">
+                        {toPersianDigits(day)}
+                      </td>
+                      <td
+                        className={`p-1.5 text-center font-bold border-l border-slate-300 ${
+                          isFriday ? 'text-rose-700 font-black' : 'text-slate-600'
                         }`}
                       >
-                        {/* Date column (e.g. 1405/05/01) */}
-                        <td className="p-1 border-l border-black font-mono text-[11px] font-bold text-slate-800">
-                          {toPersianDigits(selectedYear)}/{toPersianDigits(String(selectedMonth).padStart(2, '0'))}/{toPersianDigits(String(day).padStart(2, '0'))}
-                        </td>
+                        {weekday}
+                      </td>
 
-                        {/* Weekday name */}
-                        <td
-                          className={`p-1 border-l border-black text-[11px] font-bold ${
-                            isFriday ? 'text-rose-600' : 'text-slate-700'
-                          }`}
-                        >
-                          {weekday}
-                        </td>
+                      {rosterConfig.groups.map((grp) => {
+                        const targetWs = activeWorkshop || workshops[0];
+                        const { shiftKind } = getCellShift(targetWs, grp, day);
 
-                        {/* Shift A */}
-                        <td className="p-1 border-l border-black">
-                          <button
-                            type="button"
-                            onClick={() => setEditingCell({ day, shiftKey: 'A' })}
-                            className={`w-7 h-7 mx-auto rounded flex items-center justify-center cursor-pointer transition active:scale-95 ${getBadgeStyle(
-                              valA
-                            )}`}
-                            title="کلیک جهت ویرایش دستی شیفت A"
+                        let badgeBg = 'bg-slate-100 text-slate-700 border-slate-300';
+                        let label = 'استراحت';
+                        if (shiftKind === 'DAY_12H') {
+                          badgeBg = 'bg-amber-100 text-amber-950 border-amber-400 font-black';
+                          label = '☀️ روزکار (۱۲س)';
+                        } else if (shiftKind === 'NIGHT_12H') {
+                          badgeBg = 'bg-sky-100 text-sky-950 border-sky-400 font-black';
+                          label = '🌙 شب‌کار (۱۲س)';
+                        } else if (shiftKind === 'SHIFT_24H') {
+                          badgeBg = 'bg-blue-100 text-blue-950 border-blue-400 font-black';
+                          label = '🚒 ۲۴ ساعته';
+                        } else if (shiftKind === 'EVENING_8H') {
+                          badgeBg = 'bg-orange-100 text-orange-950 border-orange-400 font-black';
+                          label = 'عصرکار';
+                        }
+
+                        return (
+                          <td
+                            key={grp.id}
+                            className="p-1.5 text-center border-l border-slate-300 last:border-l-0"
                           >
-                            {valA}
-                          </button>
-                        </td>
-
-                        {/* Shift B */}
-                        <td className="p-1 border-l border-black">
-                          <button
-                            type="button"
-                            onClick={() => setEditingCell({ day, shiftKey: 'B' })}
-                            className={`w-7 h-7 mx-auto rounded flex items-center justify-center cursor-pointer transition active:scale-95 ${getBadgeStyle(
-                              valB
-                            )}`}
-                            title="کلیک جهت ویرایش دستی شیفت B"
-                          >
-                            {valB}
-                          </button>
-                        </td>
-
-                        {/* Shift C */}
-                        <td className="p-1 border-l border-black">
-                          <button
-                            type="button"
-                            onClick={() => setEditingCell({ day, shiftKey: 'C' })}
-                            className={`w-7 h-7 mx-auto rounded flex items-center justify-center cursor-pointer transition active:scale-95 ${getBadgeStyle(
-                              valC
-                            )}`}
-                            title="کلیک جهت ویرایش دستی شیفت C"
-                          >
-                            {valC}
-                          </button>
-                        </td>
-
-                        {/* Shift D */}
-                        <td className="p-1">
-                          <button
-                            type="button"
-                            onClick={() => setEditingCell({ day, shiftKey: 'D' })}
-                            className={`w-7 h-7 mx-auto rounded flex items-center justify-center cursor-pointer transition active:scale-95 ${getBadgeStyle(
-                              valD
-                            )}`}
-                            title="کلیک جهت ویرایش دستی شیفت D"
-                          >
-                            {valD}
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                            <span
+                              className={`inline-block px-2.5 py-0.5 rounded-md text-[10px] border ${badgeBg}`}
+                            >
+                              {label}
+                            </span>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         </div>
 
-        {/* ========================================================= */}
-        {/* BOTTOM SECTION: Phone Contacts Table & Signatures */}
-        {/* ========================================================= */}
-        <div className="mt-4 pt-3 border-t-2 border-black grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-          {/* Driver contact table */}
-          <div className="md:col-span-8">
-            <div className="border border-black rounded-xl overflow-hidden text-xs">
-              <table className="w-full text-right border-collapse">
-                <thead>
-                  <tr className="bg-slate-200 border-b border-black text-[11px] font-black">
-                    <th className="p-1.5 border-l border-black">ردیف</th>
-                    <th className="p-1.5 border-l border-black">نام و نام خانوادگی</th>
-                    <th className="p-1.5 border-l border-black">سمت / مسئولیت</th>
-                    <th className="p-1.5 text-center">شماره همراه تماس اضطراری</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-black/30 text-[11px]">
-                  {driverContacts.map((c, i) => (
-                    <tr key={c.id || i} className="hover:bg-slate-50">
-                      <td className="p-1.5 border-l border-black text-center font-mono font-bold text-slate-500">
-                        {toPersianDigits(i + 1)}
+        {/* SECTION 3: MONTHLY STATISTICAL BALANCE */}
+        <div className="border border-slate-300 rounded-2xl p-4 bg-slate-50/70 print:bg-transparent space-y-2.5">
+          <h3 className="text-xs font-black text-slate-900 flex items-center gap-1.5">
+            <CheckCircle2 className="w-4 h-4 text-emerald-700" />
+            <span>تراز آماری کارکرد و ساعات موظف ماهانه گروه‌ها</span>
+          </h3>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-right text-xs border-collapse">
+              <thead>
+                <tr className="bg-white border-b border-slate-300 font-bold text-slate-700 text-[11px]">
+                  <th className="p-2 border-l border-slate-300">گروه نوبت‌کاری</th>
+                  <th className="p-2 text-center border-l border-slate-300">تعداد نوبت روزکار ☀️</th>
+                  <th className="p-2 text-center border-l border-slate-300">تعداد نوبت شب‌کار 🌙</th>
+                  <th className="p-2 text-center border-l border-slate-300">ایام استراحت 🌴</th>
+                  <th className="p-2 text-center border-l border-slate-300">جمع ساعات موظف ⏱️</th>
+                  <th className="p-2 text-center">تعداد پرسنل</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 text-[11px]">
+                {rosterConfig.groups.map((grp) => {
+                  const stat = monthlyStats[grp.id] || { day: 0, night: 0, off: 0, hours: 0, staffCount: 0 };
+                  return (
+                    <tr key={grp.id} className="bg-white">
+                      <td className="p-2 font-black text-slate-900 border-l border-slate-300 flex items-center gap-1.5">
+                        <span
+                          className="w-2.5 h-2.5 rounded-full"
+                          style={{ backgroundColor: grp.color || '#2563eb' }}
+                        />
+                        <span>{grp.name}</span>
                       </td>
-                      <td className="p-1.5 border-l border-black font-black text-slate-900">{c.name}</td>
-                      <td className="p-1.5 border-l border-black font-bold text-slate-700">{c.role}</td>
-                      <td className="p-1.5 text-center font-mono font-black text-slate-900 dir-ltr">
-                        {c.phone}
+                      <td className="p-2 text-center font-bold text-amber-800 border-l border-slate-300 font-mono">
+                        {toPersianDigits(stat.day)} نوبت
+                      </td>
+                      <td className="p-2 text-center font-bold text-sky-800 border-l border-slate-300 font-mono">
+                        {toPersianDigits(stat.night)} نوبت
+                      </td>
+                      <td className="p-2 text-center font-bold text-slate-600 border-l border-slate-300 font-mono">
+                        {toPersianDigits(stat.off)} روز
+                      </td>
+                      <td className="p-2 text-center font-black text-slate-950 border-l border-slate-300 font-mono">
+                        {toPersianDigits(stat.hours)} ساعت
+                      </td>
+                      <td className="p-2 text-center font-bold text-slate-600 font-mono">
+                        {toPersianDigits(stat.staffCount)} نفر
                       </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* SECTION 4: OFFICIAL SIGN-OFF & APPROVAL BLOCKS */}
+        <div className="border-t-2 border-slate-900 pt-4 grid grid-cols-3 gap-4 text-xs">
+          <div className="border border-slate-300 rounded-xl p-3 bg-white space-y-3">
+            <div className="font-black text-slate-900 border-b border-slate-200 pb-1 text-center">
+              تنظیم‌کننده / سرپرست شیفت
+            </div>
+            <div className="text-[11px] text-slate-600 space-y-1">
+              <div>نام و نام خانوادگی: ..............</div>
+              <div>تاریخ: ..............................</div>
+              <div className="h-10 border-b border-dashed border-slate-300 mt-2">امضاء:</div>
             </div>
           </div>
 
-          {/* Official Signature Box */}
-          <div className="md:col-span-4 border border-black rounded-xl p-3 bg-slate-50 text-xs space-y-4">
-            <div className="text-center font-black border-b border-black/20 pb-1">
-              تاییدیه و دستور سرپرست شیفت مجتمع
+          <div className="border border-slate-300 rounded-xl p-3 bg-white space-y-3">
+            <div className="font-black text-slate-900 border-b border-slate-200 pb-1 text-center">
+              تأیید سرپرست کارگاه / واحد
             </div>
-            <div className="flex justify-between text-[11px] text-slate-700 pt-4">
-              <div>
-                <span>نام سرپرست شیفت:</span>
-                <strong className="block text-slate-950 font-black mt-1">مهندس ناظر</strong>
-              </div>
-              <div className="text-left">
-                <span>امضاء و تاریخ:</span>
-                <div className="h-8 border-b border-dashed border-black/40 mt-1 w-24"></div>
-              </div>
+            <div className="text-[11px] text-slate-600 space-y-1">
+              <div>نام و نام خانوادگی: {activeWorkshop?.managerName || '..............'}</div>
+              <div>تاریخ: ..............................</div>
+              <div className="h-10 border-b border-dashed border-slate-300 mt-2">امضاء:</div>
+            </div>
+          </div>
+
+          <div className="border border-slate-300 rounded-xl p-3 bg-white space-y-3">
+            <div className="font-black text-slate-900 border-b border-slate-200 pb-1 text-center">
+              تصویب مدیر امور اداری و منابع انسانی
+            </div>
+            <div className="text-[11px] text-slate-600 space-y-1">
+              <div>نام و نام خانوادگی: ..............</div>
+              <div>تاریخ: ..............................</div>
+              <div className="h-10 border-b border-dashed border-slate-300 mt-2">امضاء و مهر:</div>
             </div>
           </div>
         </div>
       </div>
-
-      {/* ========================================================= */}
-      {/* POPUP: MANUAL CELL EDIT MODAL ("خودشم بتونه دستی") */}
-      {/* ========================================================= */}
-      {editingCell && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in print:hidden">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 w-full max-w-sm border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4 text-right">
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-              <h4 className="text-sm font-black text-slate-900 dark:text-white">
-                تغییر دستی شیفت {editingCell.shiftKey} (روز {toPersianDigits(editingCell.day)}{' '}
-                {MONTH_NAMES_FA[selectedMonth - 1]})
-              </h4>
-              <button
-                onClick={() => setEditingCell(null)}
-                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              کد شیفت مورد نظر را برای این روز انتخاب کنید یا نماد دلخواه بنویسید:
-            </p>
-
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => handleUpdateShiftCell(editingCell.day, editingCell.shiftKey, 'ر')}
-                className="p-2.5 rounded-xl bg-amber-300 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
-              >
-                <span>ر (روزکار)</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleUpdateShiftCell(editingCell.day, editingCell.shiftKey, 'ش')}
-                className="p-2.5 rounded-xl bg-sky-200 hover:bg-sky-300 text-sky-950 font-black text-xs flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
-              >
-                <span>ش (شب‌کار)</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleUpdateShiftCell(editingCell.day, editingCell.shiftKey, '۱')}
-                className="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-800 dark:text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <span>۱ (استراحت اول)</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleUpdateShiftCell(editingCell.day, editingCell.shiftKey, '۲')}
-                className="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-800 dark:text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <span>۲ (استراحت دوم / آف)</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleUpdateShiftCell(editingCell.day, editingCell.shiftKey, 'م')}
-                className="p-2.5 rounded-xl bg-pink-100 dark:bg-pink-950 text-pink-700 dark:text-pink-300 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <span>م (مرخصی)</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleUpdateShiftCell(editingCell.day, editingCell.shiftKey, 'اض')}
-                className="p-2.5 rounded-xl bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <span>اض (اضافه‌کاری)</span>
-              </button>
-            </div>
-
-            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setEditingCell(null)}
-                className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-pointer"
-              >
-                بستن
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================= */}
-      {/* POPUP: EDIT STATIONS & PERSONNEL MODAL */}
-      {/* ========================================================= */}
-      {isEditingStationsOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-in fade-in print:hidden">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 w-full max-w-2xl border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4 text-right max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-              <div className="flex items-center gap-2">
-                <Building2 className="w-5 h-5 text-blue-500" />
-                <h4 className="text-sm font-black text-slate-900 dark:text-white">
-                  ویرایش ایستگاه‌ها و اسامی پرسنل شیفت‌های A, B, C, D
-                </h4>
-              </div>
-              <button
-                onClick={() => setIsEditingStationsOpen(false)}
-                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-3">
-              {stations.map((st, sIdx) => (
-                <div
-                  key={sIdx}
-                  className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2.5"
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-black text-slate-500">ایستگاه #{toPersianDigits(sIdx + 1)}:</span>
-                      <input
-                        type="text"
-                        value={st.stationName}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setStations((prev) =>
-                            prev.map((item, idx) => (idx === sIdx ? { ...item, stationName: val } : item))
-                          );
-                        }}
-                        className="px-2.5 py-1 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl text-xs font-black text-slate-900 dark:text-white"
-                      />
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (stations.length <= 1) {
-                          alert('حداقل یک ایستگاه باید ثبت باشد.');
-                          return;
-                        }
-                        setStations((prev) => prev.filter((_, idx) => idx !== sIdx));
-                      }}
-                      className="text-rose-500 hover:text-rose-700 p-1 text-xs flex items-center gap-1 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>حذف</span>
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
-                    <div>
-                      <label className="text-[11px] font-bold text-blue-600 dark:text-blue-400 block mb-1">
-                        شیفت A (با کاما جدا کنید):
-                      </label>
-                      <input
-                        type="text"
-                        value={st.shiftA.join(', ')}
-                        onChange={(e) => {
-                          const arr = e.target.value.split(/[,،]/).map((s) => s.trim()).filter(Boolean);
-                          setStations((prev) =>
-                            prev.map((item, idx) => (idx === sIdx ? { ...item, shiftA: arr } : item))
-                          );
-                        }}
-                        className="w-full px-2 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="text-[11px] font-bold text-teal-600 dark:text-teal-400 block mb-1">
-                        شیفت B:
-                      </label>
-                      <input
-                        type="text"
-                        value={st.shiftB.join(', ')}
-                        onChange={(e) => {
-                          const arr = e.target.value.split(/[,،]/).map((s) => s.trim()).filter(Boolean);
-                          setStations((prev) =>
-                            prev.map((item, idx) => (idx === sIdx ? { ...item, shiftB: arr } : item))
-                          );
-                        }}
-                        className="w-full px-2 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="text-[11px] font-bold text-amber-600 dark:text-amber-400 block mb-1">
-                        شیفت C:
-                      </label>
-                      <input
-                        type="text"
-                        value={st.shiftC.join(', ')}
-                        onChange={(e) => {
-                          const arr = e.target.value.split(/[,،]/).map((s) => s.trim()).filter(Boolean);
-                          setStations((prev) =>
-                            prev.map((item, idx) => (idx === sIdx ? { ...item, shiftC: arr } : item))
-                          );
-                        }}
-                        className="w-full px-2 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="text-[11px] font-bold text-purple-600 dark:text-purple-400 block mb-1">
-                        شیفت D:
-                      </label>
-                      <input
-                        type="text"
-                        value={st.shiftD.join(', ')}
-                        onChange={(e) => {
-                          const arr = e.target.value.split(/[,،]/).map((s) => s.trim()).filter(Boolean);
-                          setStations((prev) =>
-                            prev.map((item, idx) => (idx === sIdx ? { ...item, shiftD: arr } : item))
-                          );
-                        }}
-                        className="w-full px-2 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs"
-                      />
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
-              <button
-                type="button"
-                onClick={() => {
-                  const newSt: StationPersonnelGroup = {
-                    stationName: `ایستگاه ${stations.length + 1}`,
-                    shiftA: ['پرسنل جدید'],
-                    shiftB: ['پرسنل جدید'],
-                    shiftC: ['پرسنل جدید'],
-                    shiftD: ['پرسنل جدید'],
-                  };
-                  setStations((prev) => [...prev, newSt]);
-                }}
-                className="flex items-center gap-1 px-3 py-1.5 bg-blue-50 dark:bg-blue-950 text-blue-900 dark:text-sky-300 rounded-xl text-xs font-bold cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                <span>+ افزودن ایستگاه جدید</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setIsEditingStationsOpen(false);
-                  showToast('تغییرات ایستگاه‌ها و پرسنل ذخیره شد.');
-                }}
-                className="px-5 py-2 bg-blue-900 hover:bg-blue-800 text-white rounded-xl text-xs font-black shadow cursor-pointer"
-              >
-                تایید و اعمال
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================= */}
-      {/* POPUP: EDIT DRIVERS & CONTACTS MODAL */}
-      {/* ========================================================= */}
-      {isEditingDriversOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-in fade-in print:hidden">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 w-full max-w-xl border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4 text-right max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-              <div className="flex items-center gap-2">
-                <Phone className="w-5 h-5 text-emerald-500" />
-                <h4 className="text-sm font-black text-slate-900 dark:text-white">
-                  ویرایش لیست رانندگان و شماره‌های تماس سرویس
-                </h4>
-              </div>
-              <button
-                onClick={() => setIsEditingDriversOpen(false)}
-                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-xs font-black text-slate-700 dark:text-slate-300 block">
-                اسامی رانندگان سرویس (با کاما جدا کنید):
-              </label>
-              <input
-                type="text"
-                value={drivers.join(', ')}
-                onChange={(e) => {
-                  const arr = e.target.value.split(/[,،]/).map((s) => s.trim()).filter(Boolean);
-                  setDrivers(arr);
-                }}
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-900 dark:text-white"
-              />
-            </div>
-
-            <div className="space-y-2 pt-2">
-              <label className="text-xs font-black text-slate-700 dark:text-slate-300 block">
-                جدول شماره‌های همراه آقایان و رانندگان:
-              </label>
-              {driverContacts.map((item, idx) => (
-                <div key={item.id || idx} className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    placeholder="نام"
-                    value={item.name}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setDriverContacts((prev) =>
-                        prev.map((c, i) => (i === idx ? { ...c, name: val } : c))
-                      );
-                    }}
-                    className="flex-1 px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-black"
-                  />
-                  <input
-                    type="text"
-                    placeholder="سمت (راننده ون / سرویس)"
-                    value={item.role}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setDriverContacts((prev) =>
-                        prev.map((c, i) => (i === idx ? { ...c, role: val } : c))
-                      );
-                    }}
-                    className="flex-1 px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold"
-                  />
-                  <input
-                    type="text"
-                    placeholder="شماره تماس"
-                    value={item.phone}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setDriverContacts((prev) =>
-                        prev.map((c, i) => (i === idx ? { ...c, phone: val } : c))
-                      );
-                    }}
-                    className="flex-1 px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono text-center"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setDriverContacts((prev) => prev.filter((_, i) => i !== idx))}
-                    className="p-1.5 text-rose-500 hover:text-rose-700 rounded-lg cursor-pointer"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              ))}
-
-              <button
-                type="button"
-                onClick={() => {
-                  const newContact: DriverContactItem = {
-                    id: `dc-${Date.now()}`,
-                    name: 'شخص جدید',
-                    role: 'راننده سرویس',
-                    phone: '09130000000',
-                  };
-                  setDriverContacts((prev) => [...prev, newContact]);
-                }}
-                className="flex items-center gap-1 text-xs font-bold text-blue-600 dark:text-sky-400 hover:underline pt-1 cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>+ افزودن شماره تماس جدید</span>
-              </button>
-            </div>
-
-            <div className="flex justify-end pt-3 border-t border-slate-100 dark:border-slate-800">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsEditingDriversOpen(false);
-                  showToast('لیست رانندگان و شماره‌های تماس ذخیره شد.');
-                }}
-                className="px-5 py-2 bg-blue-900 hover:bg-blue-800 text-white rounded-xl text-xs font-black shadow cursor-pointer"
-              >
-                تایید و اعمال
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

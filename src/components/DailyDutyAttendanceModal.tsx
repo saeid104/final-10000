@@ -52,9 +52,9 @@ interface DailyDutyAttendanceModalProps {
 export const DailyDutyAttendanceModal: React.FC<DailyDutyAttendanceModalProps> = ({
   isOpen,
   onClose,
-  workshops,
-  staffList,
-  workshopOverrides,
+  workshops = [],
+  staffList = [],
+  workshopOverrides = [],
   rosterConfig = DEFAULT_ROSTER_CONFIG,
   initialDate,
 }) => {

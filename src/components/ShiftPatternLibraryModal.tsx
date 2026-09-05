@@ -132,11 +132,31 @@ export const ShiftPatternLibraryModal: React.FC<ShiftPatternLibraryModalProps> =
 
   // Save new custom pattern
   const handleSaveNewPattern = () => {
-    if (!newPatternName.trim() || newPatternSequence.length === 0) return;
+    const trimmedName = newPatternName.trim();
+    if (!trimmedName || newPatternSequence.length === 0) return;
+
+    // Check duplicate name
+    const existingName = patterns.find(
+      (p) => p.name.trim().toLowerCase() === trimmedName.toLowerCase()
+    );
+    if (existingName) {
+      showToast(`الگویی با نام «${existingName.name}» از قبل وجود دارد. لطفاً نام دیگری انتخاب کنید.`);
+      return;
+    }
+
+    // Check duplicate sequence
+    const currentSeq = newPatternSequence.join('-');
+    const existingSeq = patterns.find(
+      (p) => p.sequence.join('-') === currentSeq
+    );
+    if (existingSeq) {
+      showToast(`این توالی با الگوی «${existingSeq.name}» یکسان است و نیازی به ثبت الگوی تکراری نیست.`);
+      return;
+    }
 
     const pattern: CustomShiftPattern = {
       id: `pat-${Date.now()}`,
-      name: newPatternName.trim(),
+      name: trimmedName,
       description: newPatternDesc.trim() || undefined,
       sequence: [...newPatternSequence],
       cycleLength: newPatternSequence.length,

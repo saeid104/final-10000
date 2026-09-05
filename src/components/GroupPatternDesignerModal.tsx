@@ -190,9 +190,33 @@ export const GroupPatternDesignerModal: React.FC<GroupPatternDesignerModalProps>
       return null;
     }
 
+    // 1. Validation: Prevent duplicate pattern by name
+    const trimmedName = customName.trim();
+    const existingPatternByName = patterns.find(
+      (p) => p.name.trim().toLowerCase() === trimmedName.toLowerCase()
+    );
+    if (existingPatternByName) {
+      const msg = `الگویی با نام «${existingPatternByName.name}» از قبل در کتابخانه موجود است. لطفاً یک نام جدید و غیرتکراری وارد کنید.`;
+      setErrorMessage(msg);
+      showToast(msg);
+      return null;
+    }
+
+    // 2. Validation: Prevent duplicate pattern by identical sequence
+    const currentSeqStr = customSequence.join('-');
+    const existingPatternBySeq = patterns.find(
+      (p) => p.sequence.join('-') === currentSeqStr
+    );
+    if (existingPatternBySeq) {
+      const msg = `این توالی دقیقاً با الگوی موجود «${existingPatternBySeq.name}» در کتابخانه یکسان است و نیازی به ثبت مجدد الگوی تکراری نیست.`;
+      setErrorMessage(msg);
+      showToast(msg);
+      return null;
+    }
+
     const newPattern: CustomShiftPattern = {
       id: `pat-custom-${Date.now()}`,
-      name: customName.trim(),
+      name: trimmedName,
       description: customDesc.trim() || `الگوی سفارشی ${toPersianDigits(customSequence.length)} روزه`,
       sequence: [...customSequence],
       cycleLength: customSequence.length,

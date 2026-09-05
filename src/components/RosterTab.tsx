@@ -1,47 +1,29 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Building2,
   Calendar,
+  Layers,
+  FileSpreadsheet,
+  Award,
+  Users,
+  Sparkles,
+  Printer,
   ChevronLeft,
   ChevronRight,
-  Sun,
-  Moon,
-  Clock,
-  Check,
-  Printer,
-  Download,
-  Copy,
-  CalendarDays,
-  Sparkles,
-  Factory,
-  Wrench,
-  Package,
-  FlaskConical,
-  Users,
-  FileSpreadsheet,
+  Info,
 } from 'lucide-react';
 import {
   GroupRosterConfig,
-  GroupShiftKind,
-  ShiftGroup,
   Workshop,
   WorkshopStaffMember,
   WorkshopDayOverride,
 } from '../types';
-import {
-  getTodayJalali,
-  MONTH_NAMES_FA,
-  WEEKDAY_NAMES_FA,
-  getDaysInJalaliMonth,
-  getWeekdayIndex,
-  toPersianDigits,
-} from '../utils/jalali';
-import {
-  getGroupShiftForDate,
-  DEFAULT_ROSTER_CONFIG,
-} from '../utils/rosterCalculator';
-import { WorkshopsAndGroupsTab } from './WorkshopsAndGroupsTab';
+import { getTodayJalali, toPersianDigits } from '../utils/jalali';
+import { DEFAULT_ROSTER_CONFIG } from '../utils/rosterCalculator';
+import { PersonnelMonthlyMatrix } from './PersonnelMonthlyMatrix';
+import { WorkshopManagementPanel } from './WorkshopManagementPanel';
 import { OfficialMonthlyShiftReport } from './OfficialMonthlyShiftReport';
+import { PersonnelIndividualReport } from './PersonnelIndividualReport';
 
 const STORAGE_WORKSHOPS_KEY = 'shiftyar_workshops_list';
 const STORAGE_STAFF_KEY = 'shiftyar_workshop_staff_list';
@@ -107,36 +89,19 @@ interface RosterTabProps {
   onUpdateConfig: (newConfig: GroupRosterConfig) => void;
   myGroupId?: string;
   onSetMyGroupId?: (groupId: string) => void;
-  profiles?: any[];
-  dayOverrides?: any[];
-  onSaveOverride?: (override: any) => void;
-  onDeleteOverride?: (id: string) => void;
   onImportShiftsToPersonal?: (groupId: string) => void;
 }
 
 export const RosterTab: React.FC<RosterTabProps> = ({
-  config,
+  config = DEFAULT_ROSTER_CONFIG,
   onUpdateConfig,
-  myGroupId = 'group-a',
 }) => {
   const today = getTodayJalali();
   const [currentYear, setCurrentYear] = useState(today.year);
   const [currentMonth, setCurrentMonth] = useState(today.month);
 
-  // Clean 2-tab view: 'calendar' vs 'settings'
-  const [activeTab, setActiveTab] = useState<'calendar' | 'settings'>('calendar');
-
-  // Workshop Filter: 'all' or specific workshop ID
-  const [selectedWorkshopId, setSelectedWorkshopId] = useState<string>('all');
-
-  // Selected Day for Daily Inspector
-  const [selectedDay, setSelectedDay] = useState<number>(today.day);
-
-  // Copy status message toast
-  const [copiedToast, setCopiedToast] = useState(false);
-
-  // Official Report Modal State
-  const [isOfficialReportOpen, setIsOfficialReportOpen] = useState(false);
+  // Clean 3 Main Tabs: 'matrix' (تقویم ماتریسی ماهانه) | 'structure' (کارگاه‌ها، گروه‌ها و پرسنل) | 'reports' (مرکز گزارش‌ها)
+  const [mainTab, setMainTab] = useState<'matrix' | 'structure' | 'reports'>('matrix');
 
   // State: Workshops
   const [workshops, setWorkshops] = useState<Workshop[]>(() => {
@@ -158,7 +123,7 @@ export const RosterTab: React.FC<RosterTabProps> = ({
     }
   });
 
-  // State: Individual Overrides
+  // State: Individual Overrides (leaves, swaps, overtime)
   const [workshopOverrides, setWorkshopOverrides] = useState<WorkshopDayOverride[]>(() => {
     try {
       const saved =
@@ -169,6 +134,13 @@ export const RosterTab: React.FC<RosterTabProps> = ({
       return [];
     }
   });
+
+  // Individual Report Modal state
+  const [individualReportStaff, setIndividualReportStaff] = useState<WorkshopStaffMember | null>(null);
+  const [isIndividualReportOpen, setIsIndividualReportOpen] = useState(false);
+
+  // Official Report Modal state
+  const [isOfficialReportModalOpen, setIsOfficialReportModalOpen] = useState(false);
 
   // Sync state to LocalStorage
   useEffect(() => {
@@ -183,8 +155,6 @@ export const RosterTab: React.FC<RosterTabProps> = ({
     localStorage.setItem('shiftyar_workshop_overrides_v2', JSON.stringify(workshopOverrides));
     localStorage.setItem(STORAGE_WORKSHOP_OVERRIDES_KEY, JSON.stringify(workshopOverrides));
   }, [workshopOverrides]);
-
-  const daysInMonth = getDaysInJalaliMonth(currentYear, currentMonth);
 
   // Workshop CRUD Handlers
   const handleSaveWorkshop = (ws: Workshop) => {
@@ -203,7 +173,6 @@ export const RosterTab: React.FC<RosterTabProps> = ({
     setWorkshops((prev) => prev.filter((w) => w.id !== wsId));
     setStaffList((prev) => prev.filter((s) => s.workshopId !== wsId));
     setWorkshopOverrides((prev) => prev.filter((o) => o.workshopId !== wsId));
-    if (selectedWorkshopId === wsId) setSelectedWorkshopId('all');
   };
 
   const handleSaveStaff = (staff: WorkshopStaffMember) => {
@@ -223,9 +192,14 @@ export const RosterTab: React.FC<RosterTabProps> = ({
     setWorkshopOverrides((prev) => prev.filter((o) => o.staffId !== staffId));
   };
 
-  const handleSaveOverride = (override: WorkshopDayOverride) => {
+  // Override Save Handler (supports bidirectional swaps!)
+  const handleSaveOverride = (
+    override: WorkshopDayOverride,
+    linkedOverride?: WorkshopDayOverride
+  ) => {
     setWorkshopOverrides((prev) => {
-      const filtered = prev.filter(
+      // Remove existing overrides on the same day for requester
+      let next = prev.filter(
         (o) =>
           !(
             o.staffId === override.staffId &&
@@ -234,12 +208,34 @@ export const RosterTab: React.FC<RosterTabProps> = ({
             Number(o.jalaliDay) === Number(override.jalaliDay)
           )
       );
-      return [...filtered, override];
+
+      // If there's a linked substitute override (e.g. mutual swap or leave substitute)
+      if (linkedOverride) {
+        next = next.filter(
+          (o) =>
+            !(
+              o.staffId === linkedOverride.staffId &&
+              Number(o.jalaliYear) === Number(linkedOverride.jalaliYear) &&
+              Number(o.jalaliMonth) === Number(linkedOverride.jalaliMonth) &&
+              Number(o.jalaliDay) === Number(linkedOverride.jalaliDay)
+            )
+        );
+        next.push(linkedOverride);
+      }
+
+      next.push(override);
+      return next;
     });
   };
 
-  const handleDeleteOverride = (overrideId: string) => {
-    setWorkshopOverrides((prev) => prev.filter((o) => o.id !== overrideId));
+  const handleDeleteOverride = (overrideId: string, linkedOverrideId?: string) => {
+    setWorkshopOverrides((prev) =>
+      prev.filter(
+        (o) =>
+          o.id !== overrideId &&
+          (!linkedOverrideId || (o.id !== linkedOverrideId && o.linkedOverrideId !== overrideId))
+      )
+    );
   };
 
   // Month navigation
@@ -261,585 +257,266 @@ export const RosterTab: React.FC<RosterTabProps> = ({
     }
   };
 
-  // Active workshop object
-  const activeWorkshop = useMemo(() => {
-    if (selectedWorkshopId === 'all') return null;
-    return workshops.find((w) => w.id === selectedWorkshopId) || null;
-  }, [workshops, selectedWorkshopId]);
-
-  // Compute shift and staff for a workshop, group, and day
-  const getCellShift = (ws: Workshop, group: ShiftGroup, day: number) => {
-    const targetDate = { year: currentYear, month: currentMonth, day };
-
-    let effectiveGroup: ShiftGroup = { ...group };
-    if (ws.defaultPatternId && !group.patternId) {
-      effectiveGroup.patternId = ws.defaultPatternId;
-    }
-
-    const shiftKind = getGroupShiftForDate(config, effectiveGroup, targetDate);
-    const members = staffList.filter((s) => s.workshopId === ws.id && s.groupId === group.id);
-
-    return { shiftKind, members };
+  const handleGoToToday = () => {
+    setCurrentYear(today.year);
+    setCurrentMonth(today.month);
   };
 
-  // Daily Inspector details
-  const inspectorWeekday = WEEKDAY_NAMES_FA[
-    getWeekdayIndex({ year: currentYear, month: currentMonth, day: selectedDay })
-  ];
-
-  // Which groups are on Day and Night shifts today
-  const dailyDutySummary = useMemo(() => {
-    const targetWorkshops = activeWorkshop ? [activeWorkshop] : workshops;
-    const dayDuties: { wsName: string; groupName: string; staffNames: string[] }[] = [];
-    const nightDuties: { wsName: string; groupName: string; staffNames: string[] }[] = [];
-
-    targetWorkshops.forEach((ws) => {
-      config.groups.forEach((grp) => {
-        const res = getCellShift(ws, grp, selectedDay);
-        const staffNames = res.members.map((m) => m.name);
-        if (res.shiftKind === 'DAY_12H') {
-          dayDuties.push({ wsName: ws.name, groupName: grp.name, staffNames });
-        } else if (res.shiftKind === 'NIGHT_12H') {
-          nightDuties.push({ wsName: ws.name, groupName: grp.name, staffNames });
-        }
-      });
-    });
-
-    return { dayDuties, nightDuties };
-  }, [activeWorkshop, workshops, config, selectedDay, currentYear, currentMonth, staffList]);
-
-  // Monthly summary stats for active workshop
-  const monthlySummary = useMemo(() => {
-    const targetWorkshops = activeWorkshop ? [activeWorkshop] : workshops;
-    let totalDayShifts = 0;
-    let totalNightShifts = 0;
-    let totalOffDays = 0;
-
-    targetWorkshops.forEach((ws) => {
-      config.groups.forEach((grp) => {
-        for (let d = 1; d <= daysInMonth; d++) {
-          const { shiftKind } = getCellShift(ws, grp, d);
-          if (shiftKind === 'DAY_12H') totalDayShifts++;
-          else if (shiftKind === 'NIGHT_12H') totalNightShifts++;
-          else totalOffDays++;
-        }
-      });
-    });
-
-    const count = Math.max(1, targetWorkshops.length * config.groups.length);
-    return {
-      avgDay: Math.round(totalDayShifts / count),
-      avgNight: Math.round(totalNightShifts / count),
-      avgOff: Math.round(totalOffDays / count),
-      avgHours: Math.round(((totalDayShifts + totalNightShifts) * 12) / count),
-    };
-  }, [activeWorkshop, workshops, config, currentYear, currentMonth, daysInMonth, staffList]);
-
-  // Copy today's shift summary
-  const handleCopyDaySummary = () => {
-    let text = `📋 برنامه نوبت‌کاری - ${inspectorWeekday} ${toPersianDigits(selectedDay)} ${MONTH_NAMES_FA[currentMonth - 1]} ${toPersianDigits(currentYear)}\n`;
-    text += `🏢 واحد: ${activeWorkshop ? activeWorkshop.name : 'تمام کارگاه‌های مجتمع'}\n`;
-    text += `------------------------------------\n`;
-
-    if (dailyDutySummary.dayDuties.length > 0) {
-      text += `☀️ شیفت روزکار:\n`;
-      dailyDutySummary.dayDuties.forEach((d) => {
-        text += `  • ${d.wsName}: ${d.groupName} ${d.staffNames.length > 0 ? `(${d.staffNames.join('، ')})` : ''}\n`;
-      });
-    }
-
-    if (dailyDutySummary.nightDuties.length > 0) {
-      text += `🌙 شیفت شب‌کار:\n`;
-      dailyDutySummary.nightDuties.forEach((d) => {
-        text += `  • ${d.wsName}: ${d.groupName} ${d.staffNames.length > 0 ? `(${d.staffNames.join('، ')})` : ''}\n`;
-      });
-    }
-
-    navigator.clipboard.writeText(text);
-    setCopiedToast(true);
-    setTimeout(() => setCopiedToast(false), 2500);
-  };
-
-  // Export Excel CSV
-  const handleExportCsv = () => {
-    let csv = '\uFEFF';
-    csv += `"برنامه نوبت‌کاری کارگاه‌ها - ${MONTH_NAMES_FA[currentMonth - 1]} ${toPersianDigits(currentYear)}"\n`;
-    csv += `"واحد: ${activeWorkshop ? activeWorkshop.name : 'تمام کارگاه‌ها'}"\n\n`;
-
-    const headers = ['تاریخ', 'روز هفته'];
-    if (activeWorkshop) {
-      config.groups.forEach((grp) => headers.push(`گروه ${grp.name}`));
-    } else {
-      workshops.forEach((ws) => headers.push(`${ws.name} (روز / شب)`));
-    }
-    csv += headers.map((h) => `"${h}"`).join(',') + '\n';
-
-    for (let d = 1; d <= daysInMonth; d++) {
-      const wIdx = getWeekdayIndex({ year: currentYear, month: currentMonth, day: d });
-      const row = [
-        `${currentYear}/${String(currentMonth).padStart(2, '0')}/${String(d).padStart(2, '0')}`,
-        WEEKDAY_NAMES_FA[wIdx],
-      ];
-
-      if (activeWorkshop) {
-        config.groups.forEach((grp) => {
-          const { shiftKind } = getCellShift(activeWorkshop, grp, d);
-          let label = 'استراحت';
-          if (shiftKind === 'DAY_12H') label = 'روزکار';
-          else if (shiftKind === 'NIGHT_12H') label = 'شب‌کار';
-          row.push(`"${label}"`);
-        });
-      } else {
-        workshops.forEach((ws) => {
-          const dayGrp = config.groups.find((g) => getCellShift(ws, g, d).shiftKind === 'DAY_12H');
-          const nightGrp = config.groups.find((g) => getCellShift(ws, g, d).shiftKind === 'NIGHT_12H');
-          row.push(`"روز: ${dayGrp?.name || '-'} | شب: ${nightGrp?.name || '-'}"`);
-        });
-      }
-      csv += row.join(',') + '\n';
-    }
-
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `نوبت_کاری_${currentYear}_${currentMonth}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+  const handleOpenIndividualReport = (staff: WorkshopStaffMember) => {
+    setIndividualReportStaff(staff);
+    setIsIndividualReportOpen(true);
   };
 
   return (
-    <div className="space-y-4 text-right">
-      {/* Toast */}
-      {copiedToast && (
-        <div className="fixed bottom-16 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white px-4 py-2 rounded-2xl shadow-xl text-xs font-bold border border-slate-700 animate-in fade-in">
-          برنامه شیفت با موفقیت در کلیپ‌بورد کپی شد.
-        </div>
-      )}
-
-      {/* TOP HEADER & LIGHTWEIGHT NAVIGATION */}
-      <div className="bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <span className="p-2.5 rounded-2xl bg-blue-50 dark:bg-blue-950 text-blue-900 dark:text-sky-400">
-              <Factory className="w-5 h-5" />
-            </span>
-            <div>
-              <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
-                نوبت‌کاری کارگاه‌ها و ایستگاه‌ها
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                تقویم جامع ماهانه، استعلام شیفت بلادرنگ و گزارش رسمی سازمانی
-              </p>
-            </div>
+    <div className="space-y-5 text-right max-w-7xl mx-auto pb-16">
+      {/* Top Main Navigation Bar */}
+      <div className="bg-white dark:bg-slate-900 rounded-3xl p-3 sm:p-4 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row items-center justify-between gap-4">
+        {/* Title */}
+        <div className="flex items-center gap-3 w-full md:w-auto">
+          <div className="p-3 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white shadow-md">
+            <Building2 className="w-6 h-6" />
+          </div>
+          <div>
+            <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
+              سامانه نوبت‌کاری گروهی و کارگاه‌ها
+            </h1>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              مدیریت کارگاه‌ها، الگوهای شیفت، جابه‌جایی دوطرفه، مرخصی و کارنامه رسمی
+            </p>
           </div>
         </div>
 
-        {/* View Switcher & Action Buttons */}
-        <div className="flex items-center gap-2 flex-wrap w-full md:w-auto justify-end">
-          {/* View Switcher Tabs */}
-          <div className="bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl flex items-center gap-1 border border-slate-200 dark:border-slate-700">
-            <button
-              onClick={() => setActiveTab('calendar')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-black transition cursor-pointer flex items-center gap-1.5 ${
-                activeTab === 'calendar'
-                  ? 'bg-white dark:bg-slate-700 text-blue-900 dark:text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
-              }`}
-            >
-              <CalendarDays className="w-3.5 h-3.5" />
-              <span>تقویم و استعلام شیفت</span>
-            </button>
-            <button
-              onClick={() => setActiveTab('settings')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-black transition cursor-pointer flex items-center gap-1.5 ${
-                activeTab === 'settings'
-                  ? 'bg-white dark:bg-slate-700 text-blue-900 dark:text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
-              }`}
-            >
-              <Users className="w-3.5 h-3.5" />
-              <span>مدیریت کارگاه‌ها و پرسنل</span>
-            </button>
-          </div>
-
-          {/* Print Official A4 Report Button */}
+        {/* 3 Main Tabs Switcher */}
+        <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-700 w-full md:w-auto justify-center">
           <button
-            onClick={() => setIsOfficialReportOpen(true)}
-            className="px-3.5 py-2 rounded-xl bg-blue-900 hover:bg-blue-800 text-white text-xs font-black shadow-md transition flex items-center gap-1.5 cursor-pointer"
-            title="چاپ فرم رسمی A4 نوبت‌کاری با امضاهای اداری"
+            onClick={() => setMainTab('matrix')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
+              mainTab === 'matrix'
+                ? 'bg-white dark:bg-slate-900 text-purple-700 dark:text-purple-300 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+            }`}
           >
-            <Printer className="w-4 h-4" />
-            <span>چاپ گزارش رسمی A4</span>
+            <Calendar className="w-4 h-4 text-purple-600" />
+            <span>تقویم ماهانه پرسنل</span>
           </button>
 
-          {/* Export CSV */}
           <button
-            onClick={handleExportCsv}
-            className="p-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition cursor-pointer"
-            title="دانلود فایل اکسل (CSV)"
+            onClick={() => setMainTab('structure')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
+              mainTab === 'structure'
+                ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-300 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+            }`}
           >
-            <Download className="w-4 h-4" />
+            <Layers className="w-4 h-4 text-blue-600" />
+            <span>کارگاه‌ها و پرسنل ({toPersianDigits(workshops.length)})</span>
+          </button>
+
+          <button
+            onClick={() => setMainTab('reports')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
+              mainTab === 'reports'
+                ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-300 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+            }`}
+          >
+            <Award className="w-4 h-4 text-emerald-600" />
+            <span>کارنامه و گزارش‌ها</span>
           </button>
         </div>
       </div>
 
       {/* ========================================================================= */}
-      {/* MODE 1: CALENDAR & LIVE SHIFT INSPECTOR                                  */}
+      {/* TAB 1: PERSONNEL MONTHLY MATRIX                                          */}
       {/* ========================================================================= */}
-      {activeTab === 'calendar' && (
-        <div className="space-y-4">
-          {/* WORKSHOP HORIZONTAL PILLS (Effortless 1-click filtering) */}
-          <div className="bg-white dark:bg-slate-900 rounded-2xl p-2 border border-slate-200 dark:border-slate-800 shadow-2xs flex items-center gap-1.5 overflow-x-auto">
-            <button
-              onClick={() => setSelectedWorkshopId('all')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-black whitespace-nowrap transition cursor-pointer flex items-center gap-1.5 ${
-                selectedWorkshopId === 'all'
-                  ? 'bg-blue-900 text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              <Building2 className="w-3.5 h-3.5" />
-              <span>همه کارگاه‌ها ({toPersianDigits(workshops.length)})</span>
-            </button>
+      {mainTab === 'matrix' && (
+        <PersonnelMonthlyMatrix
+          workshops={workshops}
+          staffList={staffList}
+          workshopOverrides={workshopOverrides}
+          rosterConfig={config}
+          currentYear={currentYear}
+          currentMonth={currentMonth}
+          onPrevMonth={handlePrevMonth}
+          onNextMonth={handleNextMonth}
+          onGoToToday={handleGoToToday}
+          onSaveOverride={handleSaveOverride}
+          onDeleteOverride={handleDeleteOverride}
+          onOpenIndividualReport={handleOpenIndividualReport}
+        />
+      )}
 
-            {workshops.map((ws) => (
-              <button
-                key={ws.id}
-                onClick={() => setSelectedWorkshopId(ws.id)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer flex items-center gap-1.5 ${
-                  selectedWorkshopId === ws.id
-                    ? 'bg-blue-900 text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-                }`}
-              >
-                <span
-                  className="w-2 h-2 rounded-full"
-                  style={{ backgroundColor: ws.color || '#2563eb' }}
-                />
-                <span>{ws.name}</span>
-              </button>
-            ))}
-          </div>
+      {/* ========================================================================= */}
+      {/* TAB 2: STRUCTURE (WORKSHOPS, GROUPS & STAFF)                             */}
+      {/* ========================================================================= */}
+      {mainTab === 'structure' && (
+        <WorkshopManagementPanel
+          workshops={workshops}
+          staffList={staffList}
+          rosterConfig={config}
+          onSaveWorkshop={handleSaveWorkshop}
+          onDeleteWorkshop={handleDeleteWorkshop}
+          onSaveStaff={handleSaveStaff}
+          onDeleteStaff={handleDeleteStaff}
+          onUpdateRosterConfig={onUpdateConfig}
+        />
+      )}
 
-          {/* COMPACT DAILY SHIFT INSPECTOR (Sleek, light, takes minimal space) */}
-          <div className="bg-slate-50 dark:bg-slate-850 rounded-2xl p-3 sm:p-4 border border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3 shadow-2xs">
-            {/* Date Navigator */}
-            <div className="flex items-center gap-2 flex-wrap">
-              <div className="flex items-center gap-1 bg-white dark:bg-slate-800 rounded-xl p-1 border border-slate-200 dark:border-slate-700 shadow-2xs">
-                <button
-                  onClick={() => setSelectedDay((d) => Math.max(1, d - 1))}
-                  disabled={selectedDay <= 1}
-                  className="p-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg disabled:opacity-30 cursor-pointer"
-                  title="روز قبل"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-                <span className="text-xs font-black px-2 text-slate-800 dark:text-white">
-                  {inspectorWeekday} {toPersianDigits(selectedDay)} {MONTH_NAMES_FA[currentMonth - 1]}
-                </span>
-                <button
-                  onClick={() => setSelectedDay((d) => Math.min(daysInMonth, d + 1))}
-                  disabled={selectedDay >= daysInMonth}
-                  className="p-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg disabled:opacity-30 cursor-pointer"
-                  title="روز بعد"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-              </div>
-
-              {selectedDay !== today.day && (
-                <button
-                  onClick={() => {
-                    setCurrentYear(today.year);
-                    setCurrentMonth(today.month);
-                    setSelectedDay(today.day);
-                  }}
-                  className="text-[11px] font-bold text-blue-900 dark:text-sky-400 bg-white dark:bg-slate-800 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 cursor-pointer"
-                >
-                  برو به امروز
-                </button>
-              )}
-            </div>
-
-            {/* Active shifts status preview */}
-            <div className="flex items-center gap-3 flex-wrap text-xs">
-              <div className="flex items-center gap-1.5 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/50 px-2.5 py-1 rounded-xl">
-                <Sun className="w-3.5 h-3.5 text-amber-600" />
-                <span className="font-bold text-slate-700 dark:text-slate-300">روزکار:</span>
-                <span className="font-black text-amber-900 dark:text-amber-300">
-                  {dailyDutySummary.dayDuties.length > 0
-                    ? dailyDutySummary.dayDuties.map((d) => d.groupName).join('، ')
-                    : 'ندارد'}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-1.5 bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800/50 px-2.5 py-1 rounded-xl">
-                <Moon className="w-3.5 h-3.5 text-sky-600" />
-                <span className="font-bold text-slate-700 dark:text-slate-300">شب‌کار:</span>
-                <span className="font-black text-sky-900 dark:text-sky-300">
-                  {dailyDutySummary.nightDuties.length > 0
-                    ? dailyDutySummary.nightDuties.map((d) => d.groupName).join('، ')
-                    : 'ندارد'}
-                </span>
+      {/* ========================================================================= */}
+      {/* TAB 3: REPORTS & SCORECARDS HUB                                          */}
+      {/* ========================================================================= */}
+      {mainTab === 'reports' && (
+        <div className="space-y-6">
+          {/* Quick Choice Banner */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Option A: Comprehensive Workshop Monthly Report (A4 Printable) */}
+            <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4 flex flex-col justify-between">
+              <div className="space-y-2">
+                <div className="p-3 rounded-2xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-300 w-fit">
+                  <FileSpreadsheet className="w-6 h-6" />
+                </div>
+                <h3 className="text-base font-black text-slate-900 dark:text-white">
+                  گزارش رسمی و تراز ماهانه کارگاه (قطع افقی A4)
+                </h3>
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  تولید جدول جامع شیفت ماهانه کل پرسنل و ایستگاه‌ها با سربرگ اداری، تراز ساعات کاری،
+                  محل امضای سرپرست کارگاه و مدیر منابع انسانی جهت بایگانی و حقوق و دستمزد.
+                </p>
               </div>
 
               <button
-                onClick={handleCopyDaySummary}
-                className="px-2.5 py-1 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-[11px] font-bold border border-slate-200 dark:border-slate-700 transition flex items-center gap-1 cursor-pointer"
-                title="کپی خلاصه شیفت امروز برای پیام‌رسان‌ها"
+                onClick={() => setIsOfficialReportModalOpen(true)}
+                className="w-full py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black transition flex items-center justify-center gap-2 cursor-pointer shadow-md"
               >
-                <Copy className="w-3.5 h-3.5" />
-                <span>کپی وضعیت</span>
-              </button>
-            </div>
-          </div>
-
-          {/* MONTH NAVIGATION BAR & STATS PILLS */}
-          <div className="bg-white dark:bg-slate-900 rounded-2xl p-3 border border-slate-200 dark:border-slate-800 shadow-2xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            {/* Month Switcher */}
-            <div className="flex items-center gap-1">
-              <button
-                onClick={handleNextMonth}
-                className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition cursor-pointer"
-                title="ماه بعد"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-              <span className="text-sm font-black px-2 text-slate-900 dark:text-white">
-                {MONTH_NAMES_FA[currentMonth - 1]} {toPersianDigits(currentYear)}
-              </span>
-              <button
-                onClick={handlePrevMonth}
-                className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition cursor-pointer"
-                title="ماه قبل"
-              >
-                <ChevronLeft className="w-4 h-4" />
+                <Printer className="w-4 h-4" />
+                <span>مشاهده و چاپ گزارش رسمی کارگاه (A4)</span>
               </button>
             </div>
 
-            {/* Quick Monthly Stats Badges */}
-            <div className="flex items-center gap-2 text-xs flex-wrap">
-              <span className="bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-300 px-2.5 py-1 rounded-xl font-bold border border-amber-200 dark:border-amber-800/40">
-                ☀️ روزکار: {toPersianDigits(monthlySummary.avgDay)} نوبت
-              </span>
-              <span className="bg-sky-50 dark:bg-sky-950/30 text-sky-900 dark:text-sky-300 px-2.5 py-1 rounded-xl font-bold border border-sky-200 dark:border-sky-800/40">
-                🌙 شب‌کار: {toPersianDigits(monthlySummary.avgNight)} نوبت
-              </span>
-              <span className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-2.5 py-1 rounded-xl font-bold border border-slate-200 dark:border-slate-700">
-                🌴 استراحت: {toPersianDigits(monthlySummary.avgOff)} روز
-              </span>
-            </div>
-          </div>
+            {/* Option B: Individual Personnel Scorecards */}
+            <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4 flex flex-col justify-between">
+              <div className="space-y-2">
+                <div className="p-3 rounded-2xl bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-300 w-fit">
+                  <Award className="w-6 h-6" />
+                </div>
+                <h3 className="text-base font-black text-slate-900 dark:text-white">
+                  کارنامه و گزارش انفرادی پرسنل
+                </h3>
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  صدور کارنامه ماهانه به تفکیک هر پرسنل شامل تقویم ۳۰ روزه، تعداد شیفت‌های روز و شب،
+                  مجموع ساعات اضافه‌کاری، مرخصی‌های استفاده‌شده و سوابق جابه‌جایی نوبت.
+                </p>
+              </div>
 
-          {/* ========================================================= */}
-          {/* THE 31-DAY SHIFT MATRIX                                   */}
-          {/* ========================================================= */}
-          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
-            <div className="overflow-x-auto">
-              {activeWorkshop ? (
-                /* VIEW A: SPECIFIC WORKSHOP (Columns are Group A, B, C, D) */
-                <table className="w-full text-right text-xs border-collapse">
-                  <thead>
-                    <tr className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-[11px] font-black text-slate-700 dark:text-slate-300">
-                      <th className="p-3 text-center w-14">روز</th>
-                      <th className="p-3 text-center w-24">روز هفته</th>
-                      {config.groups.map((grp) => (
-                        <th key={grp.id} className="p-3 text-center">
-                          <div className="flex items-center justify-center gap-1.5">
-                            <span
-                              className="w-2.5 h-2.5 rounded-full"
-                              style={{ backgroundColor: grp.color || '#2563eb' }}
-                            />
-                            <span>{grp.name}</span>
-                          </div>
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-[11px]">
-                    {Array.from({ length: daysInMonth }).map((_, idx) => {
-                      const day = idx + 1;
-                      const weekday =
-                        WEEKDAY_NAMES_FA[
-                          getWeekdayIndex({ year: currentYear, month: currentMonth, day })
-                        ];
-                      const isFriday = weekday === 'جمعه';
-                      const isSelected = selectedDay === day;
-
-                      return (
-                        <tr
-                          key={day}
-                          onClick={() => setSelectedDay(day)}
-                          className={`cursor-pointer transition ${
-                            isSelected
-                              ? 'bg-blue-50/70 dark:bg-blue-950/40 ring-1 ring-blue-500/30'
-                              : isFriday
-                              ? 'bg-rose-50/40 dark:bg-rose-950/10'
-                              : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/40'
-                          }`}
-                        >
-                          <td className="p-2 text-center font-mono font-bold text-slate-700 dark:text-slate-300">
-                            {toPersianDigits(day)}
-                          </td>
-                          <td
-                            className={`p-2 text-center font-bold ${
-                              isFriday ? 'text-rose-600 font-black' : 'text-slate-500 dark:text-slate-400'
-                            }`}
-                          >
-                            {weekday}
-                          </td>
-
-                          {config.groups.map((grp) => {
-                            const { shiftKind, members } = getCellShift(activeWorkshop, grp, day);
-                            let badgeStyle = 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700';
-                            let label = 'استراحت';
-                            if (shiftKind === 'DAY_12H') {
-                              badgeStyle = 'bg-amber-100 text-amber-950 border-amber-300 font-black dark:bg-amber-950/50 dark:text-amber-200';
-                              label = '☀️ روزکار';
-                            } else if (shiftKind === 'NIGHT_12H') {
-                              badgeStyle = 'bg-sky-100 text-sky-950 border-sky-300 font-black dark:bg-sky-950/50 dark:text-sky-200';
-                              label = '🌙 شب‌کار';
-                            }
-
-                            return (
-                              <td key={grp.id} className="p-2 text-center">
-                                <span className={`inline-block px-2.5 py-0.5 rounded-md border text-[10px] ${badgeStyle}`}>
-                                  {label}
-                                </span>
-                              </td>
-                            );
-                          })}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+              {staffList.length > 0 ? (
+                <div className="flex items-center gap-2">
+                  <select
+                    id="select-staff-report"
+                    className="flex-1 p-2.5 rounded-2xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold"
+                    defaultValue={staffList[0].id}
+                    onChange={(e) => {
+                      const st = staffList.find((s) => s.id === e.target.value);
+                      if (st) handleOpenIndividualReport(st);
+                    }}
+                  >
+                    <option value="">-- انتخاب پرسنل جهت صدور کارنامه --</option>
+                    {staffList.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} ({s.role})
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    onClick={() => {
+                      const selectEl = document.getElementById('select-staff-report') as HTMLSelectElement;
+                      const selectedId = selectEl?.value || staffList[0].id;
+                      const target = staffList.find((s) => s.id === selectedId) || staffList[0];
+                      handleOpenIndividualReport(target);
+                    }}
+                    className="px-4 py-2.5 rounded-2xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-black transition cursor-pointer shadow-md shrink-0"
+                  >
+                    صدور
+                  </button>
+                </div>
               ) : (
-                /* VIEW B: ALL WORKSHOPS COMPARATIVE MATRIX (Columns are Workshops!) */
-                <table className="w-full text-right text-xs border-collapse">
-                  <thead>
-                    <tr className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-[11px] font-black text-slate-700 dark:text-slate-300">
-                      <th className="p-3 text-center w-14">روز</th>
-                      <th className="p-3 text-center w-24">روز هفته</th>
-                      {workshops.map((ws) => (
-                        <th key={ws.id} className="p-3 text-center">
-                          <div className="flex items-center justify-center gap-1.5">
-                            <span
-                              className="w-2.5 h-2.5 rounded-full"
-                              style={{ backgroundColor: ws.color || '#2563eb' }}
-                            />
-                            <span>{ws.name}</span>
-                          </div>
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-[11px]">
-                    {Array.from({ length: daysInMonth }).map((_, idx) => {
-                      const day = idx + 1;
-                      const weekday =
-                        WEEKDAY_NAMES_FA[
-                          getWeekdayIndex({ year: currentYear, month: currentMonth, day })
-                        ];
-                      const isFriday = weekday === 'جمعه';
-                      const isSelected = selectedDay === day;
-
-                      return (
-                        <tr
-                          key={day}
-                          onClick={() => setSelectedDay(day)}
-                          className={`cursor-pointer transition ${
-                            isSelected
-                              ? 'bg-blue-50/70 dark:bg-blue-950/40 ring-1 ring-blue-500/30'
-                              : isFriday
-                              ? 'bg-rose-50/40 dark:bg-rose-950/10'
-                              : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/40'
-                          }`}
-                        >
-                          <td className="p-2 text-center font-mono font-bold text-slate-700 dark:text-slate-300">
-                            {toPersianDigits(day)}
-                          </td>
-                          <td
-                            className={`p-2 text-center font-bold ${
-                              isFriday ? 'text-rose-600 font-black' : 'text-slate-500 dark:text-slate-400'
-                            }`}
-                          >
-                            {weekday}
-                          </td>
-
-                          {workshops.map((ws) => {
-                            const dayGrp = config.groups.find(
-                              (g) => getCellShift(ws, g, day).shiftKind === 'DAY_12H'
-                            );
-                            const nightGrp = config.groups.find(
-                              (g) => getCellShift(ws, g, day).shiftKind === 'NIGHT_12H'
-                            );
-
-                            return (
-                              <td key={ws.id} className="p-2 text-center">
-                                <div className="flex items-center justify-center gap-1 text-[10px]">
-                                  {dayGrp && (
-                                    <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-950 border border-amber-300 font-bold dark:bg-amber-950/40 dark:text-amber-300">
-                                      ☀️ {dayGrp.name}
-                                    </span>
-                                  )}
-                                  {nightGrp && (
-                                    <span className="px-2 py-0.5 rounded bg-sky-100 text-sky-950 border border-sky-300 font-bold dark:bg-sky-950/40 dark:text-sky-300">
-                                      🌙 {nightGrp.name}
-                                    </span>
-                                  )}
-                                  {!dayGrp && !nightGrp && (
-                                    <span className="text-slate-400 text-[10px]">استراحت</span>
-                                  )}
-                                </div>
-                              </td>
-                            );
-                          })}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                <p className="text-xs text-slate-400">ابتدا در تب کارگاه‌ها، پرسنل را تعریف کنید.</p>
               )}
+            </div>
+          </div>
+
+          {/* Quick Personnel Quick-View Table for Reports */}
+          <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+            <h4 className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-2">
+              <Users className="w-4 h-4 text-slate-500" />
+              <span>فهرست پرسنل جهت صدور سریع کارنامه فردی:</span>
+            </h4>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              {staffList.map((st) => {
+                const ws = workshops.find((w) => w.id === st.workshopId);
+                const grp = config.groups.find((g) => g.id === st.groupId);
+
+                return (
+                  <div
+                    key={st.id}
+                    onClick={() => handleOpenIndividualReport(st)}
+                    className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-850 hover:bg-purple-50 dark:hover:bg-purple-950/40 border border-slate-200 dark:border-slate-800 hover:border-purple-300 transition cursor-pointer flex items-center justify-between group"
+                  >
+                    <div>
+                      <div className="text-xs font-black text-slate-900 dark:text-white group-hover:text-purple-700 dark:group-hover:text-purple-300">
+                        {st.name}
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        {st.role} • گروه {grp?.name || 'سازمانی'}
+                      </div>
+                    </div>
+                    <span className="text-[11px] text-purple-600 dark:text-purple-400 font-bold">
+                      مشاهده ←
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>
       )}
 
       {/* ========================================================================= */}
-      {/* MODE 2: WORKSHOPS & STAFF MANAGEMENT                                     */}
+      {/* MODAL: INDIVIDUAL SCORECARD REPORT                                       */}
       {/* ========================================================================= */}
-      {activeTab === 'settings' && (
-        <WorkshopsAndGroupsTab
-          workshops={workshops}
-          staffList={staffList}
-          workshopOverrides={workshopOverrides}
-          overrides={workshopOverrides}
-          onSaveWorkshop={handleSaveWorkshop}
-          onDeleteWorkshop={handleDeleteWorkshop}
-          onSaveStaff={handleSaveStaff}
-          onDeleteStaff={handleDeleteStaff}
-          onSaveOverride={handleSaveOverride}
-          onDeleteOverride={handleDeleteOverride}
-          rosterConfig={config}
-          onUpdateRosterConfig={onUpdateConfig}
-          onOpenOfficialReport={() => setIsOfficialReportOpen(true)}
-        />
-      )}
+      <PersonnelIndividualReport
+        isOpen={isIndividualReportOpen}
+        onClose={() => setIsIndividualReportOpen(false)}
+        staff={individualReportStaff}
+        workshops={workshops}
+        allStaff={staffList}
+        workshopOverrides={workshopOverrides}
+        rosterConfig={config}
+        initialYear={currentYear}
+        initialMonth={currentMonth}
+        onSelectStaff={(st) => setIndividualReportStaff(st)}
+      />
 
       {/* ========================================================================= */}
-      {/* MODAL: OFFICIAL MONTHLY SHIFT REPORT (PRINT-READY A4)                    */}
+      {/* MODAL: OFFICIAL FULL WORKSHOP A4 REPORT                                  */}
       {/* ========================================================================= */}
-      {isOfficialReportOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl w-full max-w-5xl max-h-[92vh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800">
+      {isOfficialReportModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl w-full max-w-6xl max-h-[94vh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+              <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                گزارش رسمی و شیت سازمانی نوبت‌کاری ماهانه
+              </h3>
+              <button
+                onClick={() => setIsOfficialReportModalOpen(false)}
+                className="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                بستن
+              </button>
+            </div>
+
             <OfficialMonthlyShiftReport
               rosterConfig={config}
-              onClose={() => setIsOfficialReportOpen(false)}
-              initialYear={currentYear}
-              initialMonth={currentMonth}
-              workshopId={selectedWorkshopId === 'all' ? undefined : selectedWorkshopId}
               workshops={workshops}
               staffList={staffList}
               workshopOverrides={workshopOverrides}

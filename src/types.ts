@@ -179,10 +179,15 @@ export interface WorkshopDayOverride {
   type: 'leave' | 'swap' | 'overtime';
   leaveType?: 'annual' | 'sick' | 'unpaid' | 'hourly';
   hourlyLeaveHours?: number;
+  hasSubstitute?: boolean; // آیا برای مرخصی یا جابه‌جایی جانشین تعیین شده است
+  substituteStaffId?: string;
+  substituteStaffName?: string;
   swapWithStaffId?: string;
   swapWithStaffName?: string;
   swapTargetGroup?: string;
-  swapShiftKind?: 'DAY_12H' | 'NIGHT_12H' | 'OFF';
+  swapShiftKind?: GroupShiftKind;
+  swapDirection?: 'requester' | 'substitute'; // مشخص‌کننده درخواست‌دهنده جابه‌جایی یا همکار جانشین
+  linkedOverrideId?: string; // شناسه رکورد متقابل جهت همگام‌سازی دوطرفه
   overtimeHours?: number;
   overtimeShiftKind?: 'DAY_12H' | 'NIGHT_12H';
   notes?: string;

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   X,
   Calendar,
@@ -13,7 +13,9 @@ import {
   AlertCircle,
   Users,
   Sparkles,
-  Info,
+  ChevronRight,
+  ChevronLeft,
+  CalendarDays,
 } from 'lucide-react';
 import {
   Workshop,
@@ -42,6 +44,7 @@ interface RosterOverrideModalProps {
   month: number;
   day: number;
   existingOverride?: WorkshopDayOverride;
+  workshopOverrides?: WorkshopDayOverride[];
   onSaveOverride: (override: WorkshopDayOverride, linkedOverride?: WorkshopDayOverride) => void;
   onDeleteOverride: (overrideId: string, linkedOverrideId?: string) => void;
 }
@@ -49,204 +52,262 @@ interface RosterOverrideModalProps {
 export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
   isOpen,
   onClose,
-  staff,
+  staff: initialStaff,
   workshops,
   allStaff,
   rosterConfig,
-  year,
-  month,
-  day,
-  existingOverride,
+  year: initialYear,
+  month: initialMonth,
+  day: initialDay,
+  existingOverride: initialExistingOverride,
+  workshopOverrides = [],
   onSaveOverride,
   onDeleteOverride,
 }) => {
-  if (!isOpen || !staff) return null;
+  if (!isOpen) return null;
+
+  // Selected staff state
+  const [selectedStaffId, setSelectedStaffId] = useState<string>(
+    initialStaff?.id || allStaff[0]?.id || ''
+  );
 
   // Selected date state
-  const [selectedDay, setSelectedDay] = useState(day);
-  useEffect(() => {
-    setSelectedDay(day);
-  }, [day, isOpen]);
+  const [selectedYear, setSelectedYear] = useState<number>(initialYear);
+  const [selectedMonth, setSelectedMonth] = useState<number>(initialMonth);
+  const [selectedDay, setSelectedDay] = useState<number>(initialDay);
+  const [showCalendarGrid, setShowCalendarGrid] = useState<boolean>(true);
 
-  const workshop = workshops.find((w) => w.id === staff.workshopId);
-  const group = rosterConfig.groups.find((g) => g.id === staff.groupId);
+  // Synchronize on props change
+  useEffect(() => {
+    if (initialStaff?.id) setSelectedStaffId(initialStaff.id);
+  }, [initialStaff?.id]);
+
+  useEffect(() => {
+    setSelectedYear(initialYear);
+    setSelectedMonth(initialMonth);
+    setSelectedDay(initialDay);
+  }, [initialYear, initialMonth, initialDay, isOpen]);
+
+  const activeStaff = allStaff.find((s) => s.id === selectedStaffId) || initialStaff || allStaff[0];
+  const workshop = workshops.find((w) => w.id === activeStaff?.workshopId);
+  const group = rosterConfig.groups.find((g) => g.id === activeStaff?.groupId);
+
+  const daysInMonth = getDaysInJalaliMonth(selectedYear, selectedMonth);
+
+  // Lookup override for currently active staff and selected date
+  const currentOverride: WorkshopDayOverride | undefined = useMemo(() => {
+    return (
+      workshopOverrides.find(
+        (o) =>
+          o.staffId === activeStaff?.id &&
+          Number(o.jalaliYear) === Number(selectedYear) &&
+          Number(o.jalaliMonth) === Number(selectedMonth) &&
+          Number(o.jalaliDay) === Number(selectedDay)
+      ) ||
+      (activeStaff?.id === initialStaff?.id &&
+      selectedDay === initialDay &&
+      selectedMonth === initialMonth &&
+      selectedYear === initialYear
+        ? initialExistingOverride
+        : undefined)
+    );
+  }, [
+    workshopOverrides,
+    activeStaff?.id,
+    selectedYear,
+    selectedMonth,
+    selectedDay,
+    initialStaff?.id,
+    initialDay,
+    initialMonth,
+    initialYear,
+    initialExistingOverride,
+  ]);
 
   // Scheduled shift for this staff on this day
-  const targetDate = { year, month, day: selectedDay };
-  const weekday = WEEKDAY_NAMES_FA[getWeekdayIndex(targetDate)];
+  const targetDate = { year: selectedYear, month: selectedMonth, day: selectedDay };
+  const weekdayIndex = getWeekdayIndex(targetDate);
+  const weekday = WEEKDAY_NAMES_FA[weekdayIndex];
 
-  const defaultShift: GroupShiftKind = useMemoShift(rosterConfig, group, targetDate);
+  const defaultShift: GroupShiftKind = useMemo(() => {
+    if (!group) return 'OFF';
+    return getGroupShiftForDate(rosterConfig, group, targetDate);
+  }, [rosterConfig, group, selectedYear, selectedMonth, selectedDay]);
 
   // Type: 'swap' | 'leave' | 'overtime'
-  const [overrideType, setOverrideType] = useState<'swap' | 'leave' | 'overtime'>(
-    existingOverride ? existingOverride.type : 'swap'
-  );
+  const [overrideType, setOverrideType] = useState<'swap' | 'leave' | 'overtime'>('swap');
 
   // Swap settings
-  const [hasSwapSubstitute, setHasSwapSubstitute] = useState<boolean>(
-    existingOverride?.type === 'swap' ? !!existingOverride.swapWithStaffId : true
-  );
-  const [swapWithStaffId, setSwapWithStaffId] = useState<string>(
-    existingOverride?.swapWithStaffId || ''
-  );
-  const [myNewShiftAfterSwap, setMyNewShiftAfterSwap] = useState<GroupShiftKind>(
-    existingOverride?.swapShiftKind || (defaultShift === 'DAY_12H' || defaultShift === 'NIGHT_12H' ? 'OFF' : 'DAY_12H')
-  );
-  const [substituteNewShift, setSubstituteNewShift] = useState<GroupShiftKind>(
-    defaultShift === 'OFF' ? 'DAY_12H' : defaultShift
-  );
+  const [hasSwapSubstitute, setHasSwapSubstitute] = useState<boolean>(true);
+  const [swapWithStaffId, setSwapWithStaffId] = useState<string>('');
+  const [myNewShiftAfterSwap, setMyNewShiftAfterSwap] = useState<GroupShiftKind>('DAY_12H');
+  const [substituteNewShift, setSubstituteNewShift] = useState<GroupShiftKind>('DAY_12H');
 
   // Leave settings
-  const [leaveType, setLeaveType] = useState<'annual' | 'sick' | 'unpaid' | 'hourly'>(
-    existingOverride?.leaveType || 'annual'
-  );
-  const [hourlyLeaveHours, setHourlyLeaveHours] = useState<number>(
-    existingOverride?.hourlyLeaveHours || 2
-  );
-  const [hasLeaveSubstitute, setHasLeaveSubstitute] = useState<boolean>(
-    existingOverride?.type === 'leave' ? !!existingOverride.substituteStaffId : false
-  );
-  const [leaveSubstituteStaffId, setLeaveSubstituteStaffId] = useState<string>(
-    existingOverride?.substituteStaffId || ''
-  );
+  const [leaveType, setLeaveType] = useState<'annual' | 'sick' | 'unpaid' | 'hourly'>('annual');
+  const [hourlyLeaveHours, setHourlyLeaveHours] = useState<number>(2);
+  const [hasLeaveSubstitute, setHasLeaveSubstitute] = useState<boolean>(false);
+  const [leaveSubstituteStaffId, setLeaveSubstituteStaffId] = useState<string>('');
 
   // Overtime settings
-  const [overtimeHours, setOvertimeHours] = useState<number>(
-    existingOverride?.overtimeHours || (defaultShift === 'OFF' ? 12 : 4)
-  );
+  const [overtimeHours, setOvertimeHours] = useState<number>(4);
 
   // Notes
-  const [notes, setNotes] = useState<string>(existingOverride?.notes || '');
+  const [notes, setNotes] = useState<string>('');
 
-  // Eligible substitute candidates (other staff members, preferably from same workshop or all)
-  const availableSubstitutes = allStaff.filter((s) => s.id !== staff.id);
+  // When date or staff changes, re-populate from currentOverride or defaults
+  useEffect(() => {
+    if (currentOverride) {
+      setOverrideType(currentOverride.type);
+      if (currentOverride.type === 'swap') {
+        setHasSwapSubstitute(!!currentOverride.swapWithStaffId);
+        setSwapWithStaffId(currentOverride.swapWithStaffId || '');
+        setMyNewShiftAfterSwap(
+          currentOverride.swapShiftKind || (defaultShift === 'OFF' ? 'DAY_12H' : 'OFF')
+        );
+      } else if (currentOverride.type === 'leave') {
+        setLeaveType(currentOverride.leaveType || 'annual');
+        setHourlyLeaveHours(currentOverride.hourlyLeaveHours || 2);
+        setHasLeaveSubstitute(!!currentOverride.substituteStaffId);
+        setLeaveSubstituteStaffId(currentOverride.substituteStaffId || '');
+      } else if (currentOverride.type === 'overtime') {
+        setOvertimeHours(currentOverride.overtimeHours || (defaultShift === 'OFF' ? 12 : 4));
+      }
+      setNotes(currentOverride.notes || '');
+    } else {
+      setMyNewShiftAfterSwap(
+        defaultShift === 'DAY_12H' || defaultShift === 'NIGHT_12H' ? 'OFF' : 'DAY_12H'
+      );
+      setSubstituteNewShift(defaultShift === 'OFF' ? 'DAY_12H' : defaultShift);
+      setNotes('');
+    }
+  }, [selectedDay, selectedMonth, selectedYear, selectedStaffId, currentOverride, defaultShift]);
+
+  // Eligible substitute candidates
+  const availableSubstitutes = allStaff.filter((s) => s.id !== activeStaff?.id);
 
   // Substitute details
   const selectedSubstituteStaff = availableSubstitutes.find((s) => s.id === swapWithStaffId);
-  const substituteGroup = selectedSubstituteStaff
-    ? rosterConfig.groups.find((g) => g.id === selectedSubstituteStaff.groupId)
-    : null;
-  const substituteScheduledShift: GroupShiftKind = selectedSubstituteStaff && substituteGroup
-    ? getGroupShiftForDate(rosterConfig, substituteGroup, targetDate)
-    : 'OFF';
+
+  // Handlers for Day navigation
+  const handlePrevDay = () => {
+    if (selectedDay > 1) {
+      setSelectedDay((prev) => prev - 1);
+    } else if (selectedMonth > 1) {
+      const prevM = selectedMonth - 1;
+      setSelectedMonth(prevM);
+      setSelectedDay(getDaysInJalaliMonth(selectedYear, prevM));
+    }
+  };
+
+  const handleNextDay = () => {
+    if (selectedDay < daysInMonth) {
+      setSelectedDay((prev) => prev + 1);
+    } else if (selectedMonth < 12) {
+      setSelectedMonth((prev) => prev + 1);
+      setSelectedDay(1);
+    }
+  };
 
   // Handler: Save
   const handleSave = () => {
-    const overrideId = existingOverride ? existingOverride.id : `ov-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`;
-    const linkedId = existingOverride?.linkedOverrideId || `ov-linked-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`;
+    if (!activeStaff) return;
+    const overrideId = currentOverride
+      ? currentOverride.id
+      : `ov-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`;
+    const linkedId =
+      currentOverride?.linkedOverrideId ||
+      `ov-linked-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`;
 
     if (overrideType === 'swap') {
-      if (hasSwapSubstitute) {
-        if (!swapWithStaffId) {
-          alert('لطفاً همکار جانشین را انتخاب نمایید.');
-          return;
-        }
+      if (hasSwapSubstitute && !swapWithStaffId) {
+        alert('لطفاً همکار جانشین را برای جابه‌جایی نوبت انتخاب نمایید.');
+        return;
+      }
 
-        const subObj = availableSubstitutes.find((s) => s.id === swapWithStaffId);
-        if (!subObj) return;
+      const requesterOverride: WorkshopDayOverride = {
+        id: overrideId,
+        workshopId: activeStaff.workshopId,
+        staffId: activeStaff.id,
+        staffName: activeStaff.name,
+        jalaliYear: selectedYear,
+        jalaliMonth: selectedMonth,
+        jalaliDay: selectedDay,
+        type: 'swap',
+        hasSubstitute: hasSwapSubstitute,
+        swapWithStaffId: hasSwapSubstitute && selectedSubstituteStaff ? selectedSubstituteStaff.id : undefined,
+        swapWithStaffName: hasSwapSubstitute && selectedSubstituteStaff ? selectedSubstituteStaff.name : undefined,
+        swapShiftKind: myNewShiftAfterSwap,
+        swapDirection: 'requester',
+        notes,
+        createdAt: new Date().toISOString(),
+      };
 
-        // 1. Override for Requester (current staff)
-        const requesterOverride: WorkshopDayOverride = {
-          id: overrideId,
-          workshopId: staff.workshopId,
-          staffId: staff.id,
-          staffName: staff.name,
-          jalaliYear: year,
-          jalaliMonth: month,
-          jalaliDay: selectedDay,
-          type: 'swap',
-          hasSubstitute: true,
-          swapWithStaffId: subObj.id,
-          swapWithStaffName: subObj.name,
-          swapShiftKind: myNewShiftAfterSwap,
-          swapDirection: 'requester',
-          linkedOverrideId: linkedId,
-          notes,
-          createdAt: new Date().toISOString(),
-        };
-
-        // 2. Linked Override for Substitute (co-worker)
-        const substituteOverride: WorkshopDayOverride = {
+      let linkedSubstituteOverride: WorkshopDayOverride | undefined = undefined;
+      if (hasSwapSubstitute && selectedSubstituteStaff) {
+        linkedSubstituteOverride = {
           id: linkedId,
-          workshopId: subObj.workshopId,
-          staffId: subObj.id,
-          staffName: subObj.name,
-          jalaliYear: year,
-          jalaliMonth: month,
+          workshopId: selectedSubstituteStaff.workshopId,
+          staffId: selectedSubstituteStaff.id,
+          staffName: selectedSubstituteStaff.name,
+          jalaliYear: selectedYear,
+          jalaliMonth: selectedMonth,
           jalaliDay: selectedDay,
           type: 'swap',
           hasSubstitute: true,
-          swapWithStaffId: staff.id,
-          swapWithStaffName: staff.name,
+          swapWithStaffId: activeStaff.id,
+          swapWithStaffName: activeStaff.name,
           swapShiftKind: substituteNewShift,
           swapDirection: 'substitute',
           linkedOverrideId: overrideId,
-          notes: `جابه‌جایی به جای ${staff.name}`,
+          notes: `جابه‌جایی نوبت با ${activeStaff.name}`,
           createdAt: new Date().toISOString(),
         };
-
-        onSaveOverride(requesterOverride, substituteOverride);
-      } else {
-        // Swap without substitute (Individual shift change)
-        const individualOverride: WorkshopDayOverride = {
-          id: overrideId,
-          workshopId: staff.workshopId,
-          staffId: staff.id,
-          staffName: staff.name,
-          jalaliYear: year,
-          jalaliMonth: month,
-          jalaliDay: selectedDay,
-          type: 'swap',
-          hasSubstitute: false,
-          swapShiftKind: myNewShiftAfterSwap,
-          notes,
-          createdAt: new Date().toISOString(),
-        };
-        onSaveOverride(individualOverride);
+        requesterOverride.linkedOverrideId = linkedId;
       }
+
+      onSaveOverride(requesterOverride, linkedSubstituteOverride);
     } else if (overrideType === 'leave') {
       const leaveOverride: WorkshopDayOverride = {
         id: overrideId,
-        workshopId: staff.workshopId,
-        staffId: staff.id,
-        staffName: staff.name,
-        jalaliYear: year,
-        jalaliMonth: month,
+        workshopId: activeStaff.workshopId,
+        staffId: activeStaff.id,
+        staffName: activeStaff.name,
+        jalaliYear: selectedYear,
+        jalaliMonth: selectedMonth,
         jalaliDay: selectedDay,
         type: 'leave',
         leaveType,
         hourlyLeaveHours: leaveType === 'hourly' ? hourlyLeaveHours : undefined,
         hasSubstitute: hasLeaveSubstitute,
         substituteStaffId: hasLeaveSubstitute ? leaveSubstituteStaffId : undefined,
-        substituteStaffName: hasLeaveSubstitute
-          ? availableSubstitutes.find((s) => s.id === leaveSubstituteStaffId)?.name
-          : undefined,
         notes,
         createdAt: new Date().toISOString(),
       };
 
       let linkedLeaveSubstituteOverride: WorkshopDayOverride | undefined = undefined;
       if (hasLeaveSubstitute && leaveSubstituteStaffId) {
-        const subObj = availableSubstitutes.find((s) => s.id === leaveSubstituteStaffId);
-        if (subObj) {
+        const subStaff = allStaff.find((s) => s.id === leaveSubstituteStaffId);
+        if (subStaff) {
           linkedLeaveSubstituteOverride = {
             id: linkedId,
-            workshopId: subObj.workshopId,
-            staffId: subObj.id,
-            staffName: subObj.name,
-            jalaliYear: year,
-            jalaliMonth: month,
+            workshopId: subStaff.workshopId,
+            staffId: subStaff.id,
+            staffName: subStaff.name,
+            jalaliYear: selectedYear,
+            jalaliMonth: selectedMonth,
             jalaliDay: selectedDay,
             type: 'swap',
             hasSubstitute: true,
-            swapWithStaffId: staff.id,
-            swapWithStaffName: staff.name,
+            swapWithStaffId: activeStaff.id,
+            swapWithStaffName: activeStaff.name,
             swapShiftKind: defaultShift === 'OFF' ? 'DAY_12H' : defaultShift,
             swapDirection: 'substitute',
             linkedOverrideId: overrideId,
-            notes: `جانشین مرخصی ${staff.name}`,
+            notes: `جانشین مرخصی ${activeStaff.name}`,
             createdAt: new Date().toISOString(),
           };
+          leaveOverride.linkedOverrideId = linkedId;
         }
       }
 
@@ -254,11 +315,11 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
     } else if (overrideType === 'overtime') {
       const otOverride: WorkshopDayOverride = {
         id: overrideId,
-        workshopId: staff.workshopId,
-        staffId: staff.id,
-        staffName: staff.name,
-        jalaliYear: year,
-        jalaliMonth: month,
+        workshopId: activeStaff.workshopId,
+        staffId: activeStaff.id,
+        staffName: activeStaff.name,
+        jalaliYear: selectedYear,
+        jalaliMonth: selectedMonth,
         jalaliDay: selectedDay,
         type: 'overtime',
         overtimeHours,
@@ -272,14 +333,12 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
   };
 
   const handleDelete = () => {
-    if (!existingOverride) return;
+    if (!currentOverride) return;
     if (confirm('آیا از حذف این تغییر و بازگشت پرسنل به نوبت‌کاری عادی اطمینان دارید؟')) {
-      onDeleteOverride(existingOverride.id, existingOverride.linkedOverrideId);
+      onDeleteOverride(currentOverride.id, currentOverride.linkedOverrideId);
       onClose();
     }
   };
-
-  const daysInMonth = getDaysInJalaliMonth(year, month);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/65 backdrop-blur-xs animate-in fade-in overflow-y-auto">
@@ -292,140 +351,261 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
             </span>
             <div>
               <h3 className="text-base font-black text-slate-900 dark:text-white">
-                ثبت تغییر نوبت، مرخصی و اضافه‌کار
+                ثبت مرخصی، جابه‌جایی نوبت و اضافه‌کار
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                {staff.name} ({staff.role}) • {workshop?.name || 'کارگاه'} • گروه {group?.name || 'سازمانی'}
+                {activeStaff?.name} ({activeStaff?.role}) • {workshop?.name || 'کارگاه'} • گروه{' '}
+                {group?.name || 'سازمانی'}
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Date Selector & Current Scheduled Shift Info */}
-        <div className="bg-slate-50 dark:bg-slate-850 p-3 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2">
-            <Calendar className="w-4 h-4 text-blue-600" />
-            <span className="font-bold text-slate-700 dark:text-slate-300">تاریخ:</span>
+        {/* 1. Personnel Selector Row */}
+        <div className="bg-slate-50 dark:bg-slate-850 p-3 rounded-2xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2 flex-1">
+            <User className="w-4 h-4 text-purple-600 shrink-0" />
+            <span className="font-bold text-slate-700 dark:text-slate-300 shrink-0">پرسنل مورد نظر:</span>
             <select
-              value={selectedDay}
-              onChange={(e) => setSelectedDay(Number(e.target.value))}
-              className="p-1 px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-black text-slate-900 dark:text-white"
+              value={selectedStaffId}
+              onChange={(e) => setSelectedStaffId(e.target.value)}
+              className="flex-1 p-1.5 px-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold text-slate-900 dark:text-white"
             >
-              {Array.from({ length: daysInMonth }).map((_, i) => {
-                const d = i + 1;
+              {allStaff.map((s) => {
+                const ws = workshops.find((w) => w.id === s.workshopId);
                 return (
-                  <option key={d} value={d}>
-                    {toPersianDigits(d)} {MONTH_NAMES_FA[month - 1]}
+                  <option key={s.id} value={s.id}>
+                    {s.name} ({s.role}) - {ws?.name?.split('(')[0] || 'کارگاه'}
                   </option>
                 );
               })}
             </select>
-            <span className="text-slate-500 font-bold">({weekday})</span>
+          </div>
+        </div>
+
+        {/* 2. Date Selection & Day Navigator (Visual Day Picker) */}
+        <div className="bg-slate-50 dark:bg-slate-850 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3 text-xs">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handlePrevDay}
+                className="p-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
+                title="روز قبل"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+
+              <div className="flex items-center gap-1 bg-white dark:bg-slate-800 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 font-black text-slate-900 dark:text-white">
+                <Calendar className="w-4 h-4 text-blue-600" />
+                <span>
+                  {weekday}، {toPersianDigits(selectedDay)} {MONTH_NAMES_FA[selectedMonth - 1]} {toPersianDigits(selectedYear)}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleNextDay}
+                className="p-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
+                title="روز بعد"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+
+              <select
+                value={selectedMonth}
+                onChange={(e) => setSelectedMonth(Number(e.target.value))}
+                className="p-1.5 px-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold"
+              >
+                {MONTH_NAMES_FA.map((mName, idx) => (
+                  <option key={idx + 1} value={idx + 1}>
+                    {mName}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowCalendarGrid(!showCalendarGrid)}
+              className="px-2.5 py-1.5 rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-300 font-bold flex items-center gap-1 cursor-pointer"
+            >
+              <CalendarDays className="w-3.5 h-3.5" />
+              <span>{showCalendarGrid ? 'بستن تقویم روزها' : 'انتخاب از تقویم روزها'}</span>
+            </button>
           </div>
 
-          {/* Current Scheduled Shift */}
-          <div className="flex items-center gap-1.5 bg-white dark:bg-slate-800 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700">
-            <span className="text-slate-500">شیفت طبق برنامه:</span>
-            {defaultShift === 'DAY_12H' ? (
-              <span className="text-amber-600 dark:text-amber-400 font-black flex items-center gap-1">
-                <Sun className="w-3.5 h-3.5" /> روزکار (۱۲س)
-              </span>
-            ) : defaultShift === 'NIGHT_12H' ? (
-              <span className="text-sky-600 dark:text-sky-400 font-black flex items-center gap-1">
-                <Moon className="w-3.5 h-3.5" /> شب‌کار (۱۲س)
-              </span>
-            ) : (
-              <span className="text-slate-600 dark:text-slate-400 font-black flex items-center gap-1">
-                <Coffee className="w-3.5 h-3.5" /> استراحت (OFF)
-              </span>
-            )}
+          {/* Interactive Day Grid (1 to 30/31) */}
+          {showCalendarGrid && (
+            <div className="pt-2 border-t border-slate-200 dark:border-slate-700">
+              <div className="text-[11px] font-bold text-slate-500 mb-1.5 flex items-center justify-between">
+                <span>جهت انتخاب، روی روز مورد نظر کلیک کنید:</span>
+                <span className="text-[10px] text-slate-400">نقاط بنفش = روزهای دارای تغییر</span>
+              </div>
+              <div className="grid grid-cols-7 sm:grid-cols-10 gap-1.5 max-h-40 overflow-y-auto p-1">
+                {Array.from({ length: daysInMonth }).map((_, i) => {
+                  const d = i + 1;
+                  const isSelected = d === selectedDay;
+                  const dDate = { year: selectedYear, month: selectedMonth, day: d };
+                  const dWeekdayIdx = getWeekdayIndex(dDate);
+                  const isFri = dWeekdayIdx === 6;
+
+                  // Has override on this day for this staff?
+                  const hasOv = workshopOverrides.some(
+                    (o) =>
+                      o.staffId === activeStaff?.id &&
+                      Number(o.jalaliYear) === Number(selectedYear) &&
+                      Number(o.jalaliMonth) === Number(selectedMonth) &&
+                      Number(o.jalaliDay) === Number(d)
+                  );
+
+                  return (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => setSelectedDay(d)}
+                      className={`relative p-1.5 rounded-xl text-center font-bold text-xs transition cursor-pointer flex flex-col items-center justify-center ${
+                        isSelected
+                          ? 'bg-blue-600 text-white shadow-md ring-2 ring-blue-400'
+                          : hasOv
+                          ? 'bg-purple-100 dark:bg-purple-950/60 text-purple-900 dark:text-purple-200 border border-purple-300 dark:border-purple-700'
+                          : isFri
+                          ? 'bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 hover:bg-rose-100'
+                          : 'bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-750'
+                      }`}
+                    >
+                      <span>{toPersianDigits(d)}</span>
+                      <span
+                        className={`text-[9px] ${
+                          isSelected ? 'text-blue-100' : isFri ? 'text-rose-400' : 'text-slate-400'
+                        }`}
+                      >
+                        {WEEKDAY_NAMES_FA[dWeekdayIdx].slice(0, 1)}
+                      </span>
+                      {hasOv && !isSelected && (
+                        <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-purple-600" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Current Scheduled Shift Info */}
+          <div className="flex items-center justify-between gap-2 pt-1">
+            <div className="flex items-center gap-1.5 text-slate-500 font-bold">
+              <span>شیفت طبق برنامه روتین:</span>
+              {defaultShift === 'DAY_12H' ? (
+                <span className="text-amber-600 dark:text-amber-400 font-black flex items-center gap-1">
+                  <Sun className="w-3.5 h-3.5" /> روزکار (۱۲س)
+                </span>
+              ) : defaultShift === 'NIGHT_12H' ? (
+                <span className="text-sky-600 dark:text-sky-400 font-black flex items-center gap-1">
+                  <Moon className="w-3.5 h-3.5" /> شب‌کار (۱۲س)
+                </span>
+              ) : (
+                <span className="text-slate-600 dark:text-slate-400 font-black flex items-center gap-1">
+                  <Coffee className="w-3.5 h-3.5" /> استراحت (OFF)
+                </span>
+              )}
+            </div>
           </div>
         </div>
 
         {/* Existing Override Alert */}
-        {existingOverride && (
+        {currentOverride && (
           <div className="p-3 rounded-2xl bg-purple-50/80 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800/50 flex items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-purple-600 shrink-0" />
               <div className="text-purple-900 dark:text-purple-300 font-bold">
-                برای این روز تغییر ثبت شده است:{' '}
+                تغییر قبلی ثبت شده:{' '}
                 <span className="font-black">
-                  {existingOverride.type === 'swap'
-                    ? existingOverride.hasSubstitute
-                      ? `جابه‌جایی متقابل با ${existingOverride.swapWithStaffName || 'همکار'}`
+                  {currentOverride.type === 'swap'
+                    ? currentOverride.hasSubstitute
+                      ? `جابه‌جایی متقابل با ${currentOverride.swapWithStaffName || 'همکار'}`
                       : 'تغییر شیفت انفرادی'
-                    : existingOverride.type === 'leave'
-                    ? `مرخصی (${existingOverride.leaveType === 'annual' ? 'استحقاقی' : existingOverride.leaveType === 'sick' ? 'استعلاجی' : existingOverride.leaveType === 'hourly' ? `${toPersianDigits(existingOverride.hourlyLeaveHours || 0)} ساعت ساعتی` : 'بدون حقوق'})`
-                    : `اضافه‌کاری (${toPersianDigits(existingOverride.overtimeHours || 0)} ساعت)`}
+                    : currentOverride.type === 'leave'
+                    ? `مرخصی (${
+                        currentOverride.leaveType === 'annual'
+                          ? 'استحقاقی'
+                          : currentOverride.leaveType === 'sick'
+                          ? 'استعلاجی'
+                          : currentOverride.leaveType === 'hourly'
+                          ? `${toPersianDigits(currentOverride.hourlyLeaveHours || 0)} ساعت ساعتی`
+                          : 'بدون حقوق'
+                      })`
+                    : `اضافه‌کاری (${toPersianDigits(currentOverride.overtimeHours || 0)} ساعت)`}
                 </span>
               </div>
             </div>
             <button
               onClick={handleDelete}
-              className="text-rose-600 hover:text-rose-700 font-bold hover:underline flex items-center gap-1 cursor-pointer shrink-0"
+              className="px-2 py-1 text-[11px] font-black text-rose-600 hover:bg-rose-100 dark:hover:bg-rose-950/60 rounded-lg cursor-pointer"
             >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>حذف تغییر</span>
+              حذف
             </button>
           </div>
         )}
 
-        {/* Action Type Tabs */}
-        <div className="grid grid-cols-3 gap-2 bg-slate-100 dark:bg-slate-800/70 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-700">
+        {/* 3. Action Mode Selector Tabs (Swap / Leave / Overtime) */}
+        <div className="grid grid-cols-3 gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl border border-slate-200 dark:border-slate-700">
           <button
             type="button"
             onClick={() => setOverrideType('swap')}
-            className={`py-2 px-2 rounded-xl text-xs font-black transition cursor-pointer flex items-center justify-center gap-1.5 ${
+            className={`py-2 text-xs font-black rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer ${
               overrideType === 'swap'
-                ? 'bg-purple-600 text-white shadow-xs'
+                ? 'bg-white dark:bg-slate-900 text-purple-700 dark:text-purple-300 shadow-sm'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
             }`}
           >
-            <ArrowLeftRight className="w-4 h-4" />
+            <ArrowLeftRight className="w-3.5 h-3.5" />
             <span>جابه‌جایی نوبت</span>
           </button>
+
           <button
             type="button"
             onClick={() => setOverrideType('leave')}
-            className={`py-2 px-2 rounded-xl text-xs font-black transition cursor-pointer flex items-center justify-center gap-1.5 ${
+            className={`py-2 text-xs font-black rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer ${
               overrideType === 'leave'
-                ? 'bg-amber-600 text-white shadow-xs'
+                ? 'bg-white dark:bg-slate-900 text-amber-700 dark:text-amber-300 shadow-sm'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
             }`}
           >
-            <Coffee className="w-4 h-4" />
+            <Coffee className="w-3.5 h-3.5" />
             <span>مرخصی</span>
           </button>
+
           <button
             type="button"
             onClick={() => setOverrideType('overtime')}
-            className={`py-2 px-2 rounded-xl text-xs font-black transition cursor-pointer flex items-center justify-center gap-1.5 ${
+            className={`py-2 text-xs font-black rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer ${
               overrideType === 'overtime'
-                ? 'bg-emerald-600 text-white shadow-xs'
+                ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-300 shadow-sm'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
             }`}
           >
-            <Clock className="w-4 h-4" />
+            <Clock className="w-3.5 h-3.5" />
             <span>اضافه‌کاری</span>
           </button>
         </div>
 
         {/* ======================================================= */}
-        {/* OPTION 1: SWAP SHIFT                                    */}
+        {/* OPTION 1: SWAP SETTINGS                                 */}
         {/* ======================================================= */}
         {overrideType === 'swap' && (
           <div className="space-y-3.5 p-3.5 rounded-2xl bg-purple-50/40 dark:bg-purple-950/20 border border-purple-200/80 dark:border-purple-800/40">
             {/* Substitute Toggle */}
-            <div className="flex items-center justify-between border-b border-purple-200/60 dark:border-purple-800/40 pb-2.5">
+            <div className="flex items-center justify-between">
               <label className="text-xs font-black text-slate-800 dark:text-white flex items-center gap-1.5">
                 <Users className="w-4 h-4 text-purple-600" />
-                <span>تعیین جانشین برای جابه‌جایی:</span>
+                <span>تعیین همکار جانشین جهت تعویض شیفت:</span>
               </label>
               <div className="flex items-center gap-1 bg-white dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
                 <button
@@ -437,7 +617,7 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
                       : 'text-slate-600 dark:text-slate-400'
                   }`}
                 >
-                  با تعیین جانشین (متقابل)
+                  تعویض با همکار
                 </button>
                 <button
                   type="button"
@@ -448,151 +628,156 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
                       : 'text-slate-600 dark:text-slate-400'
                   }`}
                 >
-                  بدون جانشین (انفرادی)
+                  تغییر انفرادی
                 </button>
               </div>
             </div>
 
+            {/* If has substitute */}
             {hasSwapSubstitute ? (
-              /* Mutual swap with colleague */
-              <div className="space-y-3">
-                {/* Select Colleague */}
+              <div className="space-y-3 pt-2 border-t border-purple-200/60 dark:border-purple-800/40">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    همکار جانشین طرف جابه‌جایی:
+                    انتخاب همکار جایگزین:
                   </label>
                   <select
                     value={swapWithStaffId}
                     onChange={(e) => setSwapWithStaffId(e.target.value)}
                     className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100"
                   >
-                    <option value="">-- لطفاً همکار را انتخاب کنید --</option>
+                    <option value="">-- انتخاب همکار --</option>
                     {availableSubstitutes.map((s) => {
-                      const wsName = workshops.find((w) => w.id === s.workshopId)?.name || '';
-                      const grpName = rosterConfig.groups.find((g) => g.id === s.groupId)?.name || '';
+                      const ws = workshops.find((w) => w.id === s.workshopId);
                       return (
                         <option key={s.id} value={s.id}>
-                          {s.name} ({s.role}) - گروه {grpName} ({wsName})
+                          {s.name} ({s.role}) - {ws?.name?.split('(')[0] || 'کارگاه'}
                         </option>
                       );
                     })}
                   </select>
                 </div>
 
-                {selectedSubstituteStaff && (
-                  <div className="p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-purple-200 dark:border-purple-800 text-xs space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-600 dark:text-slate-400 font-bold">
-                        وضعیت فعلی {selectedSubstituteStaff.name} در این تاریخ:
-                      </span>
-                      <span className="font-black text-purple-700 dark:text-purple-300">
-                        {substituteScheduledShift === 'DAY_12H'
-                          ? '☀️ روزکار (۱۲س)'
-                          : substituteScheduledShift === 'NIGHT_12H'
-                          ? '🌙 شب‌کار (۱۲س)'
-                          : '🏖️ استراحت (OFF)'}
-                      </span>
+                {/* Shift assignment grid */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <div className="p-3 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1.5">
+                    <div className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                      شیفت جدید {activeStaff?.name}:
                     </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-slate-100 dark:border-slate-700">
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
-                          شیفت جدید {staff.name}:
-                        </label>
-                        <select
-                          value={myNewShiftAfterSwap}
-                          onChange={(e) => setMyNewShiftAfterSwap(e.target.value as GroupShiftKind)}
-                          className="w-full p-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-750 text-xs font-bold"
-                        >
-                          <option value="OFF">🏖️ استراحت (OFF)</option>
-                          <option value="DAY_12H">☀️ روزکار (۱۲س)</option>
-                          <option value="NIGHT_12H">🌙 شب‌کار (۱۲س)</option>
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
-                          شیفت جدید {selectedSubstituteStaff.name}:
-                        </label>
-                        <select
-                          value={substituteNewShift}
-                          onChange={(e) => setSubstituteNewShift(e.target.value as GroupShiftKind)}
-                          className="w-full p-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-750 text-xs font-bold"
-                        >
-                          <option value="DAY_12H">☀️ روزکار (۱۲س)</option>
-                          <option value="NIGHT_12H">🌙 شب‌کار (۱۲س)</option>
-                          <option value="OFF">🏖️ استراحت (OFF)</option>
-                        </select>
-                      </div>
-                    </div>
+                    <select
+                      value={myNewShiftAfterSwap}
+                      onChange={(e) => setMyNewShiftAfterSwap(e.target.value as GroupShiftKind)}
+                      className="w-full p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-bold"
+                    >
+                      <option value="OFF">استراحت (OFF)</option>
+                      <option value="DAY_12H">روزکار (۱۲ ساعت)</option>
+                      <option value="NIGHT_12H">شب‌کار (۱۲ ساعت)</option>
+                      <option value="NORMAL_8H">روزکار عادی (۸ ساعت)</option>
+                      <option value="EVENING_8H">عصرکار (۸ ساعت)</option>
+                    </select>
                   </div>
-                )}
 
-                <div className="flex items-center gap-1.5 text-[11px] text-purple-800 dark:text-purple-300 bg-purple-100/60 dark:bg-purple-900/30 p-2 rounded-xl">
-                  <Info className="w-4 h-4 shrink-0" />
-                  <span>
-                    این جابه‌جایی در تقویم هر دو طرف با <strong>رنگ بنفش اختصاصی</strong> و ذکر نام متقابل ثبت خواهد شد.
-                  </span>
+                  <div className="p-3 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1.5">
+                    <div className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                      شیفت همکار ({selectedSubstituteStaff?.name || 'جانشین'}):
+                    </div>
+                    <select
+                      value={substituteNewShift}
+                      onChange={(e) => setSubstituteNewShift(e.target.value as GroupShiftKind)}
+                      className="w-full p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-bold"
+                    >
+                      <option value="DAY_12H">روزکار (۱۲ ساعت)</option>
+                      <option value="NIGHT_12H">شب‌کار (۱۲ ساعت)</option>
+                      <option value="OFF">استراحت (OFF)</option>
+                      <option value="NORMAL_8H">روزکار عادی (۸ ساعت)</option>
+                      <option value="EVENING_8H">عصرکار (۸ ساعت)</option>
+                    </select>
+                  </div>
                 </div>
               </div>
             ) : (
-              /* Individual shift swap without substitute */
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    شیفت جدید {staff.name} در این تاریخ:
-                  </label>
-                  <select
-                    value={myNewShiftAfterSwap}
-                    onChange={(e) => setMyNewShiftAfterSwap(e.target.value as GroupShiftKind)}
-                    className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100"
-                  >
-                    <option value="OFF">🏖️ استراحت (OFF)</option>
-                    <option value="DAY_12H">☀️ روزکار (۱۲س)</option>
-                    <option value="NIGHT_12H">🌙 شب‌کار (۱۲س)</option>
-                  </select>
-                </div>
-                <p className="text-[11px] text-slate-500">
-                  تغییر شیفت انفرادی بدون انتساب به سایر همکاران با رنگ بنفش در تقویم ثبت می‌گردد.
-                </p>
+              <div className="pt-2 border-t border-purple-200/60 dark:border-purple-800/40">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  شیفت مورد نظر برای {activeStaff?.name} در این روز:
+                </label>
+                <select
+                  value={myNewShiftAfterSwap}
+                  onChange={(e) => setMyNewShiftAfterSwap(e.target.value as GroupShiftKind)}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold"
+                >
+                  <option value="OFF">استراحت (OFF)</option>
+                  <option value="DAY_12H">روزکار (۱۲ ساعت)</option>
+                  <option value="NIGHT_12H">شب‌کار (۱۲ ساعت)</option>
+                  <option value="NORMAL_8H">روزکار عادی (۸ ساعت)</option>
+                  <option value="EVENING_8H">عصرکار (۸ ساعت)</option>
+                </select>
               </div>
             )}
           </div>
         )}
 
         {/* ======================================================= */}
-        {/* OPTION 2: LEAVE                                         */}
+        {/* OPTION 2: LEAVE SETTINGS                                */}
         {/* ======================================================= */}
         {overrideType === 'leave' && (
           <div className="space-y-3.5 p-3.5 rounded-2xl bg-amber-50/40 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-800/40">
-            {/* Leave Type */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {[
-                { id: 'annual', label: 'استحقاقی روزانه' },
-                { id: 'sick', label: 'استعلاجی' },
-                { id: 'hourly', label: 'مرخصی ساعتی' },
-                { id: 'unpaid', label: 'بدون حقوق' },
-              ].map((item) => (
+            {/* Leave Type Buttons */}
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                نوع مرخصی:
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 <button
-                  key={item.id}
                   type="button"
-                  onClick={() => setLeaveType(item.id as any)}
-                  className={`p-2 rounded-xl text-xs font-bold border transition cursor-pointer text-center ${
-                    leaveType === item.id
-                      ? 'bg-amber-600 text-white border-amber-700 shadow-xs'
-                      : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-amber-400'
+                  onClick={() => setLeaveType('annual')}
+                  className={`p-2 rounded-xl text-xs font-bold transition cursor-pointer border ${
+                    leaveType === 'annual'
+                      ? 'bg-amber-600 text-white border-amber-700 shadow-sm'
+                      : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
                   }`}
                 >
-                  {item.label}
+                  استحقاقی (روزانه)
                 </button>
-              ))}
+                <button
+                  type="button"
+                  onClick={() => setLeaveType('sick')}
+                  className={`p-2 rounded-xl text-xs font-bold transition cursor-pointer border ${
+                    leaveType === 'sick'
+                      ? 'bg-amber-600 text-white border-amber-700 shadow-sm'
+                      : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                  }`}
+                >
+                  استعلاجی
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLeaveType('hourly')}
+                  className={`p-2 rounded-xl text-xs font-bold transition cursor-pointer border ${
+                    leaveType === 'hourly'
+                      ? 'bg-amber-600 text-white border-amber-700 shadow-sm'
+                      : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                  }`}
+                >
+                  ساعتی
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLeaveType('unpaid')}
+                  className={`p-2 rounded-xl text-xs font-bold transition cursor-pointer border ${
+                    leaveType === 'unpaid'
+                      ? 'bg-amber-600 text-white border-amber-700 shadow-sm'
+                      : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                  }`}
+                >
+                  بدون حقوق
+                </button>
+              </div>
             </div>
 
-            {/* If Hourly Leave */}
+            {/* Hourly Leave Input */}
             {leaveType === 'hourly' && (
-              <div className="flex items-center gap-2 bg-white dark:bg-slate-800 p-2.5 rounded-xl border border-amber-200 dark:border-amber-800">
+              <div className="flex items-center gap-2 p-2 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
                 <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                  تعداد ساعت مرخصی ساعتی:
+                  تعداد ساعات مرخصی:
                 </span>
                 <input
                   type="number"
@@ -623,7 +808,7 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
                         : 'text-slate-600 dark:text-slate-400'
                     }`}
                   >
-                    بله
+                    بله (با جانشین)
                   </button>
                   <button
                     type="button"
@@ -711,7 +896,7 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
 
         {/* Modal Actions */}
         <div className="flex items-center justify-between border-t border-slate-100 dark:border-slate-800 pt-3">
-          {existingOverride ? (
+          {currentOverride ? (
             <button
               type="button"
               onClick={handleDelete}
@@ -746,13 +931,3 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
     </div>
   );
 };
-
-// Helper hook/calculator for scheduled shift
-function useMemoShift(
-  config: GroupRosterConfig,
-  group: any,
-  date: { year: number; month: number; day: number }
-): GroupShiftKind {
-  if (!group) return 'OFF';
-  return getGroupShiftForDate(config, group, date);
-}

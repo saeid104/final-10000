@@ -16,6 +16,7 @@ import {
   ChevronRight,
   ChevronLeft,
   CalendarDays,
+  Wrench,
 } from 'lucide-react';
 import {
   Workshop,
@@ -43,6 +44,7 @@ interface RosterOverrideModalProps {
   year: number;
   month: number;
   day: number;
+  initialOverrideType?: 'swap' | 'leave' | 'overtime' | 'repair';
   existingOverride?: WorkshopDayOverride;
   workshopOverrides?: WorkshopDayOverride[];
   onSaveOverride: (override: WorkshopDayOverride, linkedOverride?: WorkshopDayOverride) => void;
@@ -59,6 +61,7 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
   year: initialYear,
   month: initialMonth,
   day: initialDay,
+  initialOverrideType,
   existingOverride: initialExistingOverride,
   workshopOverrides = [],
   onSaveOverride,
@@ -134,8 +137,10 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
     return getGroupShiftForDate(rosterConfig, group, targetDate);
   }, [rosterConfig, group, selectedYear, selectedMonth, selectedDay]);
 
-  // Type: 'swap' | 'leave' | 'overtime'
-  const [overrideType, setOverrideType] = useState<'swap' | 'leave' | 'overtime'>('swap');
+  // Type: 'swap' | 'leave' | 'overtime' | 'repair'
+  const [overrideType, setOverrideType] = useState<'swap' | 'leave' | 'overtime' | 'repair'>(
+    initialOverrideType || 'swap'
+  );
 
   // Swap settings
   const [hasSwapSubstitute, setHasSwapSubstitute] = useState<boolean>(true);
@@ -151,6 +156,11 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
 
   // Overtime settings
   const [overtimeHours, setOvertimeHours] = useState<number>(4);
+
+  // Repair / Maintenance settings
+  const [repairType, setRepairType] = useState<'preventive' | 'overhaul' | 'emergency' | 'on_call'>('overhaul');
+  const [repairHours, setRepairHours] = useState<number>(8);
+  const [repairShiftKind, setRepairShiftKind] = useState<GroupShiftKind>('DAY_12H');
 
   // Notes
   const [notes, setNotes] = useState<string>('');
@@ -172,16 +182,23 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
         setLeaveSubstituteStaffId(currentOverride.substituteStaffId || '');
       } else if (currentOverride.type === 'overtime') {
         setOvertimeHours(currentOverride.overtimeHours || (defaultShift === 'OFF' ? 12 : 4));
+      } else if (currentOverride.type === 'repair') {
+        setRepairType(currentOverride.repairType || 'overhaul');
+        setRepairHours(currentOverride.repairHours || 8);
+        setRepairShiftKind(currentOverride.repairShiftKind || 'DAY_12H');
       }
       setNotes(currentOverride.notes || '');
     } else {
+      if (initialOverrideType) {
+        setOverrideType(initialOverrideType);
+      }
       setMyNewShiftAfterSwap(
         defaultShift === 'DAY_12H' || defaultShift === 'NIGHT_12H' ? 'OFF' : 'DAY_12H'
       );
       setSubstituteNewShift(defaultShift === 'OFF' ? 'DAY_12H' : defaultShift);
       setNotes('');
     }
-  }, [selectedDay, selectedMonth, selectedYear, selectedStaffId, currentOverride, defaultShift]);
+  }, [selectedDay, selectedMonth, selectedYear, selectedStaffId, currentOverride, defaultShift, initialOverrideType]);
 
   // Eligible substitute candidates
   const availableSubstitutes = allStaff.filter((s) => s.id !== activeStaff?.id);
@@ -327,6 +344,23 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
         createdAt: new Date().toISOString(),
       };
       onSaveOverride(otOverride);
+    } else if (overrideType === 'repair') {
+      const repOverride: WorkshopDayOverride = {
+        id: overrideId,
+        workshopId: activeStaff.workshopId,
+        staffId: activeStaff.id,
+        staffName: activeStaff.name,
+        jalaliYear: selectedYear,
+        jalaliMonth: selectedMonth,
+        jalaliDay: selectedDay,
+        type: 'repair',
+        repairType,
+        repairHours,
+        repairShiftKind,
+        notes,
+        createdAt: new Date().toISOString(),
+      };
+      onSaveOverride(repOverride);
     }
 
     onClose();
@@ -426,6 +460,18 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
                 {MONTH_NAMES_FA.map((mName, idx) => (
                   <option key={idx + 1} value={idx + 1}>
                     {mName}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={selectedYear}
+                onChange={(e) => setSelectedYear(Number(e.target.value))}
+                className="p-1.5 px-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold"
+              >
+                {[1402, 1403, 1404, 1405, 1406, 1407, 1408].map((yr) => (
+                  <option key={yr} value={yr}>
+                    {toPersianDigits(yr)}
                   </option>
                 ))}
               </select>
@@ -541,6 +587,16 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
                           ? `${toPersianDigits(currentOverride.hourlyLeaveHours || 0)} ساعت ساعتی`
                           : 'بدون حقوق'
                       })`
+                    : currentOverride.type === 'repair'
+                    ? `عملیات تعمیرات و اورهال (${
+                        currentOverride.repairType === 'overhaul'
+                          ? 'اورهال کامل'
+                          : currentOverride.repairType === 'emergency'
+                          ? 'تعمیرات اضطراری'
+                          : currentOverride.repairType === 'on_call'
+                          ? 'کشیک تعمیرات'
+                          : 'تعمیرات پیشگیرانه PM'
+                      } - ${toPersianDigits(currentOverride.repairHours || 8)} ساعت)`
                     : `اضافه‌کاری (${toPersianDigits(currentOverride.overtimeHours || 0)} ساعت)`}
                 </span>
               </div>
@@ -554,12 +610,12 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
           </div>
         )}
 
-        {/* 3. Action Mode Selector Tabs (Swap / Leave / Overtime) */}
-        <div className="grid grid-cols-3 gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl border border-slate-200 dark:border-slate-700">
+        {/* 3. Action Mode Selector Tabs (Swap / Leave / Overtime / Repair) */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-slate-100 dark:bg-slate-800 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-700">
           <button
             type="button"
             onClick={() => setOverrideType('swap')}
-            className={`py-2 text-xs font-black rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer ${
+            className={`py-2 px-2 text-xs font-black rounded-xl transition flex items-center justify-center gap-1 cursor-pointer ${
               overrideType === 'swap'
                 ? 'bg-white dark:bg-slate-900 text-purple-700 dark:text-purple-300 shadow-sm'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
@@ -572,7 +628,7 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
           <button
             type="button"
             onClick={() => setOverrideType('leave')}
-            className={`py-2 text-xs font-black rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer ${
+            className={`py-2 px-2 text-xs font-black rounded-xl transition flex items-center justify-center gap-1 cursor-pointer ${
               overrideType === 'leave'
                 ? 'bg-white dark:bg-slate-900 text-amber-700 dark:text-amber-300 shadow-sm'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
@@ -585,7 +641,7 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
           <button
             type="button"
             onClick={() => setOverrideType('overtime')}
-            className={`py-2 text-xs font-black rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer ${
+            className={`py-2 px-2 text-xs font-black rounded-xl transition flex items-center justify-center gap-1 cursor-pointer ${
               overrideType === 'overtime'
                 ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-300 shadow-sm'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
@@ -593,6 +649,19 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
           >
             <Clock className="w-3.5 h-3.5" />
             <span>اضافه‌کاری</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setOverrideType('repair')}
+            className={`py-2 px-2 text-xs font-black rounded-xl transition flex items-center justify-center gap-1 cursor-pointer ${
+              overrideType === 'repair'
+                ? 'bg-white dark:bg-slate-900 text-teal-700 dark:text-teal-300 shadow-sm ring-1 ring-teal-400'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+            }`}
+          >
+            <Wrench className="w-3.5 h-3.5 text-teal-600" />
+            <span>تعمیرات و اورهال</span>
           </button>
         </div>
 
@@ -880,17 +949,101 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
           </div>
         )}
 
+        {/* ======================================================= */}
+        {/* OPTION 4: REPAIR & MAINTENANCE                          */}
+        {/* ======================================================= */}
+        {overrideType === 'repair' && (
+          <div className="space-y-3.5 p-3.5 rounded-2xl bg-teal-50/50 dark:bg-teal-950/25 border border-teal-200 dark:border-teal-800/50 animate-in fade-in">
+            <div className="space-y-1.5">
+              <label className="text-xs font-black text-slate-800 dark:text-white flex items-center gap-1.5">
+                <Wrench className="w-4 h-4 text-teal-600" />
+                <span>نوع عملیات تعمیرات و نگهداری برای این روز:</span>
+              </label>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {[
+                  { id: 'overhaul', label: 'اورهال و شات‌دان' },
+                  { id: 'preventive', label: 'تعمیرات دوره‌ای (PM)' },
+                  { id: 'emergency', label: 'تعمیرات اضطراری (EM)' },
+                  { id: 'on_call', label: 'کشیک و آماده‌باش' },
+                ].map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setRepairType(item.id as any)}
+                    className={`p-2.5 rounded-xl text-xs font-bold transition cursor-pointer border text-center ${
+                      repairType === item.id
+                        ? 'bg-teal-600 text-white border-teal-700 font-black shadow-xs ring-2 ring-teal-400/40'
+                        : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-teal-50/60 dark:hover:bg-teal-950/40'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Shift hours & shift title selection */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-teal-100 dark:border-teal-900/40">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1.5">
+                  مدت زمان عملیات تعمیراتی:
+                </label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[8, 12, 24].map((h) => (
+                    <button
+                      key={h}
+                      type="button"
+                      onClick={() => setRepairHours(h)}
+                      className={`p-2 rounded-xl text-xs font-bold transition cursor-pointer border text-center ${
+                        repairHours === h
+                          ? 'bg-teal-600 text-white border-teal-700 font-black shadow-xs'
+                          : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      {toPersianDigits(h)} ساعت
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1.5">
+                  عنوان شیفت در گزارش و کارنامه:
+                </label>
+                <select
+                  value={repairShiftKind}
+                  onChange={(e) => setRepairShiftKind(e.target.value as GroupShiftKind)}
+                  className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-900 dark:text-white"
+                >
+                  <option value="DAY_12H">شیفت روزکار تعمیرات (۸ تا ۱۲ ساعته)</option>
+                  <option value="NIGHT_12H">شیفت شب‌کار تعمیرات و نگهداری</option>
+                  <option value="SHIFT_24H">شیفت ۲۴ساعته تعمیرات اضطراری</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="p-2.5 bg-teal-100/60 dark:bg-teal-900/30 rounded-xl text-[11px] text-teal-900 dark:text-teal-200 leading-relaxed">
+              این روز در ماتریس تقویم با نشان ویژه <strong>تعمیرات و اورهال</strong> و رنگ فیروزه‌ای متمایز نمایش داده شده و در ستون اختصاصی تعمیرات کارنامه محاسبه می‌گردد.
+            </div>
+          </div>
+        )}
+
         {/* Notes Input */}
         <div>
           <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-            توضیحات و علت (اختیاری):
+            {overrideType === 'repair' ? 'شرح دستور کار / تجهیزات یا علت تعمیرات:' : 'توضیحات و علت (اختیاری):'}
           </label>
           <input
             type="text"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            placeholder="مثلاً: هماهنگ شده با سرپرست، تعویض شیفت خط ۱..."
-            className="w-full p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-100"
+            placeholder={
+              overrideType === 'repair'
+                ? 'مثلاً: اورهال خط نورد، تعویض پمپ روغن، دستور کار شماره ۱۲۴۰...'
+                : 'مثلاً: هماهنگ شده با سرپرست، تعویض شیفت خط ۱...'
+            }
+            className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-100"
           />
         </div>
 
@@ -920,10 +1073,26 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
             <button
               type="button"
               onClick={handleSave}
-              className="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-black shadow-md transition cursor-pointer flex items-center gap-1.5"
+              className={`px-5 py-2.5 rounded-xl text-white text-xs font-black shadow-md transition cursor-pointer flex items-center gap-1.5 ${
+                overrideType === 'repair'
+                  ? 'bg-teal-600 hover:bg-teal-700'
+                  : overrideType === 'leave'
+                  ? 'bg-amber-600 hover:bg-amber-700'
+                  : overrideType === 'overtime'
+                  ? 'bg-emerald-600 hover:bg-emerald-700'
+                  : 'bg-purple-600 hover:bg-purple-700'
+              }`}
             >
               <Check className="w-4 h-4" />
-              <span>ثبت تغییر در تقویم</span>
+              <span>
+                {overrideType === 'repair'
+                  ? 'ثبت روز تعمیرات و اورهال'
+                  : overrideType === 'leave'
+                  ? 'ثبت مرخصی در تقویم'
+                  : overrideType === 'overtime'
+                  ? 'ثبت اضافه‌کاری در تقویم'
+                  : 'ثبت جابه‌جایی نوبت'}
+              </span>
             </button>
           </div>
         </div>

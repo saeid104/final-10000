@@ -15,6 +15,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Award,
+  Wrench,
 } from 'lucide-react';
 import {
   Workshop,
@@ -73,6 +74,8 @@ export const PersonnelIndividualReport: React.FC<PersonnelIndividualReportProps>
     let dayCount = 0;
     let nightCount = 0;
     let offCount = 0;
+    let repairCount = 0;
+    let repairHoursTotal = 0;
     let totalOtHours = 0;
     let totalLeaveDays = 0;
     let totalHourlyLeave = 0;
@@ -101,7 +104,22 @@ export const PersonnelIndividualReport: React.FC<PersonnelIndividualReportProps>
       let otHours = 0;
 
       if (override) {
-        if (override.type === 'swap') {
+        if (override.type === 'repair') {
+          repairCount++;
+          effectiveShift = override.repairShiftKind || 'DAY_12H';
+          const rHours = Number(override.repairHours || 8);
+          repairHoursTotal += rHours;
+          const repairName =
+            override.repairType === 'overhaul'
+              ? 'اورهال کامل'
+              : override.repairType === 'emergency'
+              ? 'تعمیرات اضطراری'
+              : override.repairType === 'on_call'
+              ? 'کشیک تعمیرات'
+              : 'تعمیرات دوره‌ای PM';
+          statusText = `تعمیرات: ${repairName} (${toPersianDigits(rHours)}س)`;
+          statusColor = 'text-teal-600 dark:text-teal-400 font-black';
+        } else if (override.type === 'swap') {
           swapCount++;
           effectiveShift = override.swapShiftKind || 'OFF';
           const partner = override.swapWithStaffName || 'همکار';
@@ -152,13 +170,15 @@ export const PersonnelIndividualReport: React.FC<PersonnelIndividualReportProps>
       });
     }
 
-    const totalWorkHours = dayCount * 12 + nightCount * 12 + totalOtHours;
+    const totalWorkHours = dayCount * 12 + nightCount * 12 + totalOtHours + repairHoursTotal;
 
     return {
       list,
       dayCount,
       nightCount,
       offCount,
+      repairCount,
+      repairHoursTotal,
       totalOtHours,
       totalLeaveDays,
       totalHourlyLeave,
@@ -181,6 +201,7 @@ export const PersonnelIndividualReport: React.FC<PersonnelIndividualReportProps>
 -----------------------------
 ☀️ روزکار: ${toPersianDigits(dailyRecords.dayCount)} نوبت
 🌙 شب‌کار: ${toPersianDigits(dailyRecords.nightCount)} نوبت
+🛠️ تعمیرات و اورهال: ${toPersianDigits(dailyRecords.repairCount)} نوبت (${toPersianDigits(dailyRecords.repairHoursTotal)} ساعت)
 🏖️ استراحت: ${toPersianDigits(dailyRecords.offCount)} روز
 ⚡ اضافه‌کاری: ${toPersianDigits(dailyRecords.totalOtHours)} ساعت
 ☕ مرخصی‌ها: ${toPersianDigits(dailyRecords.totalLeaveDays)} روز ${dailyRecords.totalHourlyLeave > 0 ? `و ${toPersianDigits(dailyRecords.totalHourlyLeave)} ساعت` : ''}
@@ -311,7 +332,7 @@ export const PersonnelIndividualReport: React.FC<PersonnelIndividualReportProps>
         </div>
 
         {/* KPI Highlight Cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 text-center text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-7 gap-2 text-center text-xs">
           <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800">
             <span className="text-[11px] text-amber-700 dark:text-amber-400 block font-bold">روزکار (۱۲س)</span>
             <span className="text-lg font-black text-amber-800 dark:text-amber-300">
@@ -323,6 +344,13 @@ export const PersonnelIndividualReport: React.FC<PersonnelIndividualReportProps>
             <span className="text-[11px] text-sky-700 dark:text-sky-400 block font-bold">شب‌کار (۱۲س)</span>
             <span className="text-lg font-black text-sky-800 dark:text-sky-300">
               {toPersianDigits(dailyRecords.nightCount)}
+            </span>
+          </div>
+
+          <div className="p-3 rounded-2xl bg-teal-50 dark:bg-teal-950/30 border border-teal-200 dark:border-teal-800">
+            <span className="text-[11px] text-teal-700 dark:text-teal-400 block font-bold">تعمیرات/اورهال</span>
+            <span className="text-lg font-black text-teal-800 dark:text-teal-300">
+              {toPersianDigits(dailyRecords.repairCount)} <span className="text-[10px] font-normal">({toPersianDigits(dailyRecords.repairHoursTotal)}س)</span>
             </span>
           </div>
 

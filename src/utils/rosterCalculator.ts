@@ -1,4 +1,4 @@
-import { GroupRosterConfig, GroupShiftKind, ShiftGroup, Shift, CustomShiftPattern, WorkshopStaffMember, WorkshopDayOverride } from '../types';
+import { GroupRosterConfig, GroupShiftKind, ShiftGroup, Shift, CustomShiftPattern, WorkshopStaffMember, WorkshopDayOverride, Workshop } from '../types';
 import {
   JalaliDateObj,
   jalaliToGregorian,
@@ -6,6 +6,41 @@ import {
   gregorianToJalali,
   toPersianDigits,
 } from './jalali';
+
+export const DEFAULT_WORKSHOPS: Workshop[] = [
+  {
+    id: 'ws-1',
+    name: 'ایستگاه و کارگاه شماره ۱ (واحد فرآیند و تولید)',
+    description: 'خطوط اصلی تولید و بهره‌برداری پیوسته',
+    managerName: 'مهندس رضایی',
+    color: '#2563eb',
+    defaultPatternId: '2D_2N_4OFF',
+  },
+  {
+    id: 'ws-2',
+    name: 'ایستگاه و کارگاه شماره ۲ (تعمیرات و نگهداری مکانیک و برق)',
+    description: 'تعمیرات دوره‌ای، مکانیک، ابزار دقیق و برقی',
+    managerName: 'مهندس حسینی',
+    color: '#059669',
+    defaultPatternId: 'DAY_ONLY',
+  },
+  {
+    id: 'ws-10',
+    name: 'ایستگاه شماره ۱۰ (انبار و تدارکات قطعات)',
+    description: 'مدیریت موجودی، توزیع قطعات یدکی و لجستیک',
+    managerName: 'مهندس اکبری',
+    color: '#d97706',
+    defaultPatternId: '1D_1N_2OFF',
+  },
+  {
+    id: 'ws-3',
+    name: 'ایستگاه شماره ۳ (کنترل کیفیت و آزمایشگاه)',
+    description: 'پایش مستمر کیفیت، بازرسی و آزمایشگاه متالورژی',
+    managerName: 'دکتر شادمان',
+    color: '#7c3aed',
+    defaultPatternId: '12_24_12_48',
+  },
+];
 
 const STORAGE_CUSTOM_PATTERNS_KEY = 'shiftyar_custom_shift_patterns';
 
@@ -262,7 +297,7 @@ export const DEFAULT_GROUPS: ShiftGroup[] = [
     color: '#2563eb', // Blue
     members: ['علی رضایی', 'رضا عظیمی', 'حسین کریمی'],
     patternOffset: 0,
-    workshopId: 'ws-1',
+    workshopId: 'all',
     patternId: '2D_2N_4OFF',
   },
   {
@@ -271,7 +306,7 @@ export const DEFAULT_GROUPS: ShiftGroup[] = [
     color: '#0d9488', // Teal
     members: ['مهدی احمدی', 'سعید اسکندری', 'محمد حسینی'],
     patternOffset: 6,
-    workshopId: 'ws-1',
+    workshopId: 'all',
     patternId: '2D_2N_4OFF',
   },
   {
@@ -280,7 +315,7 @@ export const DEFAULT_GROUPS: ShiftGroup[] = [
     color: '#d97706', // Amber
     members: ['امیر موسوی', 'وحید رحمانی', 'صادق مرادی'],
     patternOffset: 4,
-    workshopId: 'ws-1',
+    workshopId: 'all',
     patternId: '2D_2N_4OFF',
   },
   {
@@ -289,7 +324,7 @@ export const DEFAULT_GROUPS: ShiftGroup[] = [
     color: '#7c3aed', // Purple
     members: ['پیمان کاظمی', 'جواد ابراهیمی', 'فرزاد شریفی'],
     patternOffset: 2,
-    workshopId: 'ws-1',
+    workshopId: 'all',
     patternId: '2D_2N_4OFF',
   },
 ];

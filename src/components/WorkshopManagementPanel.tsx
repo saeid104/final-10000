@@ -44,6 +44,7 @@ import {
   getShiftKindMeta,
   saveCustomShiftPattern,
   deleteCustomShiftPattern,
+  DEFAULT_WORKSHOPS,
 } from '../utils/rosterCalculator';
 
 interface WorkshopManagementPanelProps {
@@ -201,27 +202,60 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
   };
 
   const handleDeleteWorkshopClick = (wsId: string) => {
-    if (workshops.length <= 1) {
-      showToast('حداقل یک کارگاه باید در سامانه فعال باشد.');
-      return;
-    }
-
     const targetWs = workshops.find((w) => w.id === wsId);
     const assignedCount = staffList.filter((s) => s.workshopId === wsId).length;
 
     setConfirmDialog({
       isOpen: true,
       title: 'حذف کارگاه',
-      message: `آیا از حذف کامل «${targetWs?.name || ''}» اطمینان دارید؟ تمام ${toPersianDigits(assignedCount)} نفر پرسنل و سوابق این کارگاه نیز حذف خواهند شد.`,
+      message: `آیا از حذف کامل «${targetWs?.name || ''}» اطمینان دارید؟ ${
+        assignedCount > 0
+          ? `تمام ${toPersianDigits(assignedCount)} نفر پرسنل و سوابق این کارگاه نیز حذف خواهند شد.`
+          : ''
+      }`,
       confirmText: 'حذف کارگاه',
       danger: true,
       onConfirm: () => {
         onDeleteWorkshop(wsId);
+        // Also clean up groups specifically assigned to this workshop
+        const updatedGroups = rosterConfig.groups.filter((g) => g.workshopId !== wsId);
+        if (updatedGroups.length !== rosterConfig.groups.length) {
+          onUpdateRosterConfig({
+            ...rosterConfig,
+            groups: updatedGroups,
+          });
+        }
         const remaining = workshops.filter((w) => w.id !== wsId);
-        if (remaining.length > 0) setSelectedWorkshopId(remaining[0].id);
-        showToast('کارگاه با موفقیت حذف شد.');
+        setSelectedWorkshopId(remaining.length > 0 ? remaining[0].id : '');
+        showToast(
+          remaining.length > 0
+            ? 'کارگاه با موفقیت حذف شد.'
+            : 'کارگاه حذف شد. اکنون هیچ کارگاهی در سیستم تعریف نشده است.'
+        );
       },
     });
+  };
+
+  const handleDeleteAllWorkshops = () => {
+    if (workshops.length === 0) return;
+    setConfirmDialog({
+      isOpen: true,
+      title: 'حذف تمام کارگاه‌ها',
+      message: `آیا از حذف کامل تمام ${toPersianDigits(workshops.length)} کارگاه اطمینان دارید؟ تمام کارگاه‌ها حذف شده و حتی یک کارگاه هم باقی نخواهد ماند.`,
+      confirmText: 'حذف تمام کارگاه‌ها',
+      danger: true,
+      onConfirm: () => {
+        workshops.forEach((w) => onDeleteWorkshop(w.id));
+        setSelectedWorkshopId('');
+        showToast('تمام کارگاه‌ها با موفقیت حذف شدند (هیچ کارگاهی باقی نماند).');
+      },
+    });
+  };
+
+  const handleRestoreDefaultWorkshops = () => {
+    DEFAULT_WORKSHOPS.forEach((w) => onSaveWorkshop(w));
+    setSelectedWorkshopId(DEFAULT_WORKSHOPS[0]?.id || '');
+    showToast('کارگاه‌های نمونه استاندارد با موفقیت بارگذاری شدند.');
   };
 
   // ----------------------------------------------------
@@ -232,6 +266,7 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
   const [grpName, setGrpName] = useState('');
   const [grpColor, setGrpColor] = useState('#2563eb');
   const [grpOffset, setGrpOffset] = useState<number>(0);
+  const [grpWorkshopId, setGrpWorkshopId] = useState<string>('all');
 
   const handleOpenGroupModal = (group?: ShiftGroup) => {
     if (group) {
@@ -239,11 +274,13 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
       setGrpName(group.name);
       setGrpColor(group.color || '#2563eb');
       setGrpOffset(group.startOffsetDays || group.patternOffset || 0);
+      setGrpWorkshopId(group.workshopId || 'all');
     } else {
       setEditingGroup(null);
       setGrpName('');
       setGrpColor(PRESET_COLORS[rosterConfig.groups.length % PRESET_COLORS.length]);
       setGrpOffset(0);
+      setGrpWorkshopId('all');
     }
     setIsGroupModalOpen(true);
   };
@@ -262,6 +299,7 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
             ...g,
             name: grpName.trim(),
             color: grpColor,
+            workshopId: grpWorkshopId === 'all' ? undefined : grpWorkshopId,
             startOffsetDays: grpOffset,
             patternOffset: grpOffset,
           };
@@ -280,7 +318,7 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
         name: grpName.trim(),
         color: grpColor,
         members: [],
-        workshopId: selectedWorkshop.id,
+        workshopId: grpWorkshopId === 'all' ? undefined : grpWorkshopId,
         patternId: '2D_2N_4OFF',
         patternOffset: grpOffset,
         startOffsetDays: grpOffset,
@@ -297,11 +335,6 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
   };
 
   const handleDeleteGroupClick = (groupId: string) => {
-    if (rosterConfig.groups.length <= 1) {
-      showToast('حداقل یک گروه کاری باید در سیستم فعال باشد.');
-      return;
-    }
-
     const targetGroup = rosterConfig.groups.find((g) => g.id === groupId);
     const assignedCount = staffList.filter((s) => s.groupId === groupId).length;
     let message = `آیا از حذف گروه کاری «${targetGroup?.name || ''}» اطمینان دارید؟`;
@@ -321,51 +354,74 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
           ...rosterConfig,
           groups: updated,
         });
-        showToast('گروه کاری با موفقیت حذف شد.');
+        showToast(
+          updated.length > 0
+            ? 'گروه کاری با موفقیت حذف شد.'
+            : 'گروه کاری حذف شد. اکنون هیچ گروه کاری در سامانه وجود ندارد.'
+        );
+      },
+    });
+  };
+
+  const handleDeleteAllGroups = () => {
+    if (rosterConfig.groups.length === 0) return;
+    setConfirmDialog({
+      isOpen: true,
+      title: 'حذف تمام گروه‌های کاری',
+      message: `آیا از حذف کامل تمام ${toPersianDigits(rosterConfig.groups.length)} گروه کاری اطمینان دارید؟ تمام گروه‌ها حذف شده و حتی یک گروه کاری باقی نخواهد ماند.`,
+      confirmText: 'حذف تمام گروه‌ها',
+      danger: true,
+      onConfirm: () => {
+        onUpdateRosterConfig({
+          ...rosterConfig,
+          groups: [],
+        });
+        showToast('تمام گروه‌های کاری با موفقیت حذف شدند (هیچ گروهی باقی نماند).');
       },
     });
   };
 
   const handleAutoCreate4Groups = () => {
     const defaultPattern = '2D_2N_4OFF';
-    const wsPrefix = selectedWorkshop.name.length > 10 ? selectedWorkshop.name.slice(0, 10) : selectedWorkshop.name;
+    const wsPrefix = selectedWorkshop ? (selectedWorkshop.name.length > 10 ? selectedWorkshop.name.slice(0, 10) : selectedWorkshop.name) : 'سراسری';
+    const targetWsId = selectedWorkshop ? selectedWorkshop.id : 'all';
     const newGroups: ShiftGroup[] = [
       {
-        id: `grp-${selectedWorkshop.id}-a-${Date.now()}`,
+        id: `grp-${targetWsId}-a-${Date.now()}`,
         name: `گروه الف (${wsPrefix})`,
         color: '#2563eb',
         members: [],
-        workshopId: selectedWorkshop.id,
+        workshopId: targetWsId === 'all' ? undefined : targetWsId,
         patternId: defaultPattern,
         patternOffset: 0,
         startOffsetDays: 0,
       },
       {
-        id: `grp-${selectedWorkshop.id}-b-${Date.now()}`,
+        id: `grp-${targetWsId}-b-${Date.now() + 1}`,
         name: `گروه ب (${wsPrefix})`,
         color: '#0d9488',
         members: [],
-        workshopId: selectedWorkshop.id,
+        workshopId: targetWsId === 'all' ? undefined : targetWsId,
         patternId: defaultPattern,
         patternOffset: 6,
         startOffsetDays: 6,
       },
       {
-        id: `grp-${selectedWorkshop.id}-c-${Date.now()}`,
+        id: `grp-${targetWsId}-c-${Date.now() + 2}`,
         name: `گروه ج (${wsPrefix})`,
         color: '#d97706',
         members: [],
-        workshopId: selectedWorkshop.id,
+        workshopId: targetWsId === 'all' ? undefined : targetWsId,
         patternId: defaultPattern,
         patternOffset: 4,
         startOffsetDays: 4,
       },
       {
-        id: `grp-${selectedWorkshop.id}-d-${Date.now()}`,
+        id: `grp-${targetWsId}-d-${Date.now() + 3}`,
         name: `گروه د (${wsPrefix})`,
         color: '#7c3aed',
         members: [],
-        workshopId: selectedWorkshop.id,
+        workshopId: targetWsId === 'all' ? undefined : targetWsId,
         patternId: defaultPattern,
         patternOffset: 2,
         startOffsetDays: 2,
@@ -376,7 +432,7 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
       ...rosterConfig,
       groups: [...rosterConfig.groups, ...newGroups],
     });
-    showToast('۴ گروه کاری استاندارد (الف، ب، ج، د) برای این کارگاه ایجاد شدند.');
+    showToast(`۴ گروه کاری استاندارد (الف، ب، ج، د) ${selectedWorkshop ? `برای کارگاه «${selectedWorkshop.name}»` : ''} ایجاد شدند.`);
   };
 
   // ----------------------------------------------------
@@ -387,6 +443,7 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
   const [staffName, setStaffName] = useState('');
   const [staffRole, setStaffRole] = useState('اپراتور');
   const [staffPhone, setStaffPhone] = useState('');
+  const [staffWorkshopId, setStaffWorkshopId] = useState('');
   const [staffGroupId, setStaffGroupId] = useState('');
 
   const handleOpenStaffModal = (staff: WorkshopStaffMember) => {
@@ -394,6 +451,7 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
     setStaffName(staff.name);
     setStaffRole(staff.role);
     setStaffPhone(staff.phone || '');
+    setStaffWorkshopId(staff.workshopId || selectedWorkshop.id);
     setStaffGroupId(staff.groupId || rosterConfig.groups[0]?.id || 'group-a');
     setIsStaffModalOpen(true);
   };
@@ -410,6 +468,7 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
         ...editingStaff,
         name: staffName.trim(),
         role: staffRole.trim() || 'پرسنل',
+        workshopId: staffWorkshopId || selectedWorkshop.id,
         groupId: staffGroupId,
         phone: staffPhone.trim() || undefined,
       };
@@ -462,19 +521,23 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
   const [builderError, setBuilderError] = useState<string | null>(null);
   const [patternsRevision, setPatternsRevision] = useState(0);
 
-  const handleOpenPatternModal = (group: ShiftGroup) => {
-    setPatternTargetGroup(group);
+  const handleOpenPatternModal = (group?: ShiftGroup) => {
+    setPatternTargetGroup(group || null);
     setBuilderError(null);
 
     // If group already has custom sequence or pattern
-    if (group.customSequence && group.customSequence.length > 0) {
+    if (group && group.customSequence && group.customSequence.length > 0) {
       setBuilderSequence([...group.customSequence]);
-    } else {
+      setBuilderName(group.name ? `الگوی شیفت ${group.name}` : '');
+    } else if (group) {
       const allP = getAllShiftPatterns();
       const match = allP.find((p) => p.id === group.patternId) || allP[0];
       setBuilderSequence(match ? [...match.sequence] : ['DAY_12H', 'DAY_12H', 'NIGHT_12H', 'NIGHT_12H', 'OFF', 'OFF', 'OFF', 'OFF']);
+      setBuilderName(`الگوی شیفت ${group.name}`);
+    } else {
+      setBuilderSequence(['DAY_12H', 'DAY_12H', 'NIGHT_12H', 'NIGHT_12H', 'OFF', 'OFF', 'OFF', 'OFF']);
+      setBuilderName('');
     }
-    setBuilderName(`الگوی شیفت ${group.name}`);
     setIsPatternModalOpen(true);
   };
 
@@ -511,64 +574,107 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
     showToast(`الگوی «${patternName}» به «${patternTargetGroup.name}» اختصاص یافت.`);
   };
 
-  const handleSaveCustomPatternAndApply = () => {
-    if (!patternTargetGroup) return;
-
-    if (builderSequence.length === 0) {
-      setBuilderError('لطفاً حداقل یک شیفت (روزکار، شب‌کار یا استراحت) به الگو اضافه کنید.');
-      return;
-    }
-
+  const handleSaveCustomPattern = (applyToGroup: boolean = false) => {
     const trimmedName = builderName.trim();
     if (!trimmedName) {
       setBuilderError('لطفاً یک نام مشخص برای این الگو وارد کنید.');
       return;
     }
 
+    if (builderSequence.length === 0) {
+      setBuilderError('لطفاً با کلیک روی دکمه‌های شیفت، حداقل یک روز کاری یا استراحت به الگو اضافه کنید.');
+      return;
+    }
+
     const allP = getAllShiftPatterns();
 
-    // Check duplicate by sequence
+    // 1. Check duplicate by exact sequence
     const duplicateSequence = allP.find(
       (p) =>
         p.sequence.length === builderSequence.length &&
         p.sequence.every((kind, idx) => kind === builderSequence[idx])
     );
 
-    let finalPatternId = `pat-${Date.now()}`;
-    let finalPatternName = trimmedName;
-
     if (duplicateSequence) {
-      // Use existing pattern directly
-      finalPatternId = duplicateSequence.id;
-      finalPatternName = duplicateSequence.name;
-    } else {
-      // Save new custom pattern
-      const newPattern: CustomShiftPattern = {
-        id: finalPatternId,
-        name: trimmedName,
-        description: `الگوی سفارشی ${toPersianDigits(builderSequence.length)} روزه`,
-        cycleLength: builderSequence.length,
-        sequence: [...builderSequence],
-        dayShiftStart: '07:00',
-        dayShiftEnd: '19:00',
-        nightShiftStart: '19:00',
-        nightShiftEnd: '07:00',
-        isBuiltIn: false,
-      };
-      saveCustomShiftPattern(newPattern);
-      setPatternsRevision((r) => r + 1);
+      const msg = `الگوی تکراری: این توالی شیفت قبلاً با نام «${duplicateSequence.name}» در الگوهای سریع ذخیره شده است و امکان ثبت تکراری وجود ندارد. می‌توانید از همان الگو استفاده کنید.`;
+      setBuilderError(msg);
+      showToast(`الگوی تکراری! این توالی قبلاً در «${duplicateSequence.name}» ثبت شده است.`);
+      return;
     }
 
-    handleApplyPatternToTargetGroup(finalPatternId, builderSequence, finalPatternName);
+    // 2. Check duplicate by name
+    const duplicateName = allP.find(
+      (p) => p.name.trim().toLowerCase() === trimmedName.toLowerCase()
+    );
+
+    if (duplicateName) {
+      const msg = `نام تکراری: الگویی با نام «${trimmedName}» از قبل در الگوهای سریع وجود دارد. لطفاً نام متفاوتی انتخاب کنید.`;
+      setBuilderError(msg);
+      showToast(`نام «${trimmedName}» قبلاً ثبت شده است. لطفاً نام دیگری بنویسید.`);
+      return;
+    }
+
+    // Save as new custom pattern
+    const newPatternId = `pat-custom-${Date.now()}`;
+    const newPattern: CustomShiftPattern = {
+      id: newPatternId,
+      name: trimmedName,
+      description: `الگوی سفارشی ${toPersianDigits(builderSequence.length)} روزه`,
+      cycleLength: builderSequence.length,
+      sequence: [...builderSequence],
+      dayShiftStart: '07:00',
+      dayShiftEnd: '19:00',
+      nightShiftStart: '19:00',
+      nightShiftEnd: '07:00',
+      isBuiltIn: false,
+    };
+
+    saveCustomShiftPattern(newPattern);
+    setPatternsRevision((r) => r + 1);
+    setBuilderError(null);
+    showToast(`الگوی جدید «${trimmedName}» با موفقیت در الگوهای سریع ذخیره شد.`);
+
+    if (applyToGroup && patternTargetGroup) {
+      handleApplyPatternToTargetGroup(newPatternId, builderSequence, trimmedName);
+    }
+  };
+
+  const handleDeleteCustomPattern = (patternId: string, patternName: string) => {
+    deleteCustomShiftPattern(patternId);
+    setPatternsRevision((r) => r + 1);
+    showToast(`الگوی «${patternName}» از الگوهای سریع حذف شد.`);
+  };
+
+  const handleLoadPatternIntoBuilder = (p: CustomShiftPattern) => {
+    setBuilderSequence([...p.sequence]);
+    setBuilderName(`${p.name} (ویرایش شده)`);
+    setBuilderError(null);
+    showToast(`توالی الگوی «${p.name}» در طراح الگو بارگذاری شد.`);
   };
 
   // ----------------------------------------------------
   // DERIVED DATA FOR ACTIVE WORKSHOP
   // ----------------------------------------------------
-  // Groups of this workshop (or general groups if none specifically assigned)
-  const currentWorkshopGroups = rosterConfig.groups.filter(
-    (g) => g.workshopId === selectedWorkshop.id || (!g.workshopId && selectedWorkshop.id === workshops[0]?.id)
-  );
+  // Determines if a group belongs to/operates in a workshop
+  const isGroupInWorkshop = (group: ShiftGroup, wsId: string) => {
+    if (!group.workshopId || group.workshopId === 'all') return true;
+    if (['group-a', 'group-b', 'group-c', 'group-d'].includes(group.id)) return true;
+    return group.workshopId === wsId;
+  };
+
+  // Groups operating in currently selected workshop
+  const currentWorkshopGroups = selectedWorkshop
+    ? rosterConfig.groups.filter((g) => isGroupInWorkshop(g, selectedWorkshop.id))
+    : rosterConfig.groups;
+
+  // Unassigned staff in current workshop (staff without group or whose group was deleted)
+  const unassignedStaffInWorkshop = selectedWorkshop
+    ? staffList.filter(
+        (s) =>
+          s.workshopId === selectedWorkshop.id &&
+          (!s.groupId || !rosterConfig.groups.some((g) => g.id === s.groupId))
+      )
+    : staffList.filter((s) => !s.groupId || !rosterConfig.groups.some((g) => g.id === s.groupId));
 
   const allPatterns = getAllShiftPatterns();
 
@@ -601,77 +707,115 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => handleOpenWorkshopModal()}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-black transition flex items-center gap-1.5 cursor-pointer shadow-sm"
-          >
-            <Plus className="w-4 h-4" />
-            <span>+ کارگاه جدید</span>
-          </button>
+          <div className="flex items-center gap-2">
+            {workshops.length > 0 && (
+              <button
+                type="button"
+                onClick={handleDeleteAllWorkshops}
+                className="px-3 py-2 border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl text-xs font-bold transition flex items-center gap-1 cursor-pointer"
+                title="حذف کامل تمام کارگاه‌ها"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>حذف تمام کارگاه‌ها</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => handleOpenWorkshopModal()}
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-black transition flex items-center gap-1.5 cursor-pointer shadow-sm"
+            >
+              <Plus className="w-4 h-4" />
+              <span>+ کارگاه جدید</span>
+            </button>
+          </div>
         </div>
 
-        {/* Workshop Pill Tabs Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {workshops.map((ws) => {
-            const isSelected = ws.id === selectedWorkshop.id;
-            const wsStaffCount = staffList.filter((s) => s.workshopId === ws.id).length;
-            const wsGroupsCount = rosterConfig.groups.filter(
-              (g) => g.workshopId === ws.id || (!g.workshopId && ws.id === workshops[0]?.id)
-            ).length;
-
-            return (
-              <div
-                key={ws.id}
-                onClick={() => setSelectedWorkshopId(ws.id)}
-                className={`p-3.5 rounded-2xl border transition cursor-pointer flex flex-col justify-between gap-3 ${
-                  isSelected
-                    ? 'bg-blue-50/80 dark:bg-blue-950/40 border-blue-500 ring-2 ring-blue-500/30 shadow-md'
-                    : 'bg-slate-50 dark:bg-slate-850 border-slate-200 dark:border-slate-800 hover:border-slate-300'
-                }`}
+        {/* Workshop Pill Tabs Grid or Empty State */}
+        {workshops.length === 0 ? (
+          <div className="p-8 text-center bg-slate-50 dark:bg-slate-850 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 space-y-3">
+            <Building2 className="w-10 h-10 text-slate-400 mx-auto" />
+            <h4 className="text-sm font-black text-slate-800 dark:text-slate-200">
+              هیچ کارگاهی در سیستم وجود ندارد
+            </h4>
+            <p className="text-xs font-bold text-slate-500 max-w-md mx-auto">
+              تمام کارگاه‌ها حذف شده‌اند. می‌توانید کارگاه‌های اختصاصی خود را تعریف کنید یا کارگاه‌های نمونه استاندارد را بارگذاری نمایید.
+            </p>
+            <div className="flex items-center justify-center gap-2 flex-wrap pt-2">
+              <button
+                type="button"
+                onClick={() => handleOpenWorkshopModal()}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-black transition flex items-center gap-1.5 cursor-pointer shadow-sm"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2 truncate">
-                    <span
-                      className="w-3.5 h-3.5 rounded-full shrink-0"
-                      style={{ backgroundColor: ws.color || '#2563eb' }}
-                    />
-                    <h3 className="text-xs font-black text-slate-900 dark:text-white truncate">
-                      {ws.name}
-                    </h3>
-                  </div>
+                <Plus className="w-4 h-4" />
+                <span>+ تعریف اولین کارگاه</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleRestoreDefaultWorkshops}
+                className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold transition cursor-pointer"
+              >
+                بارگذاری کارگاه‌های نمونه استاندارد
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {workshops.map((ws) => {
+              const isSelected = selectedWorkshop && ws.id === selectedWorkshop.id;
+              const wsStaffCount = staffList.filter((s) => s.workshopId === ws.id).length;
+              const wsGroupsCount = rosterConfig.groups.filter((g) => isGroupInWorkshop(g, ws.id)).length;
 
-                  {/* Actions for workshop */}
-                  <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
-                    <button
-                      type="button"
-                      onClick={() => handleOpenWorkshopModal(ws)}
-                      className="p-1 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-white dark:hover:bg-slate-800 transition cursor-pointer"
-                      title="ویرایش کارگاه"
-                    >
-                      <Edit2 className="w-3.5 h-3.5" />
-                    </button>
-                    {workshops.length > 1 && (
+              return (
+                <div
+                  key={ws.id}
+                  onClick={() => setSelectedWorkshopId(ws.id)}
+                  className={`p-3.5 rounded-2xl border transition cursor-pointer flex flex-col justify-between gap-3 ${
+                    isSelected
+                      ? 'bg-blue-50/80 dark:bg-blue-950/40 border-blue-500 ring-2 ring-blue-500/30 shadow-md'
+                      : 'bg-slate-50 dark:bg-slate-850 border-slate-200 dark:border-slate-800 hover:border-slate-300'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2 truncate">
+                      <span
+                        className="w-3.5 h-3.5 rounded-full shrink-0"
+                        style={{ backgroundColor: ws.color || '#2563eb' }}
+                      />
+                      <h3 className="text-xs font-black text-slate-900 dark:text-white truncate">
+                        {ws.name}
+                      </h3>
+                    </div>
+
+                    {/* Actions for workshop */}
+                    <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenWorkshopModal(ws)}
+                        className="p-1 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-white dark:hover:bg-slate-800 transition cursor-pointer"
+                        title="ویرایش کارگاه"
+                      >
+                        <Edit2 className="w-3.5 h-3.5" />
+                      </button>
                       <button
                         type="button"
                         onClick={() => handleDeleteWorkshopClick(ws.id)}
                         className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-white dark:hover:bg-slate-800 transition cursor-pointer"
-                        title="حذف کارگاه"
+                        title="حذف این کارگاه"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
-                    )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between text-[11px] text-slate-500 font-bold border-t border-slate-200/60 dark:border-slate-800 pt-2">
+                    <span>{toPersianDigits(wsGroupsCount)} گروه کاری</span>
+                    <span>{toPersianDigits(wsStaffCount)} نفر پرسنل</span>
                   </div>
                 </div>
-
-                <div className="flex items-center justify-between text-[11px] text-slate-500 font-bold border-t border-slate-200/60 dark:border-slate-800 pt-2">
-                  <span>{toPersianDigits(wsGroupsCount)} گروه کاری</span>
-                  <span>{toPersianDigits(wsStaffCount)} نفر پرسنل</span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* ========================================================================= */}
@@ -683,11 +827,15 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
           <div className="flex items-center gap-2.5">
             <span
               className="w-4 h-4 rounded-full"
-              style={{ backgroundColor: selectedWorkshop.color || '#2563eb' }}
+              style={{ backgroundColor: selectedWorkshop?.color || '#2563eb' }}
             />
             <div>
               <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
-                <span>گروه‌های کاری و اعضای مستقر در «{selectedWorkshop.name}»</span>
+                <span>
+                  {selectedWorkshop
+                    ? `گروه‌های کاری و اعضای مستقر در «${selectedWorkshop.name}»`
+                    : 'گروه‌های کاری و اعضای پرسنل'}
+                </span>
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
                 برای هر گروه می‌توانید الگوی شیفت را تنظیم کرده، اعضا را اضافه، ویرایش یا حذف کنید.
@@ -695,7 +843,29 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => handleOpenPatternModal()}
+              className="px-3.5 py-1.5 rounded-xl border border-purple-200 dark:border-purple-800 bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 text-xs font-bold transition cursor-pointer hover:bg-purple-100 flex items-center gap-1.5"
+              title="طراحی الگوی اختصاصی جدید و ثبت در الگوهای سریع"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-purple-600" />
+              <span>طراحی و ذخیره الگوی جدید</span>
+            </button>
+
+            {rosterConfig.groups.length > 0 && (
+              <button
+                type="button"
+                onClick={handleDeleteAllGroups}
+                className="px-3 py-1.5 border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl text-xs font-bold transition flex items-center gap-1 cursor-pointer"
+                title="حذف کامل تمام گروه‌های کاری"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>حذف تمام گروه‌ها</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={handleAutoCreate4Groups}
@@ -719,21 +889,33 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
           <div className="p-8 text-center bg-slate-50 dark:bg-slate-850 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 space-y-3">
             <Users className="w-8 h-8 text-slate-400 mx-auto" />
             <p className="text-xs font-bold text-slate-500">
-              هنوز گروه کاری برای این کارگاه تعریف نشده است.
+              هنوز گروه کاری برای این بخش تعریف نشده است.
             </p>
-            <button
-              type="button"
-              onClick={handleAutoCreate4Groups}
-              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-black transition cursor-pointer shadow-md"
-            >
-              ایجاد فوری ۴ گروه کاری استاندارد (الف، ب، ج، د)
-            </button>
+            <div className="flex items-center justify-center gap-2 flex-wrap pt-1">
+              <button
+                type="button"
+                onClick={() => handleOpenGroupModal()}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-black transition flex items-center gap-1 cursor-pointer shadow-sm"
+              >
+                <Plus className="w-4 h-4" />
+                <span>+ تعریف گروه کاری</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleAutoCreate4Groups}
+                className="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-black transition cursor-pointer shadow-sm"
+              >
+                ایجاد فوری ۴ گروه کاری استاندارد (الف، ب، ج، د)
+              </button>
+            </div>
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {currentWorkshopGroups.map((group) => {
               const pat = allPatterns.find((p) => p.id === group.patternId) || allPatterns[0];
-              const members = staffList.filter((s) => s.groupId === group.id);
+              const members = staffList.filter(
+                (s) => s.groupId === group.id && (selectedWorkshop ? s.workshopId === selectedWorkshop.id : true)
+              );
               const quickInput = quickStaffInputs[group.id] || { name: '', role: 'اپراتور' };
 
               return (
@@ -767,16 +949,14 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
                         >
                           <Edit2 className="w-3.5 h-3.5" />
                         </button>
-                        {rosterConfig.groups.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteGroupClick(group.id)}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-white dark:hover:bg-slate-800 transition cursor-pointer"
-                            title="حذف این گروه کاری"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteGroupClick(group.id)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-white dark:hover:bg-slate-800 transition cursor-pointer"
+                          title="حذف این گروه کاری"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     </div>
 
@@ -832,14 +1012,14 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
                           </div>
 
                           <div className="flex items-center gap-1 shrink-0">
-                            {/* Quick Group Switcher */}
+                            {/* Quick Group Switcher (within current workshop's groups) */}
                             <select
                               value={st.groupId}
                               onChange={(e) => handleQuickMoveGroup(st.id, e.target.value)}
-                              className="text-[10px] font-bold p-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-850"
+                              className="text-[10px] font-bold p-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-850 cursor-pointer"
                               title="انتقال سریع به گروه دیگر"
                             >
-                              {rosterConfig.groups.map((g) => (
+                              {currentWorkshopGroups.map((g) => (
                                 <option key={g.id} value={g.id}>
                                   انتقال به {g.name}
                                 </option>
@@ -915,18 +1095,82 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
             })}
           </div>
         )}
+
+        {/* Unassigned Staff Box (if any staff in this workshop have no valid group) */}
+        {unassignedStaffInWorkshop.length > 0 && (
+          <div className="mt-4 p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-black text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
+                <Users className="w-4 h-4 text-amber-600" />
+                پرسنل بدون گروه کاری در «{selectedWorkshop.name}» ({toPersianDigits(unassignedStaffInWorkshop.length)} نفر):
+              </span>
+              <span className="text-[11px] text-amber-700 dark:text-amber-300">
+                لطفاً این افراد را به یکی از گروه‌های کاری منتسب کنید:
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {unassignedStaffInWorkshop.map((st) => (
+                <div
+                  key={st.id}
+                  className="p-2.5 bg-white dark:bg-slate-800 rounded-xl border border-amber-200 dark:border-amber-800 flex items-center justify-between gap-2 text-xs"
+                >
+                  <div className="truncate">
+                    <span className="font-black text-slate-900 dark:text-white block truncate">{st.name}</span>
+                    <span className="text-[10px] text-slate-400 block truncate">{st.role}</span>
+                  </div>
+
+                  <div className="flex items-center gap-1">
+                    {currentWorkshopGroups.length > 0 && (
+                      <select
+                        defaultValue=""
+                        onChange={(e) => {
+                          if (e.target.value) handleQuickMoveGroup(st.id, e.target.value);
+                        }}
+                        className="text-[10px] font-bold p-1 rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-slate-700 text-amber-900 dark:text-amber-100"
+                      >
+                        <option value="" disabled>تخصیص به گروه...</option>
+                        {currentWorkshopGroups.map((g) => (
+                          <option key={g.id} value={g.id}>{g.name}</option>
+                        ))}
+                      </select>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleOpenStaffModal(st)}
+                      className="p-1 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-slate-100"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteStaffClick(st.id)}
+                      className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ========================================================================= */}
       {/* MODAL 1: PATTERN DESIGNER & QUICK LIBRARY                                 */}
       {/* ========================================================================= */}
-      {isPatternModalOpen && patternTargetGroup && (
+      {isPatternModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 animate-in fade-in">
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 w-full max-w-2xl border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4 text-right max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-purple-600" />
-                <span>تنظیم الگوی نوبت‌کاری برای «{patternTargetGroup.name}»</span>
+                <span>
+                  {patternTargetGroup
+                    ? `تنظیم و طراحی الگوی نوبت‌کاری برای «${patternTargetGroup.name}»`
+                    : 'مدیریت و طراحی الگوهای نوبت‌کاری (الگوهای سریع)'}
+                </span>
               </h3>
               <button
                 onClick={() => setIsPatternModalOpen(false)}
@@ -936,38 +1180,130 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
               </button>
             </div>
 
-            {/* Option A: Quick Pre-set Patterns */}
+            {/* Option A: Quick Pre-set & Saved Patterns */}
             <div className="space-y-2">
-              <span className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                ۱. انتخاب سریع از الگوهای رایج صنعتی:
-              </span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {allPatterns.slice(0, 4).map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => handleApplyPatternToTargetGroup(p.id, p.sequence, p.name)}
-                    className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-purple-400 bg-slate-50 dark:bg-slate-800 text-right text-xs transition cursor-pointer flex flex-col justify-between"
-                  >
-                    <span className="font-black text-slate-900 dark:text-white">{p.name}</span>
-                    <span className="text-[10px] text-slate-500 mt-1">چرخه {toPersianDigits(p.cycleLength)} روزه</span>
-                  </button>
-                ))}
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                  ۱. کتابخانه الگوهای سریع و ذخیره‌شده (انتخاب یا بارگذاری):
+                </span>
+                <span className="text-[11px] text-slate-400">
+                  {toPersianDigits(allPatterns.length)} الگو در دسترس
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-56 overflow-y-auto p-1">
+                {allPatterns.map((p) => {
+                  const isCurrentTarget = patternTargetGroup && patternTargetGroup.patternId === p.id;
+                  return (
+                    <div
+                      key={p.id}
+                      className={`p-3 rounded-xl border transition flex flex-col justify-between gap-2 text-xs ${
+                        isCurrentTarget
+                          ? 'border-purple-500 bg-purple-50/60 dark:bg-purple-950/40 ring-1 ring-purple-500/40'
+                          : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-slate-300'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="font-black text-slate-900 dark:text-white truncate">
+                            {p.name}
+                          </span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            {p.isBuiltIn ? (
+                              <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 font-bold">
+                                استاندارد
+                              </span>
+                            ) : (
+                              <>
+                                <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 font-bold">
+                                  سفارشی
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleDeleteCustomPattern(p.id, p.name);
+                                  }}
+                                  className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
+                                  title="حذف این الگو از الگوهای سریع"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Sequence Preview Mini Badges */}
+                        <div className="flex items-center gap-1 mt-2 flex-wrap">
+                          {p.sequence.slice(0, 10).map((kind, sIdx) => {
+                            const isD = kind === 'DAY_12H';
+                            const isN = kind === 'NIGHT_12H';
+                            return (
+                              <span
+                                key={sIdx}
+                                className={`text-[9px] px-1 py-0.2 rounded font-bold ${
+                                  isD
+                                    ? 'bg-amber-100 text-amber-900'
+                                    : isN
+                                    ? 'bg-sky-100 text-sky-900'
+                                    : 'bg-slate-200 text-slate-700'
+                                }`}
+                              >
+                                {isD ? 'روز' : isN ? 'شب' : 'آف'}
+                              </span>
+                            );
+                          })}
+                          {p.sequence.length > 10 && (
+                            <span className="text-[9px] text-slate-400">...</span>
+                          )}
+                          <span className="text-[10px] text-slate-400 font-medium mr-auto">
+                            (چرخه {toPersianDigits(p.cycleLength)} روزه)
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-end gap-1.5 pt-1 border-t border-slate-200/60 dark:border-slate-700">
+                        <button
+                          type="button"
+                          onClick={() => handleLoadPatternIntoBuilder(p)}
+                          className="px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 text-[11px] font-bold transition cursor-pointer"
+                        >
+                          بارگذاری در طراح
+                        </button>
+                        {patternTargetGroup && (
+                          <button
+                            type="button"
+                            onClick={() => handleApplyPatternToTargetGroup(p.id, p.sequence, p.name)}
+                            className="px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-bold transition cursor-pointer shadow-xs"
+                          >
+                            تخصیص به {patternTargetGroup.name}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
             {/* Option B: Interactive Pattern Builder with Shift Buttons */}
             <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                  ۲. یا طراحی الگوی اختصاصی با کلیک روی شیفت‌ها:
-                </span>
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div>
+                  <span className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
+                    ۲. طراحی الگوی نوبت‌کاری جدید با کلیک روی شیفت‌ها:
+                  </span>
+                  <span className="text-[11px] text-slate-400">
+                    با کلیک روی دکمه‌های زیر، توالی چرخه شیفت خود را بسازید. در صورت غیرتکراری بودن، در الگوهای سریع ذخیره می‌شود.
+                  </span>
+                </div>
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
                     onClick={() => setBuilderSequence((prev) => prev.slice(0, -1))}
                     disabled={builderSequence.length === 0}
-                    className="px-2 py-1 text-[11px] rounded-lg border border-slate-300 dark:border-slate-700 font-bold hover:bg-slate-100 cursor-pointer disabled:opacity-40"
+                    className="px-2.5 py-1 text-[11px] rounded-lg border border-slate-300 dark:border-slate-700 font-bold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-40"
                   >
                     حذف آخرین
                   </button>
@@ -975,19 +1311,19 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
                     type="button"
                     onClick={() => setBuilderSequence([])}
                     disabled={builderSequence.length === 0}
-                    className="px-2 py-1 text-[11px] rounded-lg border border-rose-200 text-rose-600 font-bold hover:bg-rose-50 cursor-pointer disabled:opacity-40"
+                    className="px-2.5 py-1 text-[11px] rounded-lg border border-rose-200 text-rose-600 font-bold hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer disabled:opacity-40"
                   >
                     پاک‌کردن
                   </button>
                 </div>
               </div>
 
-              {/* Click Buttons */}
-              <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+              {/* Click Shift Kind Buttons */}
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                 <button
                   type="button"
                   onClick={() => handleAddShiftToSequence('DAY_12H')}
-                  className="p-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 border border-amber-300 text-amber-900 dark:text-amber-200 text-xs font-black transition cursor-pointer flex flex-col items-center gap-1"
+                  className="p-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 border border-amber-300 text-amber-900 dark:text-amber-200 text-xs font-black transition cursor-pointer flex flex-col items-center gap-1 shadow-xs"
                 >
                   <Sun className="w-4 h-4 text-amber-600" />
                   <span>+ روزکار (۱۲س)</span>
@@ -996,7 +1332,7 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
                 <button
                   type="button"
                   onClick={() => handleAddShiftToSequence('NIGHT_12H')}
-                  className="p-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/40 border border-sky-300 text-sky-900 dark:text-sky-200 text-xs font-black transition cursor-pointer flex flex-col items-center gap-1"
+                  className="p-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/40 border border-sky-300 text-sky-900 dark:text-sky-200 text-xs font-black transition cursor-pointer flex flex-col items-center gap-1 shadow-xs"
                 >
                   <Moon className="w-4 h-4 text-sky-600" />
                   <span>+ شب‌کار (۱۲س)</span>
@@ -1005,7 +1341,7 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
                 <button
                   type="button"
                   onClick={() => handleAddShiftToSequence('OFF')}
-                  className="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 border border-slate-300 text-slate-800 dark:text-slate-200 text-xs font-black transition cursor-pointer flex flex-col items-center gap-1"
+                  className="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 border border-slate-300 text-slate-800 dark:text-slate-200 text-xs font-black transition cursor-pointer flex flex-col items-center gap-1 shadow-xs"
                 >
                   <Coffee className="w-4 h-4 text-slate-600" />
                   <span>+ استراحت (OFF)</span>
@@ -1014,7 +1350,7 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
                 <button
                   type="button"
                   onClick={() => handleAddShiftToSequence('SHIFT_24H')}
-                  className="p-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 border border-emerald-300 text-emerald-900 dark:text-emerald-200 text-xs font-black transition cursor-pointer flex flex-col items-center gap-1"
+                  className="p-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 border border-emerald-300 text-emerald-900 dark:text-emerald-200 text-xs font-black transition cursor-pointer flex flex-col items-center gap-1 shadow-xs"
                 >
                   <Clock className="w-4 h-4 text-emerald-600" />
                   <span>+ شیفت ۲۴س</span>
@@ -1023,45 +1359,56 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
                 <button
                   type="button"
                   onClick={() => handleAddShiftToSequence('EVENING_8H')}
-                  className="p-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/40 border border-indigo-300 text-indigo-900 dark:text-indigo-200 text-xs font-black transition cursor-pointer flex flex-col items-center gap-1"
+                  className="p-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/40 border border-indigo-300 text-indigo-900 dark:text-indigo-200 text-xs font-black transition cursor-pointer flex flex-col items-center gap-1 shadow-xs"
                 >
                   <Clock className="w-4 h-4 text-indigo-600" />
                   <span>+ عصرکار (۸س)</span>
                 </button>
               </div>
 
-              {/* Sequence Display */}
-              <div className="p-3 bg-slate-50 dark:bg-slate-850 rounded-xl border border-slate-200 dark:border-slate-800">
-                <div className="text-[11px] font-bold text-slate-500 mb-1.5 flex items-center justify-between">
-                  <span>توالی شیفت‌ها (روی هر کدام برای حذف کلیک کنید):</span>
-                  <span className="text-purple-600 font-black">
+              {/* Sequence Display Box */}
+              <div className="p-3.5 bg-slate-50 dark:bg-slate-850 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
+                <div className="text-[11px] font-bold text-slate-500 flex items-center justify-between">
+                  <span>توالی ایجاد شده (برای حذف هر شیفت روی آن کلیک کنید):</span>
+                  <span className="text-purple-600 dark:text-purple-400 font-black">
                     طول چرخه: {toPersianDigits(builderSequence.length)} روز
                   </span>
                 </div>
+
                 {builderSequence.length === 0 ? (
                   <div className="text-xs text-slate-400 py-3 text-center">
-                    هیچ شیفتی انتخاب نشده است.
+                    هنوز هیچ شیفتی انتخاب نشده است. با کلیک روی دکمه‌های بالا روزهای چرخه را بچینید.
                   </div>
                 ) : (
                   <div className="flex items-center gap-1.5 flex-wrap">
                     {builderSequence.map((k, idx) => {
                       const isDay = k === 'DAY_12H';
                       const isNight = k === 'NIGHT_12H';
+                      const is24 = k === 'SHIFT_24H';
+                      const isEve = k === 'EVENING_8H';
+
                       return (
                         <button
                           key={idx}
                           type="button"
                           onClick={() => handleRemoveShiftFromSequence(idx)}
-                          className={`px-2 py-1 rounded-lg text-xs font-black border transition cursor-pointer ${
+                          className={`px-2 py-1 rounded-lg text-xs font-black border transition cursor-pointer flex items-center gap-1 ${
                             isDay
                               ? 'bg-amber-100 text-amber-900 border-amber-300'
                               : isNight
                               ? 'bg-sky-100 text-sky-900 border-sky-300'
+                              : is24
+                              ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                              : isEve
+                              ? 'bg-indigo-100 text-indigo-900 border-indigo-300'
                               : 'bg-slate-200 text-slate-800 border-slate-300'
                           }`}
-                          title="حذف این روز"
+                          title="کلیک برای حذف این روز"
                         >
-                          {toPersianDigits(idx + 1)}: {isDay ? 'روز' : isNight ? 'شب' : 'آف'}
+                          <span>{toPersianDigits(idx + 1)}:</span>
+                          <span>
+                            {isDay ? 'روزکار' : isNight ? 'شب‌کار' : is24 ? '۲۴س' : isEve ? 'عصرکار' : 'استراحت'}
+                          </span>
                         </button>
                       );
                     })}
@@ -1069,33 +1416,53 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
                 )}
               </div>
 
-              {/* Error Message */}
+              {/* Error / Feedback Message */}
               {builderError && (
-                <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-xs font-bold text-rose-700 flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                <div className="p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 rounded-xl text-xs font-bold text-rose-700 dark:text-rose-300 flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-rose-500" />
                   <span>{builderError}</span>
                 </div>
               )}
 
-              {/* Name and Apply */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2">
-                <input
-                  type="text"
-                  value={builderName}
-                  onChange={(e) => {
-                    setBuilderName(e.target.value);
-                    setBuilderError(null);
-                  }}
-                  placeholder="نام الگو (مثلاً: الگوی ۳ روز ۳ شب)"
-                  className="p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold"
-                />
-                <button
-                  type="button"
-                  onClick={handleSaveCustomPatternAndApply}
-                  className="p-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-black transition cursor-pointer shadow-md"
-                >
-                  اعمال این الگو به {patternTargetGroup.name}
-                </button>
+              {/* Name Input & Action Buttons */}
+              <div className="space-y-2 pt-2">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                  نام مشخص برای ذخیره این الگو: <span className="text-rose-500">*</span>
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                  <div className="sm:col-span-7">
+                    <input
+                      type="text"
+                      value={builderName}
+                      onChange={(e) => {
+                        setBuilderName(e.target.value);
+                        setBuilderError(null);
+                      }}
+                      placeholder="مثال: الگوی ۳ روز ۳ شب یا الگوی اختصاصی کارگاه ۲"
+                      className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold bg-white dark:bg-slate-800"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-5 flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleSaveCustomPattern(false)}
+                      className="flex-1 p-2.5 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold transition cursor-pointer text-center"
+                    >
+                      ذخیره در الگوهای سریع
+                    </button>
+
+                    {patternTargetGroup && (
+                      <button
+                        type="button"
+                        onClick={() => handleSaveCustomPattern(true)}
+                        className="flex-1 p-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-black transition cursor-pointer shadow-md text-center"
+                      >
+                        ذخیره و اعمال
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -1239,6 +1606,24 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
 
               <div>
                 <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  دامنه کاربری گروه:
+                </label>
+                <select
+                  value={grpWorkshopId}
+                  onChange={(e) => setGrpWorkshopId(e.target.value)}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold"
+                >
+                  <option value="all">مشترک در تمام کارگاه‌ها (مانند شیفت‌های سراسری الف، ب، ج، د)</option>
+                  {workshops.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      فقط مختص کارگاه «{w.name}»
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
                   آفست چرخه شیفت (تعداد روزها):
                 </label>
                 <input
@@ -1296,7 +1681,7 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
       )}
 
       {/* ========================================================================= */}
-      {/* MODAL 4: STAFF EDIT FORM (NAME, ROLE, PHONE, GROUP)                       */}
+      {/* MODAL 4: STAFF EDIT FORM (NAME, ROLE, PHONE, WORKSHOP, GROUP)             */}
       {/* ========================================================================= */}
       {isStaffModalOpen && editingStaff && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 animate-in fade-in">
@@ -1356,21 +1741,40 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
                 </div>
               </div>
 
-              <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  گروه کاری منتسب:
-                </label>
-                <select
-                  value={staffGroupId}
-                  onChange={(e) => setStaffGroupId(e.target.value)}
-                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold"
-                >
-                  {rosterConfig.groups.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      گروه {g.name}
-                    </option>
-                  ))}
-                </select>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    کارگاه محل خدمت:
+                  </label>
+                  <select
+                    value={staffWorkshopId}
+                    onChange={(e) => setStaffWorkshopId(e.target.value)}
+                    className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold cursor-pointer"
+                  >
+                    {workshops.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    گروه کاری منتسب:
+                  </label>
+                  <select
+                    value={staffGroupId}
+                    onChange={(e) => setStaffGroupId(e.target.value)}
+                    className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold cursor-pointer"
+                  >
+                    {rosterConfig.groups.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">

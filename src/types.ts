@@ -178,7 +178,10 @@ export interface WorkshopDayOverride {
   jalaliYear: number;
   jalaliMonth: number;
   jalaliDay: number;
-  type: 'leave' | 'swap' | 'overtime';
+  type: 'leave' | 'swap' | 'overtime' | 'repair';
+  repairType?: 'preventive' | 'overhaul' | 'emergency' | 'on_call'; // نوع تعمیرات: دوره‌ای، اورهال، اضطراری، آماده‌باش
+  repairHours?: number; // ساعات کار تعمیرات (مثلاً ۸، ۱۲، ۲۴)
+  repairShiftKind?: GroupShiftKind; // نوع شیفت تعمیرات
   leaveType?: 'annual' | 'sick' | 'unpaid' | 'hourly';
   hourlyLeaveHours?: number;
   hasSubstitute?: boolean; // آیا برای مرخصی یا جابه‌جایی جانشین تعیین شده است

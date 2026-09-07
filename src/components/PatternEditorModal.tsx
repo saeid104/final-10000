@@ -13,6 +13,7 @@ import {
   ChevronRight,
   ChevronLeft,
   Sun,
+  Sunset,
   Moon,
   Coffee,
   Check,
@@ -887,7 +888,7 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
                 onClick={() => handleQuickAddSingleShift('evening')}
                 className="p-3 rounded-2xl bg-amber-100 dark:bg-amber-950/70 hover:bg-amber-200 dark:hover:bg-amber-900 border-2 border-amber-500 dark:border-amber-600 text-amber-900 dark:text-amber-200 font-black text-xs flex flex-col items-center gap-1 transition shadow-sm cursor-pointer active:scale-95"
               >
-                <Sun className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+                <Sunset className="w-5 h-5 text-amber-600 dark:text-amber-400" />
                 <span className="text-sm font-black">🌇 عصرکاری</span>
                 <span className="text-[10px] opacity-75 font-normal">ساعت ۱۵:۰۰ تا ۲۳:۰۰</span>
               </button>

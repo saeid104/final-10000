@@ -114,9 +114,9 @@ export const BUILTIN_SHIFT_PATTERNS: CustomShiftPattern[] = [
     name: '۲۴ ساعت کار / ۴۸ ساعت استراحت (۳ روزه)',
     description: 'الگوی آتش‌نشانی، اورژانس و ایستگاه‌های نگهبانی',
     cycleLength: 3,
-    sequence: ['DAY_12H', 'OFF', 'OFF'],
-    dayShiftStart: '07:00',
-    dayShiftEnd: '07:00',
+    sequence: ['SHIFT_24H', 'OFF', 'OFF'],
+    dayShiftStart: '08:00',
+    dayShiftEnd: '08:00',
     isBuiltIn: true,
   },
   {
@@ -124,9 +124,21 @@ export const BUILTIN_SHIFT_PATTERNS: CustomShiftPattern[] = [
     name: '۲۴ ساعت کار / ۷۲ ساعت استراحت (۴ روزه)',
     description: 'الگوی امداد و حراست با استراحت طولانی',
     cycleLength: 4,
-    sequence: ['DAY_12H', 'OFF', 'OFF', 'OFF'],
+    sequence: ['SHIFT_24H', 'OFF', 'OFF', 'OFF'],
+    dayShiftStart: '08:00',
+    dayShiftEnd: '08:00',
+    isBuiltIn: true,
+  },
+  {
+    id: '3_SHIFT_8H',
+    name: '۲ صبح‌کار / ۲ عصرکار / ۲ شب‌کار / ۴ استراحت (۱۰ روزه)',
+    description: 'الگوی چرخشی ۳ نوبت کاری ۸ ساعته شامل شیفت عصرکار',
+    cycleLength: 10,
+    sequence: ['DAY_12H', 'DAY_12H', 'EVENING_8H', 'EVENING_8H', 'NIGHT_12H', 'NIGHT_12H', 'OFF', 'OFF', 'OFF', 'OFF'],
     dayShiftStart: '07:00',
-    dayShiftEnd: '07:00',
+    dayShiftEnd: '15:00',
+    nightShiftStart: '23:00',
+    nightShiftEnd: '07:00',
     isBuiltIn: true,
   },
   {
@@ -261,7 +273,7 @@ export const PRESET_PATTERNS: Record<
     name: '۲۴ ساعت کار / ۴۸ ساعت استراحت (چرخه ۳ روزه)',
     description: 'الگوی شیفت‌های ۲۴ ساعته آتش‌نشانی، بیمارستان و اورژانس',
     cycleLength: 3,
-    sequence: ['DAY_12H', 'OFF', 'OFF'],
+    sequence: ['SHIFT_24H', 'OFF', 'OFF'],
     defaultOffsets: [0, 1, 2, 0],
   },
   '24_72': {
@@ -269,8 +281,16 @@ export const PRESET_PATTERNS: Record<
     name: '۲۴ ساعت کار / ۷۲ ساعت استراحت (چرخه ۴ روزه)',
     description: 'الگوی شیفت‌های امدادی و نگهبانی با استراحت طولانی',
     cycleLength: 4,
-    sequence: ['DAY_12H', 'OFF', 'OFF', 'OFF'],
+    sequence: ['SHIFT_24H', 'OFF', 'OFF', 'OFF'],
     defaultOffsets: [0, 1, 2, 3],
+  },
+  '3_SHIFT_8H': {
+    id: '3_SHIFT_8H',
+    name: '۲ صبح‌کار / ۲ عصرکار / ۲ شب‌کار / ۴ استراحت (چرخه ۱۰ روزه)',
+    description: 'الگوی چرخشی ۳ نوبت کاری ۸ ساعته با شیفت عصرکار',
+    cycleLength: 10,
+    sequence: ['DAY_12H', 'DAY_12H', 'EVENING_8H', 'EVENING_8H', 'NIGHT_12H', 'NIGHT_12H', 'OFF', 'OFF', 'OFF', 'OFF'],
+    defaultOffsets: [0, 2, 4, 6],
   },
   '12_24_12_48': {
     id: '12_24_12_48',
@@ -662,6 +682,8 @@ export function calculateMonthStatsForGroup(
 ): {
   totalDayShifts: number;
   totalNightShifts: number;
+  totalEveningShifts: number;
+  total24hShifts: number;
   totalOffDays: number;
   totalHours: number;
   totalShifts: number;
@@ -669,21 +691,27 @@ export function calculateMonthStatsForGroup(
   const daysInMonth = getDaysInJalaliMonth(year, month);
   let dayShifts = 0;
   let nightShifts = 0;
+  let eveningShifts = 0;
+  let shifts24h = 0;
   let offDays = 0;
 
   for (let day = 1; day <= daysInMonth; day++) {
     const shift = getGroupShiftForDate(config, group, { year, month, day });
     if (shift === 'DAY_12H') dayShifts++;
     else if (shift === 'NIGHT_12H') nightShifts++;
+    else if (shift === 'EVENING_8H') eveningShifts++;
+    else if (shift === 'SHIFT_24H') shifts24h++;
     else offDays++;
   }
 
-  const totalShifts = dayShifts + nightShifts;
-  const totalHours = totalShifts * 12;
+  const totalShifts = dayShifts + nightShifts + eveningShifts + shifts24h;
+  const totalHours = dayShifts * 12 + nightShifts * 12 + eveningShifts * 8 + shifts24h * 24;
 
   return {
     totalDayShifts: dayShifts,
     totalNightShifts: nightShifts,
+    totalEveningShifts: eveningShifts,
+    total24hShifts: shifts24h,
     totalOffDays: offDays,
     totalHours,
     totalShifts,
@@ -719,10 +747,10 @@ export function generatePersonalShiftsFromGroup(
         jalaliYear: year,
         jalaliMonth: month,
         jalaliDay: day,
-        startTime: config.dayShiftStart,
-        endTime: config.dayShiftEnd,
+        startTime: config.dayShiftStart || '07:00',
+        endTime: config.dayShiftEnd || '19:00',
         type: 'morning',
-        workplace: 'نوبت‌کاری ۴ گروهی ۱۲ ساعته',
+        workplace: 'نوبت‌کاری مجتمع',
         notes: `اعضای شیفت: ${group.members.join('، ')}`,
         status: 'planned',
       });
@@ -733,10 +761,38 @@ export function generatePersonalShiftsFromGroup(
         jalaliYear: year,
         jalaliMonth: month,
         jalaliDay: day,
-        startTime: config.nightShiftStart,
-        endTime: config.nightShiftEnd,
+        startTime: config.nightShiftStart || '19:00',
+        endTime: config.nightShiftEnd || '07:00',
         type: 'night',
-        workplace: 'نوبت‌کاری ۴ گروهی ۱۲ ساعته',
+        workplace: 'نوبت‌کاری مجتمع',
+        notes: `اعضای شیفت: ${group.members.join('، ')}`,
+        status: 'planned',
+      });
+    } else if (shiftKind === 'EVENING_8H') {
+      result.push({
+        title: `شیفت عصرکار ۸ ساعته (${group.name})`,
+        date: dateIso,
+        jalaliYear: year,
+        jalaliMonth: month,
+        jalaliDay: day,
+        startTime: '15:00',
+        endTime: '23:00',
+        type: 'evening',
+        workplace: 'نوبت‌کاری مجتمع',
+        notes: `اعضای شیفت: ${group.members.join('، ')}`,
+        status: 'planned',
+      });
+    } else if (shiftKind === 'SHIFT_24H') {
+      result.push({
+        title: `شیفت ۲۴ ساعته (${group.name})`,
+        date: dateIso,
+        jalaliYear: year,
+        jalaliMonth: month,
+        jalaliDay: day,
+        startTime: '08:00',
+        endTime: '08:00',
+        type: '24h',
+        workplace: 'نوبت‌کاری مجتمع',
         notes: `اعضای شیفت: ${group.members.join('، ')}`,
         status: 'planned',
       });

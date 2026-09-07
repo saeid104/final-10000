@@ -20,6 +20,7 @@ import {
   Calendar,
   AlertTriangle,
   Sun,
+  Sunset,
   Moon,
   Coffee,
   Clock,
@@ -506,13 +507,14 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
     if (group && group.customSequence && group.customSequence.length > 0) {
       setBuilderSequence([...group.customSequence]);
       setBuilderName(group.name ? `الگوی شیفت ${group.name}` : '');
-    } else if (group) {
+    } else if (group && group.patternId) {
       const allP = getAllShiftPatterns();
-      const match = allP.find((p) => p.id === group.patternId) || allP[0];
+      const match = allP.find((p) => p.id === group.patternId);
       setBuilderSequence(match ? [...match.sequence] : ['DAY_12H', 'DAY_12H', 'NIGHT_12H', 'NIGHT_12H', 'OFF', 'OFF', 'OFF', 'OFF']);
       setBuilderName(`الگوی شیفت ${group.name}`);
     } else {
-      setBuilderSequence(['DAY_12H', 'DAY_12H', 'NIGHT_12H', 'NIGHT_12H', 'OFF', 'OFF', 'OFF', 'OFF']);
+      // Start with blank clean state so user taps create their exact desired pattern
+      setBuilderSequence([]);
       setBuilderName('');
     }
     setIsPatternModalOpen(true);
@@ -551,6 +553,32 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
     showToast(`الگوی «${patternName}» به «${patternTargetGroup.name}» اختصاص یافت.`);
   };
 
+  const handleDirectApplySequenceToGroup = () => {
+    if (!patternTargetGroup) return;
+    if (builderSequence.length === 0) {
+      setBuilderError('لطفاً با کلیک روی دکمه‌های شیفت، حداقل یک نوبت کاری یا استراحت اضافه کنید.');
+      return;
+    }
+
+    const updatedGroups = rosterConfig.groups.map((g) => {
+      if (g.id === patternTargetGroup.id) {
+        return {
+          ...g,
+          customSequence: [...builderSequence],
+        };
+      }
+      return g;
+    });
+
+    onUpdateRosterConfig({
+      ...rosterConfig,
+      groups: updatedGroups,
+    });
+
+    setIsPatternModalOpen(false);
+    showToast(`توالی انتخابی (${toPersianDigits(builderSequence.length)} روزه) به «${patternTargetGroup.name}» اختصاص یافت.`);
+  };
+
   const handleSaveCustomPattern = (applyToGroup: boolean = false) => {
     const trimmedName = builderName.trim();
     if (!trimmedName) {
@@ -573,7 +601,11 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
     );
 
     if (duplicateSequence) {
-      const msg = `الگوی تکراری: این توالی شیفت قبلاً با نام «${duplicateSequence.name}» در الگوهای سریع ذخیره شده است و امکان ثبت تکراری وجود ندارد. می‌توانید از همان الگو استفاده کنید.`;
+      if (applyToGroup && patternTargetGroup) {
+        handleApplyPatternToTargetGroup(duplicateSequence.id, duplicateSequence.sequence, duplicateSequence.name);
+        return;
+      }
+      const msg = `الگوی تکراری: این توالی شیفت قبلاً با نام «${duplicateSequence.name}» در الگوهای سریع ذخیره شده است.`;
       setBuilderError(msg);
       showToast(`الگوی تکراری! این توالی قبلاً در «${duplicateSequence.name}» ثبت شده است.`);
       return;
@@ -933,25 +965,68 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
                     </div>
 
                     {/* Assigned Pattern Strip & Change Pattern Button */}
-                    <div className="p-2.5 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2 text-xs">
-                      <div className="truncate">
-                        <span className="text-[11px] text-slate-500 font-bold block">
-                          الگوی شیفت نوبت‌کاری:
-                        </span>
-                        <span className="font-black text-purple-700 dark:text-purple-300 truncate block mt-0.5">
-                          {pat?.name || '۲ روزکار / ۲ شب‌کار / ۴ استراحت'}
-                        </span>
-                      </div>
+                    {(() => {
+                      const hasCustomSeq = group.customSequence && group.customSequence.length > 0;
+                      const activeSeq = hasCustomSeq ? group.customSequence! : pat.sequence;
+                      const patternTitle = hasCustomSeq
+                        ? `الگوی سفارشی (${toPersianDigits(activeSeq.length)} روزه)`
+                        : pat?.name || '۲ روزکار / ۲ شب‌کار / ۴ استراحت';
 
-                      <button
-                        type="button"
-                        onClick={() => handleOpenPatternModal(group)}
-                        className="px-3 py-1.5 bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/50 dark:hover:bg-purple-900/60 text-purple-700 dark:text-purple-300 rounded-xl text-xs font-bold border border-purple-200 dark:border-purple-800 transition flex items-center gap-1 cursor-pointer shrink-0"
-                      >
-                        <Sparkles className="w-3.5 h-3.5" />
-                        <span>تنظیم / تغییر الگو</span>
-                      </button>
-                    </div>
+                      return (
+                        <div className="p-2.5 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2 text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="truncate">
+                              <span className="text-[11px] text-slate-500 font-bold block">
+                                الگوی شیفت نوبت‌کاری:
+                              </span>
+                              <span className="font-black text-purple-700 dark:text-purple-300 truncate block mt-0.5">
+                                {patternTitle}
+                              </span>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => handleOpenPatternModal(group)}
+                              className="px-3 py-1.5 bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/50 dark:hover:bg-purple-900/60 text-purple-700 dark:text-purple-300 rounded-xl text-xs font-bold border border-purple-200 dark:border-purple-800 transition flex items-center gap-1 cursor-pointer shrink-0"
+                            >
+                              <Sparkles className="w-3.5 h-3.5" />
+                              <span>تنظیم / تغییر الگو</span>
+                            </button>
+                          </div>
+
+                          {/* Mini Sequence Preview */}
+                          <div className="flex items-center gap-1 flex-wrap pt-1 border-t border-slate-100 dark:border-slate-700">
+                            {activeSeq.slice(0, 14).map((kind, sIdx) => {
+                              const isD = kind === 'DAY_12H';
+                              const isE = kind === 'EVENING_8H';
+                              const isN = kind === 'NIGHT_12H';
+                              const is24 = kind === 'SHIFT_24H';
+                              return (
+                                <span
+                                  key={sIdx}
+                                  className={`text-[9px] px-1.5 py-0.5 rounded font-bold ${
+                                    isD
+                                      ? 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300'
+                                      : isE
+                                      ? 'bg-orange-100 text-orange-900 dark:bg-orange-950 dark:text-orange-300'
+                                      : isN
+                                      ? 'bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-300'
+                                      : is24
+                                      ? 'bg-purple-100 text-purple-900 dark:bg-purple-950 dark:text-purple-300'
+                                      : 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300'
+                                  }`}
+                                >
+                                  {isD ? 'روز' : isE ? 'عصر' : isN ? 'شب' : is24 ? '۲۴س' : 'آف'}
+                                </span>
+                              );
+                            })}
+                            {activeSeq.length > 14 && (
+                              <span className="text-[9px] text-slate-400">...</span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {/* Members List in this Group */}
@@ -1208,25 +1283,31 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
 
                         {/* Sequence Preview Mini Badges */}
                         <div className="flex items-center gap-1 mt-2 flex-wrap">
-                          {p.sequence.slice(0, 10).map((kind, sIdx) => {
+                          {p.sequence.slice(0, 12).map((kind, sIdx) => {
                             const isD = kind === 'DAY_12H';
+                            const isE = kind === 'EVENING_8H';
                             const isN = kind === 'NIGHT_12H';
+                            const is24 = kind === 'SHIFT_24H';
                             return (
                               <span
                                 key={sIdx}
-                                className={`text-[9px] px-1 py-0.2 rounded font-bold ${
+                                className={`text-[9px] px-1.5 py-0.5 rounded font-bold ${
                                   isD
-                                    ? 'bg-amber-100 text-amber-900'
+                                    ? 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300'
+                                    : isE
+                                    ? 'bg-orange-100 text-orange-900 dark:bg-orange-950 dark:text-orange-300'
                                     : isN
-                                    ? 'bg-sky-100 text-sky-900'
-                                    : 'bg-slate-200 text-slate-700'
+                                    ? 'bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-300'
+                                    : is24
+                                    ? 'bg-purple-100 text-purple-900 dark:bg-purple-950 dark:text-purple-300'
+                                    : 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300'
                                 }`}
                               >
-                                {isD ? 'روز' : isN ? 'شب' : 'آف'}
+                                {isD ? 'روز' : isE ? 'عصر' : isN ? 'شب' : is24 ? '۲۴س' : 'آف'}
                               </span>
                             );
                           })}
-                          {p.sequence.length > 10 && (
+                          {p.sequence.length > 12 && (
                             <span className="text-[9px] text-slate-400">...</span>
                           )}
                           <span className="text-[10px] text-slate-400 font-medium mr-auto">
@@ -1264,10 +1345,10 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <div>
                   <span className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                    ۲. طراحی الگوی نوبت‌کاری جدید با کلیک روی شیفت‌ها:
+                    ۲. طراحی الگوی نوبت‌کاری جدید با ضربه روی شیفت‌ها:
                   </span>
                   <span className="text-[11px] text-slate-400">
-                    با کلیک روی دکمه‌های زیر، توالی چرخه شیفت خود را بسازید. در صورت غیرتکراری بودن، در الگوهای سریع ذخیره می‌شود.
+                    با ضربه زدن روی دکمه‌های زیر (روزکار، عصرکار، شب‌کار، ۲۴ساعته یا استراحت)، شیفت‌ها به ترتیب به چرخه اضافه می‌شوند.
                   </span>
                 </div>
                 <div className="flex items-center gap-1">
@@ -1285,9 +1366,42 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
                     disabled={builderSequence.length === 0}
                     className="px-2.5 py-1 text-[11px] rounded-lg border border-rose-200 text-rose-600 font-bold hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer disabled:opacity-40"
                   >
-                    پاک‌کردن
+                    پاک‌کردن کامل
                   </button>
                 </div>
+              </div>
+
+              {/* Quick Template Starters */}
+              <div className="flex items-center gap-1.5 flex-wrap p-2 bg-slate-100 dark:bg-slate-800/60 rounded-xl">
+                <span className="text-[11px] text-slate-500 font-bold ml-1">پیش‌فرض سریع:</span>
+                <button
+                  type="button"
+                  onClick={() => setBuilderSequence(['DAY_12H', 'DAY_12H', 'NIGHT_12H', 'NIGHT_12H', 'OFF', 'OFF', 'OFF', 'OFF'])}
+                  className="px-2 py-1 bg-white dark:bg-slate-700 rounded-lg text-[10px] font-bold border border-slate-200 dark:border-slate-600 hover:border-purple-400 cursor-pointer"
+                >
+                  ۲ روز / ۲ شب / ۴ آف
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBuilderSequence(['DAY_12H', 'DAY_12H', 'EVENING_8H', 'EVENING_8H', 'NIGHT_12H', 'NIGHT_12H', 'OFF', 'OFF', 'OFF', 'OFF'])}
+                  className="px-2 py-1 bg-white dark:bg-slate-700 rounded-lg text-[10px] font-bold border border-orange-200 dark:border-orange-800 text-orange-700 dark:text-orange-300 hover:border-orange-400 cursor-pointer"
+                >
+                  ۲ صبح / ۲ عصر / ۲ شب / ۴ آف
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBuilderSequence(['SHIFT_24H', 'OFF', 'OFF'])}
+                  className="px-2 py-1 bg-white dark:bg-slate-700 rounded-lg text-[10px] font-bold border border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300 hover:border-purple-400 cursor-pointer"
+                >
+                  ۲۴س کار / ۴۸س آف
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBuilderSequence(['DAY_12H', 'DAY_12H', 'NIGHT_12H', 'NIGHT_12H', 'OFF', 'OFF'])}
+                  className="px-2 py-1 bg-white dark:bg-slate-700 rounded-lg text-[10px] font-bold border border-slate-200 dark:border-slate-600 hover:border-purple-400 cursor-pointer"
+                >
+                  ۲ روز / ۲ شب / ۲ آف
+                </button>
               </div>
 
               {/* Click Shift Kind Buttons */}
@@ -1295,46 +1409,51 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
                 <button
                   type="button"
                   onClick={() => handleAddShiftToSequence('DAY_12H')}
-                  className="p-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 border border-amber-300 text-amber-900 dark:text-amber-200 text-xs font-black transition cursor-pointer flex flex-col items-center gap-1 shadow-xs"
+                  className="p-3 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 border-2 border-amber-300 hover:border-amber-400 text-amber-900 dark:text-amber-200 text-xs font-black transition cursor-pointer flex flex-col items-center gap-1.5 shadow-xs active:scale-95"
                 >
-                  <Sun className="w-4 h-4 text-amber-600" />
+                  <Sun className="w-5 h-5 text-amber-600" />
                   <span>+ روزکار (۱۲س)</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleAddShiftToSequence('NIGHT_12H')}
-                  className="p-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/40 border border-sky-300 text-sky-900 dark:text-sky-200 text-xs font-black transition cursor-pointer flex flex-col items-center gap-1 shadow-xs"
-                >
-                  <Moon className="w-4 h-4 text-sky-600" />
-                  <span>+ شب‌کار (۱۲س)</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleAddShiftToSequence('OFF')}
-                  className="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 border border-slate-300 text-slate-800 dark:text-slate-200 text-xs font-black transition cursor-pointer flex flex-col items-center gap-1 shadow-xs"
-                >
-                  <Coffee className="w-4 h-4 text-slate-600" />
-                  <span>+ استراحت (OFF)</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleAddShiftToSequence('SHIFT_24H')}
-                  className="p-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 border border-emerald-300 text-emerald-900 dark:text-emerald-200 text-xs font-black transition cursor-pointer flex flex-col items-center gap-1 shadow-xs"
-                >
-                  <Clock className="w-4 h-4 text-emerald-600" />
-                  <span>+ شیفت ۲۴س</span>
+                  <span className="text-[10px] text-amber-700 font-normal">شیفت روز</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => handleAddShiftToSequence('EVENING_8H')}
-                  className="p-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/40 border border-indigo-300 text-indigo-900 dark:text-indigo-200 text-xs font-black transition cursor-pointer flex flex-col items-center gap-1 shadow-xs"
+                  className="p-3 rounded-xl bg-orange-50 hover:bg-orange-100 dark:bg-orange-950/40 border-2 border-orange-300 hover:border-orange-400 text-orange-900 dark:text-orange-200 text-xs font-black transition cursor-pointer flex flex-col items-center gap-1.5 shadow-xs active:scale-95"
                 >
-                  <Clock className="w-4 h-4 text-indigo-600" />
+                  <Sunset className="w-5 h-5 text-orange-600" />
                   <span>+ عصرکار (۸س)</span>
+                  <span className="text-[10px] text-orange-700 font-normal">شیفت عصر</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleAddShiftToSequence('NIGHT_12H')}
+                  className="p-3 rounded-xl bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/40 border-2 border-sky-300 hover:border-sky-400 text-sky-900 dark:text-sky-200 text-xs font-black transition cursor-pointer flex flex-col items-center gap-1.5 shadow-xs active:scale-95"
+                >
+                  <Moon className="w-5 h-5 text-sky-600" />
+                  <span>+ شب‌کار (۱۲س)</span>
+                  <span className="text-[10px] text-sky-700 font-normal">شیفت شب</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleAddShiftToSequence('SHIFT_24H')}
+                  className="p-3 rounded-xl bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/40 border-2 border-purple-300 hover:border-purple-400 text-purple-900 dark:text-purple-200 text-xs font-black transition cursor-pointer flex flex-col items-center gap-1.5 shadow-xs active:scale-95"
+                >
+                  <Clock className="w-5 h-5 text-purple-600" />
+                  <span>+ شیفت ۲۴س</span>
+                  <span className="text-[10px] text-purple-700 font-normal">شبانه روزی</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleAddShiftToSequence('OFF')}
+                  className="p-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 border-2 border-slate-300 hover:border-slate-400 text-slate-800 dark:text-slate-200 text-xs font-black transition cursor-pointer flex flex-col items-center gap-1.5 shadow-xs active:scale-95"
+                >
+                  <Coffee className="w-5 h-5 text-slate-600" />
+                  <span>+ استراحت (آف)</span>
+                  <span className="text-[10px] text-slate-500 font-normal">روز تعطیل</span>
                 </button>
               </div>
 
@@ -1364,23 +1483,24 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
                           key={idx}
                           type="button"
                           onClick={() => handleRemoveShiftFromSequence(idx)}
-                          className={`px-2 py-1 rounded-lg text-xs font-black border transition cursor-pointer flex items-center gap-1 ${
+                          className={`px-2.5 py-1.5 rounded-lg text-xs font-black border-2 transition cursor-pointer flex items-center gap-1 shadow-xs hover:scale-105 active:scale-95 ${
                             isDay
-                              ? 'bg-amber-100 text-amber-900 border-amber-300'
+                              ? 'bg-amber-100 text-amber-900 border-amber-300 hover:border-rose-400'
                               : isNight
-                              ? 'bg-sky-100 text-sky-900 border-sky-300'
+                              ? 'bg-sky-100 text-sky-900 border-sky-300 hover:border-rose-400'
                               : is24
-                              ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                              ? 'bg-purple-100 text-purple-900 border-purple-300 hover:border-rose-400'
                               : isEve
-                              ? 'bg-indigo-100 text-indigo-900 border-indigo-300'
-                              : 'bg-slate-200 text-slate-800 border-slate-300'
+                              ? 'bg-orange-100 text-orange-900 border-orange-300 hover:border-rose-400'
+                              : 'bg-slate-200 text-slate-800 border-slate-300 hover:border-rose-400'
                           }`}
                           title="کلیک برای حذف این روز"
                         >
-                          <span>{toPersianDigits(idx + 1)}:</span>
+                          <span className="text-[10px] opacity-70">{toPersianDigits(idx + 1)}:</span>
                           <span>
-                            {isDay ? 'روزکار' : isNight ? 'شب‌کار' : is24 ? '۲۴س' : isEve ? 'عصرکار' : 'استراحت'}
+                            {isDay ? 'روزکار' : isEve ? 'عصرکار' : isNight ? 'شب‌کار' : is24 ? '۲۴س' : 'استراحت'}
                           </span>
+                          <span className="text-[10px] text-rose-500 font-bold mr-0.5">×</span>
                         </button>
                       );
                     })}
@@ -1396,43 +1516,66 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
                 </div>
               )}
 
-              {/* Name Input & Action Buttons */}
-              <div className="space-y-2 pt-2">
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                  نام مشخص برای ذخیره این الگو: <span className="text-rose-500">*</span>
-                </label>
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                  <div className="sm:col-span-7">
-                    <input
-                      type="text"
-                      value={builderName}
-                      onChange={(e) => {
-                        setBuilderName(e.target.value);
-                        setBuilderError(null);
-                      }}
-                      placeholder="مثال: الگوی ۳ روز ۳ شب یا الگوی اختصاصی کارگاه ۲"
-                      className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold bg-white dark:bg-slate-800"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-5 flex items-center gap-2">
+              {/* Direct Apply or Save Custom Pattern */}
+              <div className="space-y-3 pt-2">
+                {patternTargetGroup && (
+                  <div className="p-3 bg-purple-50/80 dark:bg-purple-950/30 rounded-xl border border-purple-200 dark:border-purple-800 flex items-center justify-between gap-2">
+                    <div>
+                      <span className="text-xs font-black text-purple-900 dark:text-purple-200 block">
+                        اختصاص مستقیم همین توالی به «{patternTargetGroup.name}»
+                      </span>
+                      <span className="text-[11px] text-purple-700 dark:text-purple-400">
+                        توالی {toPersianDigits(builderSequence.length)} روزه فوراً به این گروه اعمال شده و در تقویم و کارنامه محاسبه می‌شود.
+                      </span>
+                    </div>
                     <button
                       type="button"
-                      onClick={() => handleSaveCustomPattern(false)}
-                      className="flex-1 p-2.5 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold transition cursor-pointer text-center"
+                      onClick={handleDirectApplySequenceToGroup}
+                      disabled={builderSequence.length === 0}
+                      className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-black transition cursor-pointer shadow-md shrink-0 disabled:opacity-40"
                     >
-                      ذخیره در الگوهای سریع
+                      اعمال مستقیم به گروه
                     </button>
+                  </div>
+                )}
 
-                    {patternTargetGroup && (
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    یا ذخیره با نام اختصاصی در لیست الگوهای سریع:
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                    <div className="sm:col-span-7">
+                      <input
+                        type="text"
+                        value={builderName}
+                        onChange={(e) => {
+                          setBuilderName(e.target.value);
+                          setBuilderError(null);
+                        }}
+                        placeholder="مثال: الگوی ۲ صبح ۲ عصر ۲ شب ۴ آف"
+                        className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold bg-white dark:bg-slate-800"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-5 flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => handleSaveCustomPattern(true)}
-                        className="flex-1 p-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-black transition cursor-pointer shadow-md text-center"
+                        onClick={() => handleSaveCustomPattern(false)}
+                        className="flex-1 p-2.5 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold transition cursor-pointer text-center"
                       >
-                        ذخیره و اعمال
+                        ذخیره در الگوها
                       </button>
-                    )}
+
+                      {patternTargetGroup && (
+                        <button
+                          type="button"
+                          onClick={() => handleSaveCustomPattern(true)}
+                          className="flex-1 p-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-black transition cursor-pointer shadow-md text-center"
+                        >
+                          ذخیره و اعمال
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>

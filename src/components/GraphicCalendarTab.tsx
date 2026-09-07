@@ -12,7 +12,6 @@ import {
   List,
   LayoutGrid,
   Check,
-  Building2,
 } from 'lucide-react';
 import { ShiftProfile, DayOverride } from '../types';
 import {
@@ -156,17 +155,6 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
               <Settings className="w-3.5 h-3.5" />
               <span>ویرایش الگوی {activeProfile?.personName || 'فعلی'}</span>
             </button>
-
-            {onNavigateToRosterTab && (
-              <button
-                onClick={onNavigateToRosterTab}
-                className="px-2.5 py-1 text-[11px] font-bold text-sky-900 dark:text-sky-200 bg-sky-50 dark:bg-sky-950/80 border border-sky-200 dark:border-sky-800 hover:bg-sky-100 dark:hover:bg-sky-900/60 rounded-xl transition-colors flex items-center gap-1 cursor-pointer"
-                title="مشاهده تقویم جامع ماهانه کارگاه‌ها و نوبت‌کاری مجتمع"
-              >
-                <Building2 className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-                <span>تقویم جامع کارگاه‌ها</span>
-              </button>
-            )}
 
             <button
               onClick={() => {

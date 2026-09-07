@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   X,
   Printer,
@@ -16,6 +16,7 @@ import {
   ChevronRight,
   Award,
   Wrench,
+  Sunset,
 } from 'lucide-react';
 import {
   Workshop,
@@ -30,6 +31,7 @@ import {
   getWeekdayIndex,
   getDaysInJalaliMonth,
   toPersianDigits,
+  getTodayJalali,
 } from '../utils/jalali';
 import { getGroupShiftForDate } from '../utils/rosterCalculator';
 
@@ -38,11 +40,13 @@ interface PersonnelIndividualReportProps {
   onClose: () => void;
   staff: WorkshopStaffMember | null;
   workshops: Workshop[];
-  allStaff: WorkshopStaffMember[];
+  allStaff?: WorkshopStaffMember[];
   workshopOverrides: WorkshopDayOverride[];
   rosterConfig: GroupRosterConfig;
-  initialYear: number;
-  initialMonth: number;
+  initialYear?: number;
+  initialMonth?: number;
+  year?: number;
+  month?: number;
   onSelectStaff?: (staff: WorkshopStaffMember) => void;
 }
 
@@ -51,28 +55,50 @@ export const PersonnelIndividualReport: React.FC<PersonnelIndividualReportProps>
   onClose,
   staff,
   workshops,
-  allStaff,
+  allStaff = [],
   workshopOverrides,
   rosterConfig,
   initialYear,
   initialMonth,
+  year: propYear,
+  month: propMonth,
   onSelectStaff,
 }) => {
   if (!isOpen || !staff) return null;
 
-  const [year, setYear] = useState(initialYear);
-  const [month, setMonth] = useState(initialMonth);
+  const today = getTodayJalali();
+  const effectiveInitYear = initialYear ?? propYear ?? today.year ?? 1404;
+  const effectiveInitMonth = initialMonth ?? propMonth ?? today.month ?? 1;
+
+  const [year, setYear] = useState<number>(effectiveInitYear);
+  const [month, setMonth] = useState<number>(effectiveInitMonth);
   const [copiedToast, setCopiedToast] = useState(false);
 
+  useEffect(() => {
+    if (initialYear !== undefined) setYear(initialYear);
+    else if (propYear !== undefined) setYear(propYear);
+  }, [initialYear, propYear]);
+
+  useEffect(() => {
+    if (initialMonth !== undefined) setMonth(initialMonth);
+    else if (propMonth !== undefined) setMonth(propMonth);
+  }, [initialMonth, propMonth]);
+
   const workshop = workshops.find((w) => w.id === staff.workshopId);
-  const group = rosterConfig.groups.find((g) => g.id === staff.groupId);
+  const group =
+    rosterConfig.groups.find((g) => g.id === staff.groupId) ||
+    rosterConfig.groups.find((g) => g.workshopId === staff.workshopId) ||
+    rosterConfig.groups[0];
+
   const daysInMonth = getDaysInJalaliMonth(year, month);
 
   // Month shift breakdown
   const dailyRecords = useMemo(() => {
     const list = [];
     let dayCount = 0;
+    let eveningCount = 0;
     let nightCount = 0;
+    let shift24Count = 0;
     let offCount = 0;
     let repairCount = 0;
     let repairHoursTotal = 0;
@@ -98,7 +124,7 @@ export const PersonnelIndividualReport: React.FC<PersonnelIndividualReportProps>
           Number(o.jalaliDay) === Number(d)
       );
 
-      let effectiveShift = scheduledShift;
+      let effectiveShift: GroupShiftKind = scheduledShift;
       let statusText = 'طبق برنامه';
       let statusColor = 'text-slate-600';
       let otHours = 0;
@@ -154,7 +180,9 @@ export const PersonnelIndividualReport: React.FC<PersonnelIndividualReportProps>
       }
 
       if (effectiveShift === 'DAY_12H') dayCount++;
+      else if (effectiveShift === 'EVENING_8H') eveningCount++;
       else if (effectiveShift === 'NIGHT_12H') nightCount++;
+      else if (effectiveShift === 'SHIFT_24H') shift24Count++;
       else offCount++;
 
       list.push({
@@ -170,12 +198,20 @@ export const PersonnelIndividualReport: React.FC<PersonnelIndividualReportProps>
       });
     }
 
-    const totalWorkHours = dayCount * 12 + nightCount * 12 + totalOtHours + repairHoursTotal;
+    const totalWorkHours =
+      dayCount * 12 +
+      eveningCount * 8 +
+      nightCount * 12 +
+      shift24Count * 24 +
+      totalOtHours +
+      repairHoursTotal;
 
     return {
       list,
       dayCount,
+      eveningCount,
       nightCount,
+      shift24Count,
       offCount,
       repairCount,
       repairHoursTotal,
@@ -200,8 +236,9 @@ export const PersonnelIndividualReport: React.FC<PersonnelIndividualReportProps>
 📅 ماه: ${MONTH_NAMES_FA[month - 1]} ${year}
 -----------------------------
 ☀️ روزکار: ${toPersianDigits(dailyRecords.dayCount)} نوبت
+🌇 عصرکار: ${toPersianDigits(dailyRecords.eveningCount)} نوبت
 🌙 شب‌کار: ${toPersianDigits(dailyRecords.nightCount)} نوبت
-🛠️ تعمیرات و اورهال: ${toPersianDigits(dailyRecords.repairCount)} نوبت (${toPersianDigits(dailyRecords.repairHoursTotal)} ساعت)
+${dailyRecords.shift24Count > 0 ? `⏰ شیفت ۲۴ ساعته: ${toPersianDigits(dailyRecords.shift24Count)} نوبت\n` : ''}🛠️ تعمیرات و اورهال: ${toPersianDigits(dailyRecords.repairCount)} نوبت (${toPersianDigits(dailyRecords.repairHoursTotal)} ساعت)
 🏖️ استراحت: ${toPersianDigits(dailyRecords.offCount)} روز
 ⚡ اضافه‌کاری: ${toPersianDigits(dailyRecords.totalOtHours)} ساعت
 ☕ مرخصی‌ها: ${toPersianDigits(dailyRecords.totalLeaveDays)} روز ${dailyRecords.totalHourlyLeave > 0 ? `و ${toPersianDigits(dailyRecords.totalHourlyLeave)} ساعت` : ''}
@@ -332,11 +369,18 @@ export const PersonnelIndividualReport: React.FC<PersonnelIndividualReportProps>
         </div>
 
         {/* KPI Highlight Cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-7 gap-2 text-center text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 text-center text-xs">
           <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800">
             <span className="text-[11px] text-amber-700 dark:text-amber-400 block font-bold">روزکار (۱۲س)</span>
             <span className="text-lg font-black text-amber-800 dark:text-amber-300">
               {toPersianDigits(dailyRecords.dayCount)}
+            </span>
+          </div>
+
+          <div className="p-3 rounded-2xl bg-orange-50 dark:bg-orange-950/30 border border-orange-200 dark:border-orange-800">
+            <span className="text-[11px] text-orange-700 dark:text-orange-400 block font-bold">عصرکار (۸س)</span>
+            <span className="text-lg font-black text-orange-800 dark:text-orange-300">
+              {toPersianDigits(dailyRecords.eveningCount)}
             </span>
           </div>
 
@@ -350,7 +394,8 @@ export const PersonnelIndividualReport: React.FC<PersonnelIndividualReportProps>
           <div className="p-3 rounded-2xl bg-teal-50 dark:bg-teal-950/30 border border-teal-200 dark:border-teal-800">
             <span className="text-[11px] text-teal-700 dark:text-teal-400 block font-bold">تعمیرات/اورهال</span>
             <span className="text-lg font-black text-teal-800 dark:text-teal-300">
-              {toPersianDigits(dailyRecords.repairCount)} <span className="text-[10px] font-normal">({toPersianDigits(dailyRecords.repairHoursTotal)}س)</span>
+              {toPersianDigits(dailyRecords.repairCount)}{' '}
+              <span className="text-[10px] font-normal">({toPersianDigits(dailyRecords.repairHoursTotal)}س)</span>
             </span>
           </div>
 
@@ -368,17 +413,17 @@ export const PersonnelIndividualReport: React.FC<PersonnelIndividualReportProps>
             </span>
           </div>
 
-          <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800">
-            <span className="text-[11px] text-amber-700 dark:text-amber-400 block font-bold">مرخصی‌ها</span>
-            <span className="text-lg font-black text-amber-800 dark:text-amber-300">
+          <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800">
+            <span className="text-[11px] text-rose-700 dark:text-rose-400 block font-bold">مرخصی‌ها</span>
+            <span className="text-lg font-black text-rose-800 dark:text-rose-300">
               {toPersianDigits(dailyRecords.totalLeaveDays)} روز
             </span>
           </div>
 
           <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800">
-            <span className="text-[11px] text-emerald-700 dark:text-emerald-400 block font-bold">ساعت اضافه‌کار</span>
+            <span className="text-[11px] text-emerald-700 dark:text-emerald-400 block font-bold">ساعت کارکرد</span>
             <span className="text-lg font-black text-emerald-800 dark:text-emerald-300">
-              {toPersianDigits(dailyRecords.totalOtHours)}س
+              {toPersianDigits(dailyRecords.totalWorkHours)}س
             </span>
           </div>
         </div>
@@ -415,12 +460,22 @@ export const PersonnelIndividualReport: React.FC<PersonnelIndividualReportProps>
                       <span className="text-amber-600 font-bold flex items-center gap-1">
                         <Sun className="w-3.5 h-3.5" /> روزکار (۱۲س)
                       </span>
+                    ) : item.scheduledShift === 'EVENING_8H' ? (
+                      <span className="text-orange-600 font-bold flex items-center gap-1">
+                        <Sunset className="w-3.5 h-3.5" /> عصرکار (۸س)
+                      </span>
                     ) : item.scheduledShift === 'NIGHT_12H' ? (
                       <span className="text-sky-600 font-bold flex items-center gap-1">
                         <Moon className="w-3.5 h-3.5" /> شب‌کار (۱۲س)
                       </span>
+                    ) : item.scheduledShift === 'SHIFT_24H' ? (
+                      <span className="text-purple-600 font-bold flex items-center gap-1">
+                        <Clock className="w-3.5 h-3.5" /> ۲۴ ساعته
+                      </span>
                     ) : (
-                      <span className="text-slate-400">استراحت</span>
+                      <span className="text-slate-400 flex items-center gap-1">
+                        <Coffee className="w-3.5 h-3.5" /> استراحت
+                      </span>
                     )}
                   </td>
                   <td className="p-2 font-bold">
@@ -428,12 +483,22 @@ export const PersonnelIndividualReport: React.FC<PersonnelIndividualReportProps>
                       <span className="text-amber-700 dark:text-amber-300 font-black flex items-center gap-1">
                         <Sun className="w-3.5 h-3.5 text-amber-600" /> روزکار
                       </span>
+                    ) : item.effectiveShift === 'EVENING_8H' ? (
+                      <span className="text-orange-700 dark:text-orange-300 font-black flex items-center gap-1">
+                        <Sunset className="w-3.5 h-3.5 text-orange-600" /> عصرکار
+                      </span>
                     ) : item.effectiveShift === 'NIGHT_12H' ? (
                       <span className="text-sky-700 dark:text-sky-300 font-black flex items-center gap-1">
                         <Moon className="w-3.5 h-3.5 text-sky-600" /> شب‌کار
                       </span>
+                    ) : item.effectiveShift === 'SHIFT_24H' ? (
+                      <span className="text-purple-700 dark:text-purple-300 font-black flex items-center gap-1">
+                        <Clock className="w-3.5 h-3.5 text-purple-600" /> ۲۴ ساعته
+                      </span>
                     ) : (
-                      <span className="text-slate-400">استراحت</span>
+                      <span className="text-slate-400 flex items-center gap-1">
+                        <Coffee className="w-3.5 h-3.5" /> استراحت
+                      </span>
                     )}
                   </td>
                   <td className="p-2">

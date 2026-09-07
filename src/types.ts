@@ -32,6 +32,8 @@ export interface ShiftGroup {
   customSequence?: GroupShiftKind[]; // الگوی اختصاصی مستقل برای این گروه
   patternId?: string; // شناسه الگوی اختصاصی گروه
   workshopId?: string; // کارگاه منتسب به این گروه کاری
+  startDate?: { year: number; month: number; day: number }; // تاریخ شمسی مبنای شروع نوبت کاری این گروه
+  startShiftKind?: GroupShiftKind; // نوع شیفت در روز اول تاریخ شروع (مثلاً روزکار یا شب‌کار)
 }
 
 export interface DetailedGroupOverride {
@@ -148,6 +150,8 @@ export interface WorkshopGroup {
   patternId?: string; // شناسه الگوی کاری متصل
   customSequence?: GroupShiftKind[]; // الگوی سفارشی مستقیم
   startOffsetDays?: number; // شروع نوبت در چرخه
+  startDate?: { year: number; month: number; day: number }; // تاریخ شمسی مبنای شروع چرخه
+  startShiftKind?: GroupShiftKind; // نوع شیفت در تاریخ شروع
 }
 
 export interface Workshop {

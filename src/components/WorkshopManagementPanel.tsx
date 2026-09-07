@@ -38,7 +38,7 @@ import {
   GroupShiftKind,
   CustomShiftPattern,
 } from '../types';
-import { toPersianDigits } from '../utils/jalali';
+import { toPersianDigits, MONTH_NAMES_FA } from '../utils/jalali';
 import {
   getAllShiftPatterns,
   getShiftKindMeta,
@@ -267,20 +267,43 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
   const [grpColor, setGrpColor] = useState('#2563eb');
   const [grpOffset, setGrpOffset] = useState<number>(0);
   const [grpWorkshopId, setGrpWorkshopId] = useState<string>('all');
+  const [grpStartMode, setGrpStartMode] = useState<'calendar' | 'offset'>('calendar');
+  const [grpStartYear, setGrpStartYear] = useState<number>(1404);
+  const [grpStartMonth, setGrpStartMonth] = useState<number>(1);
+  const [grpStartDay, setGrpStartDay] = useState<number>(1);
+  const [grpStartShiftKind, setGrpStartShiftKind] = useState<GroupShiftKind>('DAY_12H');
 
   const handleOpenGroupModal = (group?: ShiftGroup) => {
     if (group) {
       setEditingGroup(group);
       setGrpName(group.name);
       setGrpColor(group.color || '#2563eb');
-      setGrpOffset(group.startOffsetDays || group.patternOffset || 0);
+      setGrpOffset(group.startOffsetDays !== undefined ? group.startOffsetDays : (group.patternOffset || 0));
       setGrpWorkshopId(group.workshopId || 'all');
+      if (group.startDate) {
+        setGrpStartMode('calendar');
+        setGrpStartYear(group.startDate.year || 1404);
+        setGrpStartMonth(group.startDate.month || 1);
+        setGrpStartDay(group.startDate.day || 1);
+        setGrpStartShiftKind(group.startShiftKind || 'DAY_12H');
+      } else {
+        setGrpStartMode('calendar');
+        setGrpStartYear(1404);
+        setGrpStartMonth(1);
+        setGrpStartDay(1);
+        setGrpStartShiftKind('DAY_12H');
+      }
     } else {
       setEditingGroup(null);
       setGrpName('');
       setGrpColor(PRESET_COLORS[rosterConfig.groups.length % PRESET_COLORS.length]);
       setGrpOffset(0);
       setGrpWorkshopId('all');
+      setGrpStartMode('calendar');
+      setGrpStartYear(1404);
+      setGrpStartMonth(1);
+      setGrpStartDay(1);
+      setGrpStartShiftKind('DAY_12H');
     }
     setIsGroupModalOpen(true);
   };
@@ -292,6 +315,10 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
       return;
     }
 
+    const startDateObj = grpStartMode === 'calendar'
+      ? { year: grpStartYear, month: grpStartMonth, day: grpStartDay }
+      : undefined;
+
     if (editingGroup) {
       const updatedGroups = rosterConfig.groups.map((g) => {
         if (g.id === editingGroup.id) {
@@ -302,6 +329,8 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
             workshopId: grpWorkshopId === 'all' ? undefined : grpWorkshopId,
             startOffsetDays: grpOffset,
             patternOffset: grpOffset,
+            startDate: startDateObj,
+            startShiftKind: grpStartMode === 'calendar' ? grpStartShiftKind : undefined,
           };
         }
         return g;
@@ -322,6 +351,8 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
         patternId: '2D_2N_4OFF',
         patternOffset: grpOffset,
         startOffsetDays: grpOffset,
+        startDate: startDateObj,
+        startShiftKind: grpStartMode === 'calendar' ? grpStartShiftKind : undefined,
       };
 
       onUpdateRosterConfig({
@@ -379,60 +410,6 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
         showToast('تمام گروه‌های کاری با موفقیت حذف شدند (هیچ گروهی باقی نماند).');
       },
     });
-  };
-
-  const handleAutoCreate4Groups = () => {
-    const defaultPattern = '2D_2N_4OFF';
-    const wsPrefix = selectedWorkshop ? (selectedWorkshop.name.length > 10 ? selectedWorkshop.name.slice(0, 10) : selectedWorkshop.name) : 'سراسری';
-    const targetWsId = selectedWorkshop ? selectedWorkshop.id : 'all';
-    const newGroups: ShiftGroup[] = [
-      {
-        id: `grp-${targetWsId}-a-${Date.now()}`,
-        name: `گروه الف (${wsPrefix})`,
-        color: '#2563eb',
-        members: [],
-        workshopId: targetWsId === 'all' ? undefined : targetWsId,
-        patternId: defaultPattern,
-        patternOffset: 0,
-        startOffsetDays: 0,
-      },
-      {
-        id: `grp-${targetWsId}-b-${Date.now() + 1}`,
-        name: `گروه ب (${wsPrefix})`,
-        color: '#0d9488',
-        members: [],
-        workshopId: targetWsId === 'all' ? undefined : targetWsId,
-        patternId: defaultPattern,
-        patternOffset: 6,
-        startOffsetDays: 6,
-      },
-      {
-        id: `grp-${targetWsId}-c-${Date.now() + 2}`,
-        name: `گروه ج (${wsPrefix})`,
-        color: '#d97706',
-        members: [],
-        workshopId: targetWsId === 'all' ? undefined : targetWsId,
-        patternId: defaultPattern,
-        patternOffset: 4,
-        startOffsetDays: 4,
-      },
-      {
-        id: `grp-${targetWsId}-d-${Date.now() + 3}`,
-        name: `گروه د (${wsPrefix})`,
-        color: '#7c3aed',
-        members: [],
-        workshopId: targetWsId === 'all' ? undefined : targetWsId,
-        patternId: defaultPattern,
-        patternOffset: 2,
-        startOffsetDays: 2,
-      },
-    ];
-
-    onUpdateRosterConfig({
-      ...rosterConfig,
-      groups: [...rosterConfig.groups, ...newGroups],
-    });
-    showToast(`۴ گروه کاری استاندارد (الف، ب، ج، د) ${selectedWorkshop ? `برای کارگاه «${selectedWorkshop.name}»` : ''} ایجاد شدند.`);
   };
 
   // ----------------------------------------------------
@@ -868,13 +845,6 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
 
             <button
               type="button"
-              onClick={handleAutoCreate4Groups}
-              className="px-3.5 py-1.5 rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 text-xs font-bold transition cursor-pointer hover:bg-blue-100"
-            >
-              ایجاد خودکار ۴ گروه (الف، ب، ج، د)
-            </button>
-            <button
-              type="button"
               onClick={() => handleOpenGroupModal()}
               className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-black transition flex items-center gap-1 cursor-pointer shadow-sm"
             >
@@ -899,13 +869,6 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
               >
                 <Plus className="w-4 h-4" />
                 <span>+ تعریف گروه کاری</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleAutoCreate4Groups}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-black transition cursor-pointer shadow-sm"
-              >
-                ایجاد فوری ۴ گروه کاری استاندارد (الف، ب، ج، د)
               </button>
             </div>
           </div>
@@ -937,6 +900,15 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
                         <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
                           {toPersianDigits(members.length)} نفر
                         </span>
+                        {group.startDate ? (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-900" title="تاریخ شمسی مبنای شروع نوبت">
+                            شروع: {toPersianDigits(group.startDate.day)} {MONTH_NAMES_FA[(group.startDate.month || 1) - 1]} {toPersianDigits(group.startDate.year)}
+                          </span>
+                        ) : (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
+                            آفست: {toPersianDigits(group.startOffsetDays !== undefined ? group.startOffsetDays : (group.patternOffset || 0))} روز
+                          </span>
+                        )}
                       </div>
 
                       {/* Group Action Buttons: Edit, Delete */}
@@ -1622,21 +1594,127 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
                 </select>
               </div>
 
-              <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  آفست چرخه شیفت (تعداد روزها):
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  max={30}
-                  value={grpOffset}
-                  onChange={(e) => setGrpOffset(Number(e.target.value))}
-                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold"
-                />
-                <span className="text-[10px] text-slate-500 mt-1 block">
-                  جهت همپوشانی و گردش بین گروه‌ها (مثلاً گروه الف: ۰، گروه ب: ۶، گروه ج: ۴، گروه د: ۲)
-                </span>
+              {/* Group Roster Start Mode (Calendar Date vs Offset) */}
+              <div className="space-y-2 p-3 rounded-2xl bg-blue-50/50 dark:bg-blue-950/20 border border-blue-200/80 dark:border-blue-900/50">
+                <div className="flex items-center justify-between">
+                  <label className="font-bold text-slate-800 dark:text-white flex items-center gap-1.5">
+                    <Calendar className="w-3.5 h-3.5 text-blue-600" />
+                    <span>روش تعیین شروع نوبت این گروه:</span>
+                  </label>
+                  <div className="flex items-center gap-1 bg-white dark:bg-slate-800 p-0.5 rounded-xl border border-slate-200 dark:border-slate-700 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => setGrpStartMode('calendar')}
+                      className={`px-2.5 py-1 rounded-lg font-bold transition cursor-pointer ${
+                        grpStartMode === 'calendar'
+                          ? 'bg-blue-600 text-white shadow-xs'
+                          : 'text-slate-600 dark:text-slate-400'
+                      }`}
+                    >
+                      بر اساس تاریخ تقویم
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setGrpStartMode('offset')}
+                      className={`px-2.5 py-1 rounded-lg font-bold transition cursor-pointer ${
+                        grpStartMode === 'offset'
+                          ? 'bg-blue-600 text-white shadow-xs'
+                          : 'text-slate-600 dark:text-slate-400'
+                      }`}
+                    >
+                      آفست عددی
+                    </button>
+                  </div>
+                </div>
+
+                {grpStartMode === 'calendar' ? (
+                  <div className="space-y-2 pt-1">
+                    <div className="text-[11px] text-slate-500">
+                      تاریخ شمسی که این گروه شیفت را از آن روز شروع می‌کند:
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-500 mb-0.5">روز:</label>
+                        <select
+                          value={grpStartDay}
+                          onChange={(e) => setGrpStartDay(Number(e.target.value))}
+                          className="w-full p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 font-bold"
+                        >
+                          {Array.from({ length: 31 }).map((_, i) => (
+                            <option key={i + 1} value={i + 1}>
+                              {toPersianDigits(i + 1)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-500 mb-0.5">ماه:</label>
+                        <select
+                          value={grpStartMonth}
+                          onChange={(e) => setGrpStartMonth(Number(e.target.value))}
+                          className="w-full p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-855 font-bold"
+                        >
+                          {MONTH_NAMES_FA.map((m, idx) => (
+                            <option key={idx + 1} value={idx + 1}>
+                              {m}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-500 mb-0.5">سال:</label>
+                        <select
+                          value={grpStartYear}
+                          onChange={(e) => setGrpStartYear(Number(e.target.value))}
+                          className="w-full p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 font-bold"
+                        >
+                          {[1402, 1403, 1404, 1405, 1406, 1407].map((yr) => (
+                            <option key={yr} value={yr}>
+                              {toPersianDigits(yr)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="pt-1">
+                      <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-300 mb-0.5">
+                        شیفت در تاریخ شروع:
+                      </label>
+                      <select
+                        value={grpStartShiftKind}
+                        onChange={(e) => setGrpStartShiftKind(e.target.value as GroupShiftKind)}
+                        className="w-full p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 font-bold text-xs"
+                      >
+                        <option value="DAY_12H">روزکار (۱۲ ساعت)</option>
+                        <option value="NIGHT_12H">شب‌کار (۱۲ ساعت)</option>
+                        <option value="OFF">استراحت (OFF)</option>
+                      </select>
+                      <span className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-1 block font-bold">
+                        نوبت‌کاری به صورت خودکار از این تاریخ تقویمی با شیفت انتخابی چرخش می‌یابد.
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      آفست چرخه شیفت (تعداد روزها):
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={30}
+                      value={grpOffset}
+                      onChange={(e) => setGrpOffset(Number(e.target.value))}
+                      className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 font-bold"
+                    />
+                    <span className="text-[10px] text-slate-500 mt-1 block">
+                      جهت همپوشانی و گردش بین گروه‌ها (مثلاً گروه الف: ۰، گروه ب: ۶، گروه ج: ۴، گروه د: ۲)
+                    </span>
+                  </div>
+                )}
               </div>
 
               <div>

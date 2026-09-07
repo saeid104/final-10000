@@ -259,53 +259,57 @@ export default function App() {
 
   // Sync overrides
   const handleSaveOverride = (override: DayOverride) => {
-    const existingIndex = dayOverrides.findIndex(
-      (o) =>
-        o.profileId === override.profileId &&
-        o.jalaliYear === override.jalaliYear &&
-        o.jalaliMonth === override.jalaliMonth &&
-        o.jalaliDay === override.jalaliDay
-    );
+    setDayOverrides((prev) => {
+      const existingIndex = prev.findIndex(
+        (o) =>
+          o.profileId === override.profileId &&
+          o.jalaliYear === override.jalaliYear &&
+          o.jalaliMonth === override.jalaliMonth &&
+          o.jalaliDay === override.jalaliDay
+      );
 
-    let updated: DayOverride[];
-    if (existingIndex >= 0) {
-      updated = [...dayOverrides];
-      updated[existingIndex] = override;
-    } else {
-      updated = [...dayOverrides, override];
-    }
+      let updated: DayOverride[];
+      if (existingIndex >= 0) {
+        updated = [...prev];
+        updated[existingIndex] = override;
+      } else {
+        updated = [...prev, override];
+      }
 
-    setDayOverrides(updated);
-    try {
-      localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(updated));
-    } catch (e) {
-      console.error('Failed to save override:', e);
-    }
+      try {
+        localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(updated));
+      } catch (e) {
+        console.error('Failed to save override:', e);
+      }
+      return updated;
+    });
     showToast('تغییر روز / جابجایی با موفقیت ثبت شد.');
   };
 
   const handleSaveMultipleOverrides = (newOverrides: DayOverride[]) => {
-    let updated = [...dayOverrides];
-    for (const ov of newOverrides) {
-      const existingIndex = updated.findIndex(
-        (o) =>
-          o.profileId === ov.profileId &&
-          o.jalaliYear === ov.jalaliYear &&
-          o.jalaliMonth === ov.jalaliMonth &&
-          o.jalaliDay === ov.jalaliDay
-      );
-      if (existingIndex >= 0) {
-        updated[existingIndex] = ov;
-      } else {
-        updated.push(ov);
+    setDayOverrides((prev) => {
+      let updated = [...prev];
+      for (const ov of newOverrides) {
+        const existingIndex = updated.findIndex(
+          (o) =>
+            o.profileId === ov.profileId &&
+            o.jalaliYear === ov.jalaliYear &&
+            o.jalaliMonth === ov.jalaliMonth &&
+            o.jalaliDay === ov.jalaliDay
+        );
+        if (existingIndex >= 0) {
+          updated[existingIndex] = ov;
+        } else {
+          updated.push(ov);
+        }
       }
-    }
-    setDayOverrides(updated);
-    try {
-      localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(updated));
-    } catch (e) {
-      console.error('Failed to save multiple overrides:', e);
-    }
+      try {
+        localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(updated));
+      } catch (e) {
+        console.error('Failed to save multiple overrides:', e);
+      }
+      return updated;
+    });
     showToast('تبادل متقابل شیفت برای هر دو همکار در تقویم ثبت گردید.');
   };
 
@@ -900,6 +904,7 @@ export default function App() {
               onSaveProfile={handleSaveProfile}
               onDeleteProfile={handleDeleteProfile}
               onSaveOverride={handleSaveOverride}
+              onSaveMultipleOverrides={handleSaveMultipleOverrides}
               onDeleteOverride={handleDeleteOverride}
               onNavigateToRosterTab={() => navigateToTab('roster')}
               onNavigateToSwapsTab={(pId, targetDay, targetMonth, targetYear, targetAction) => {

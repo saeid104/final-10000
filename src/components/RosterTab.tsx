@@ -13,6 +13,9 @@ import {
   Info,
   Sliders,
   CalendarCheck,
+  User,
+  Search,
+  CheckCircle2,
 } from 'lucide-react';
 import {
   GroupRosterConfig,
@@ -103,13 +106,20 @@ export const RosterTab: React.FC<RosterTabProps> = ({
   const [currentMonth, setCurrentMonth] = useState(today.month);
 
   // Consolidated Top Navigation:
-  // 1. 'operations' (تقویم، کارنامه و گزارش‌ها - تحت یک منوی یکپارچه طبق درخواست کاربر)
+  // 1. 'operations' (تقویم و گزارش‌های نوبت‌کاری - شامل تقویم ماهانه و سامانه گزارش‌ها)
   // 2. 'structure' (تعریف ساختار سازمانی و شیفت‌ها: الگو -> گروه کاری -> اعضا -> کارگاه)
   const [mainSection, setMainSection] = useState<'operations' | 'structure'>('operations');
 
   // Sub-navigation within Operations & Reports:
-  // 'matrix' (تقویم ماهانه پرسنل) | 'scorecard' (کارنامه پرسنل) | 'official' (گزارش رسمی کارگاه A4)
-  const [operationsSubView, setOperationsSubView] = useState<'matrix' | 'scorecard' | 'official'>('matrix');
+  // 'matrix' (تقویم ماهانه پرسنل) | 'reports' (سامانه گزارش‌ها و کارنامه)
+  const [operationsSubView, setOperationsSubView] = useState<'matrix' | 'reports'>('matrix');
+
+  // Selected report type in reports center: 'individual' (کارنامه انفرادی) | 'group' (گزارش رسمی گروهی کارگاه A4)
+  const [reportType, setReportType] = useState<'individual' | 'group'>('individual');
+  const [reportSearchQuery, setReportSearchQuery] = useState('');
+  const [reportWorkshopFilter, setReportWorkshopFilter] = useState('all');
+  const [reportGroupFilter, setReportGroupFilter] = useState('all');
+  const [groupReportWorkshopId, setGroupReportWorkshopId] = useState('all');
 
   // State: Workshops
   const [workshops, setWorkshops] = useState<Workshop[]>(() => {
@@ -303,7 +313,7 @@ export const RosterTab: React.FC<RosterTabProps> = ({
             }`}
           >
             <CalendarCheck className="w-4 h-4 text-purple-600" />
-            <span>تقویم نوبت‌کاری، کارنامه و گزارش‌ها</span>
+            <span>تقویم و گزارش‌های نوبت‌کاری</span>
           </button>
 
           <button
@@ -325,7 +335,7 @@ export const RosterTab: React.FC<RosterTabProps> = ({
       {/* ========================================================================= */}
       {mainSection === 'operations' && (
         <div className="space-y-4">
-          {/* Sub-menu Pills: Calendar, Scorecards, Official A4 */}
+          {/* Sub-menu Pills: Matrix vs Reports Portal */}
           <div className="flex items-center justify-between flex-wrap gap-2 bg-slate-50 dark:bg-slate-850 p-2 rounded-2xl border border-slate-200 dark:border-slate-800 text-xs">
             <div className="flex items-center gap-1.5">
               <button
@@ -337,37 +347,25 @@ export const RosterTab: React.FC<RosterTabProps> = ({
                 }`}
               >
                 <Calendar className="w-3.5 h-3.5" />
-                <span>تقویم ماهانه و ثبت تغییرات</span>
+                <span>تقویم ماهانه شیفت‌ها و ثبت تغییرات</span>
               </button>
 
               <button
-                onClick={() => setOperationsSubView('scorecard')}
+                onClick={() => setOperationsSubView('reports')}
                 className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl font-black transition cursor-pointer ${
-                  operationsSubView === 'scorecard'
-                    ? 'bg-purple-600 text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800'
-                }`}
-              >
-                <Award className="w-3.5 h-3.5" />
-                <span>کارنامه انفرادی پرسنل</span>
-              </button>
-
-              <button
-                onClick={() => setOperationsSubView('official')}
-                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl font-black transition cursor-pointer ${
-                  operationsSubView === 'official'
+                  operationsSubView === 'reports'
                     ? 'bg-purple-600 text-white shadow-sm'
                     : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800'
                 }`}
               >
                 <FileSpreadsheet className="w-3.5 h-3.5" />
-                <span>گزارش رسمی و تراز کارگاه (A4)</span>
+                <span>سامانه صدور گزارش و کارنامه</span>
               </button>
             </div>
 
             <div className="text-[11px] font-bold text-slate-500 hidden sm:flex items-center gap-1">
               <Info className="w-3 h-3 text-purple-600" />
-              <span>تمام گزارش‌ها، کارنامه‌ها و تقویم در این منو یکپارچه شده‌اند.</span>
+              <span>امکان انتخاب مستقیم گزارش به صورت انفرادی یا گروهی (کارگاهی)</span>
             </div>
           </div>
 
@@ -393,87 +391,352 @@ export const RosterTab: React.FC<RosterTabProps> = ({
             />
           )}
 
-          {/* Subview 2: Individual Scorecard Center */}
-          {operationsSubView === 'scorecard' && (
+          {/* Subview 2: Unified Reports & Scorecards Center */}
+          {operationsSubView === 'reports' && (
             <div className="space-y-4">
-              <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
-                <div className="flex items-center gap-3">
-                  <div className="p-3 rounded-2xl bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-300">
-                    <Award className="w-6 h-6" />
-                  </div>
+              {/* Report Scope Selector Header */}
+              <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+                <div className="flex items-center justify-between flex-wrap gap-2">
                   <div>
-                    <h3 className="text-base font-black text-slate-900 dark:text-white">
-                      مرکز صدور کارنامه انفرادی نوبت‌کاری
+                    <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
+                      <FileSpreadsheet className="w-5 h-5 text-purple-600" />
+                      <span>مرکز صدور گزارش‌ها و کارنامه نوبت‌کاری</span>
                     </h3>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      مشاهده کارنامه ۳۰ روزه هر پرسنل شامل شیفت‌های روز و شب، مرخصی‌ها، ساعات اضافه‌کار و سوابق جابه‌جایی
+                    <p className="text-xs text-slate-500 mt-1">
+                      لطفاً نوع گزارش مورد نظر خود را (انفرادی برای هر پرسنل یا گزارش تجمیعی گروهی کارگاه) انتخاب نمایید:
                     </p>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-                  {staffList.map((st) => {
-                    const ws = workshops.find((w) => w.id === st.workshopId);
-                    const grp = config.groups.find((g) => g.id === st.groupId);
-                    return (
-                      <div
-                        key={st.id}
-                        className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 hover:border-purple-300 transition flex items-center justify-between gap-2"
-                      >
-                        <div className="truncate">
-                          <div className="font-black text-xs text-slate-900 dark:text-white truncate">
-                            {st.name}
+                {/* 2 Big Choice Cards: Individual vs Group */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                  {/* Card 1: Individual Scorecard */}
+                  <button
+                    type="button"
+                    onClick={() => setReportType('individual')}
+                    className={`p-4 rounded-2xl border text-right transition cursor-pointer relative ${
+                      reportType === 'individual'
+                        ? 'bg-purple-50/70 dark:bg-purple-950/40 border-purple-500 ring-2 ring-purple-400/50 shadow-xs'
+                        : 'bg-slate-50 dark:bg-slate-850 border-slate-200 dark:border-slate-800 hover:border-purple-300'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-3">
+                        <div
+                          className={`p-2.5 rounded-xl ${
+                            reportType === 'individual'
+                              ? 'bg-purple-600 text-white'
+                              : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          <User className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <div className="text-sm font-black text-slate-900 dark:text-white">
+                            کارنامه انفرادی پرسنل
                           </div>
-                          <div className="text-[11px] text-slate-500 truncate mt-0.5">
-                            {st.role} • گروه {grp?.name || 'الف'}
-                          </div>
-                          <div className="text-[10px] text-slate-400 truncate mt-0.5">
-                            {ws?.name?.split('(')[0] || 'کارگاه'}
+                          <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                            کارنامه اختصاصی ۳۰ روزه برای هر نفر شامل شیفت‌های روز و شب، اضافه‌کار، مرخصی و جابه‌جایی
                           </div>
                         </div>
-                        <button
-                          onClick={() => handleOpenIndividualReport(st)}
-                          className="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-black transition cursor-pointer shadow-xs shrink-0"
-                        >
-                          مشاهده کارنامه
-                        </button>
                       </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
+                      {reportType === 'individual' && (
+                        <CheckCircle2 className="w-5 h-5 text-purple-600 shrink-0 mt-0.5" />
+                      )}
+                    </div>
+                  </button>
 
-          {/* Subview 3: Official A4 Workshop Report */}
-          {operationsSubView === 'official' && (
-            <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
-              <div className="flex items-center gap-3">
-                <div className="p-3 rounded-2xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-300">
-                  <FileSpreadsheet className="w-6 h-6" />
-                </div>
-                <div>
-                  <h3 className="text-base font-black text-slate-900 dark:text-white">
-                    شیت گزارش رسمی و اداری کارگاه‌ها (قطع افقی A4)
-                  </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    شیت سازمانی با سربرگ استاندارد، تراز ماهانه و بخش امضای سرپرست کارگاه و منابع انسانی
-                  </p>
+                  {/* Card 2: Group Workshop Report */}
+                  <button
+                    type="button"
+                    onClick={() => setReportType('group')}
+                    className={`p-4 rounded-2xl border text-right transition cursor-pointer relative ${
+                      reportType === 'group'
+                        ? 'bg-blue-50/70 dark:bg-blue-950/40 border-blue-500 ring-2 ring-blue-400/50 shadow-xs'
+                        : 'bg-slate-50 dark:bg-slate-850 border-slate-200 dark:border-slate-800 hover:border-blue-300'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-3">
+                        <div
+                          className={`p-2.5 rounded-xl ${
+                            reportType === 'group'
+                              ? 'bg-blue-600 text-white'
+                              : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          <Building2 className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <div className="text-sm font-black text-slate-900 dark:text-white">
+                            گزارش جامع گروهی و تراز رسمی کارگاه (نسخه اداری A4)
+                          </div>
+                          <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                            شیت کامل سازمانی کل پرسنل ایستگاه‌ها و کارگاه‌ها با جدول تقویمی، تراز حضور، مرخصی و امضاها
+                          </div>
+                        </div>
+                      </div>
+                      {reportType === 'group' && (
+                        <CheckCircle2 className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />
+                      )}
+                    </div>
+                  </button>
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between flex-wrap gap-3">
-                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed max-w-xl">
-                  جهت چاپ یا خروجی PDF رسمی شیت کل پرسنل ایستگاه‌ها و کارگاه‌ها، روی دکمه زیر کلیک نمایید تا گزارش در قالب استاندارد A4 بارگذاری شود.
-                </p>
-                <button
-                  onClick={() => setIsOfficialReportModalOpen(true)}
-                  className="px-5 py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black transition flex items-center gap-2 cursor-pointer shadow-md"
-                >
-                  <Printer className="w-4 h-4" />
-                  <span>بارگذاری و چاپ گزارش رسمی کارگاه (A4)</span>
-                </button>
-              </div>
+              {/* REPORT SCOPE 1: INDIVIDUAL PERSONNEL REPORT */}
+              {reportType === 'individual' && (
+                <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+                  {/* Filters Bar */}
+                  <div className="flex items-center justify-between flex-wrap gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+                    <div className="flex items-center gap-2 flex-1 min-w-[220px]">
+                      <div className="relative w-full max-w-xs">
+                        <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={reportSearchQuery}
+                          onChange={(e) => setReportSearchQuery(e.target.value)}
+                          placeholder="جستجوی پرسنل (نام یا سمت)..."
+                          className="w-full pr-9 pl-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 flex-wrap text-xs">
+                      {/* Workshop filter */}
+                      <select
+                        value={reportWorkshopFilter}
+                        onChange={(e) => setReportWorkshopFilter(e.target.value)}
+                        className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold text-slate-700 dark:text-slate-300"
+                      >
+                        <option value="all">همه کارگاه‌ها / ایستگاه‌ها</option>
+                        {workshops.map((ws) => (
+                          <option key={ws.id} value={ws.id}>
+                            {ws.name.split('(')[0]}
+                          </option>
+                        ))}
+                      </select>
+
+                      {/* Group filter */}
+                      <select
+                        value={reportGroupFilter}
+                        onChange={(e) => setReportGroupFilter(e.target.value)}
+                        className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold text-slate-700 dark:text-slate-300"
+                      >
+                        <option value="all">همه گروه‌های کاری</option>
+                        {config.groups.map((g) => (
+                          <option key={g.id} value={g.id}>
+                            گروه {g.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Staff List Grid */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                    {staffList
+                      .filter((st) => {
+                        if (reportWorkshopFilter !== 'all' && st.workshopId !== reportWorkshopFilter) return false;
+                        if (reportGroupFilter !== 'all' && st.groupId !== reportGroupFilter) return false;
+                        if (reportSearchQuery.trim()) {
+                          const q = reportSearchQuery.trim().toLowerCase();
+                          return (
+                            st.name.toLowerCase().includes(q) ||
+                            st.role.toLowerCase().includes(q) ||
+                            (st.phone && st.phone.includes(q))
+                          );
+                        }
+                        return true;
+                      })
+                      .map((st) => {
+                        const ws = workshops.find((w) => w.id === st.workshopId);
+                        const grp = config.groups.find((g) => g.id === st.groupId);
+
+                        // Quick stats in current month
+                        const staffOverrides = workshopOverrides.filter(
+                          (o) =>
+                            o.staffId === st.id &&
+                            Number(o.jalaliYear) === Number(currentYear) &&
+                            Number(o.jalaliMonth) === Number(currentMonth)
+                        );
+                        const otCount = staffOverrides
+                          .filter((o) => o.type === 'overtime')
+                          .reduce((sum, o) => sum + (o.overtimeHours || 0), 0);
+                        const leaveCount = staffOverrides.filter((o) => o.type === 'leave').length;
+                        const swapCount = staffOverrides.filter((o) => o.type === 'swap').length;
+
+                        return (
+                          <div
+                            key={st.id}
+                            className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 hover:border-purple-300 transition flex flex-col justify-between gap-3"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="truncate">
+                                <div className="font-black text-xs text-slate-900 dark:text-white flex items-center gap-1.5 truncate">
+                                  <span
+                                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                                    style={{ backgroundColor: grp?.color || '#3b82f6' }}
+                                  />
+                                  <span className="truncate">{st.name}</span>
+                                </div>
+                                <div className="text-[11px] text-slate-500 truncate mt-1">
+                                  {st.role} • گروه {grp?.name || 'الف'}
+                                </div>
+                                <div className="text-[10px] text-slate-400 truncate mt-0.5">
+                                  {ws?.name?.split('(')[0] || 'کارگاه'}
+                                </div>
+                              </div>
+
+                              <button
+                                onClick={() => handleOpenIndividualReport(st)}
+                                className="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-black transition cursor-pointer shadow-xs shrink-0 flex items-center gap-1"
+                              >
+                                <Award className="w-3.5 h-3.5" />
+                                <span>صدور کارنامه</span>
+                              </button>
+                            </div>
+
+                            {/* Monthly Quick Snapshot Badges */}
+                            <div className="flex items-center gap-1.5 pt-2 border-t border-slate-200/60 dark:border-slate-800 text-[10px] font-bold text-slate-600 dark:text-slate-400">
+                              <span className="bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 px-1.5 py-0.5 rounded-md">
+                                {toPersianDigits(leaveCount)} مرخصی
+                              </span>
+                              <span className="bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 px-1.5 py-0.5 rounded-md">
+                                {toPersianDigits(otCount)}س اضافه‌کار
+                              </span>
+                              {swapCount > 0 && (
+                                <span className="bg-purple-100 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300 px-1.5 py-0.5 rounded-md">
+                                  {toPersianDigits(swapCount)} جابه‌جایی
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
+
+              {/* REPORT SCOPE 2: OFFICIAL GROUP WORKSHOP REPORT (A4) */}
+              {reportType === 'group' && (
+                <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">
+                  <div className="flex items-center justify-between flex-wrap gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+                    <div>
+                      <h4 className="text-sm font-black text-slate-900 dark:text-white">
+                        تنظیمات صدور شیت رسمی و تراز کارگاه (A4)
+                      </h4>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        انتخاب واحد سازمانی، سال و ماه جهت بارگذاری در قطع استاندارد اداری
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={groupReportWorkshopId}
+                        onChange={(e) => setGroupReportWorkshopId(e.target.value)}
+                        className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100"
+                      >
+                        <option value="all">کلیه ایستگاه‌ها و کارگاه‌ها (تجمیعی)</option>
+                        {workshops.map((ws) => (
+                          <option key={ws.id} value={ws.id}>
+                            {ws.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Summary Cards */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800">
+                      <div className="text-[11px] font-bold text-slate-500">تعداد کل پرسنل</div>
+                      <div className="text-lg font-black text-slate-900 dark:text-white mt-1">
+                        {toPersianDigits(
+                          staffList.filter(
+                            (s) => groupReportWorkshopId === 'all' || s.workshopId === groupReportWorkshopId
+                          ).length
+                        )}{' '}
+                        نفر
+                      </div>
+                    </div>
+
+                    <div className="p-3.5 rounded-2xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/40">
+                      <div className="text-[11px] font-bold text-amber-800 dark:text-amber-300">
+                        کل مرخصی‌های ثبت‌شده
+                      </div>
+                      <div className="text-lg font-black text-amber-900 dark:text-amber-200 mt-1">
+                        {toPersianDigits(
+                          workshopOverrides.filter((o) => {
+                            if (groupReportWorkshopId !== 'all' && o.workshopId !== groupReportWorkshopId) return false;
+                            return (
+                              o.type === 'leave' &&
+                              Number(o.jalaliYear) === Number(currentYear) &&
+                              Number(o.jalaliMonth) === Number(currentMonth)
+                            );
+                          }).length
+                        )}{' '}
+                        مورد
+                      </div>
+                    </div>
+
+                    <div className="p-3.5 rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/40">
+                      <div className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
+                        کل ساعات اضافه‌کار
+                      </div>
+                      <div className="text-lg font-black text-emerald-900 dark:text-emerald-200 mt-1">
+                        {toPersianDigits(
+                          workshopOverrides
+                            .filter((o) => {
+                              if (groupReportWorkshopId !== 'all' && o.workshopId !== groupReportWorkshopId) return false;
+                              return (
+                                o.type === 'overtime' &&
+                                Number(o.jalaliYear) === Number(currentYear) &&
+                                Number(o.jalaliMonth) === Number(currentMonth)
+                              );
+                            })
+                            .reduce((acc, curr) => acc + (curr.overtimeHours || 0), 0)
+                        )}{' '}
+                        ساعت
+                      </div>
+                    </div>
+
+                    <div className="p-3.5 rounded-2xl bg-purple-50/60 dark:bg-purple-950/20 border border-purple-200 dark:border-purple-800/40">
+                      <div className="text-[11px] font-bold text-purple-800 dark:text-purple-300">
+                        جابه‌جایی‌های ثبت‌شده
+                      </div>
+                      <div className="text-lg font-black text-purple-900 dark:text-purple-200 mt-1">
+                        {toPersianDigits(
+                          workshopOverrides.filter((o) => {
+                            if (groupReportWorkshopId !== 'all' && o.workshopId !== groupReportWorkshopId) return false;
+                            return (
+                              o.type === 'swap' &&
+                              Number(o.jalaliYear) === Number(currentYear) &&
+                              Number(o.jalaliMonth) === Number(currentMonth)
+                            );
+                          }).length
+                        )}{' '}
+                        مورد
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Print Action Row */}
+                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between flex-wrap gap-3">
+                    <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed max-w-xl">
+                      با کلیک روی دکمه زیر، شیت رسمی کارگاه در قطع استاندارد A4 افقی با سربرگ، جدول ۳۰ روزه کلیه پرسنل، خلاصه وضعیت و بخش امضاها بارگذاری می‌شود.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setIsOfficialReportModalOpen(true)}
+                      className="px-6 py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black transition flex items-center gap-2 cursor-pointer shadow-md"
+                    >
+                      <Printer className="w-4 h-4" />
+                      <span>بارگذاری و پیش‌نمایش چاپ گزارش رسمی کارگاه (A4)</span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

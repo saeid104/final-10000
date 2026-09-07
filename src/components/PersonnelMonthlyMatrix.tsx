@@ -704,6 +704,11 @@ export const PersonnelMonthlyMatrix: React.FC<PersonnelMonthlyMatrixProps> = ({
                           } else if (override.type === 'swap') {
                             swapActionsCount++;
                             effectiveShift = override.swapShiftKind || 'OFF';
+                            if (effectiveShift === 'DAY_12H') {
+                              dayShiftsCount++;
+                            } else if (effectiveShift === 'NIGHT_12H') {
+                              nightShiftsCount++;
+                            }
 
                             const isRequester =
                               override.swapDirection === 'requester' ||
@@ -756,6 +761,11 @@ export const PersonnelMonthlyMatrix: React.FC<PersonnelMonthlyMatrixProps> = ({
                             );
                           } else if (override.type === 'overtime') {
                             overtimeHoursTotal += Number(override.overtimeHours || 0);
+                            if (scheduledShift === 'DAY_12H') {
+                              dayShiftsCount++;
+                            } else if (scheduledShift === 'NIGHT_12H') {
+                              nightShiftsCount++;
+                            }
                             cellContent = (
                               <div
                                 className="w-full py-1 px-0.5 rounded-md bg-emerald-100 text-emerald-900 dark:bg-emerald-950/80 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700 text-[10px] font-black leading-tight text-center"

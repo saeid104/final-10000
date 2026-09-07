@@ -365,6 +365,8 @@ export function getGroupShiftForDate(
     startDayInCycle?: number;
     customSequence?: GroupShiftKind[];
     patternId?: string;
+    startDate?: { year: number; month: number; day: number };
+    startShiftKind?: GroupShiftKind;
   },
   targetDate: JalaliDateObj
 ): GroupShiftKind {
@@ -373,14 +375,6 @@ export function getGroupShiftForDate(
     return config.overrides[dateKey];
   }
 
-  const baseDate: JalaliDateObj = {
-    year: config.baseYear || 1404,
-    month: config.baseMonth || 1,
-    day: config.baseDay || 1,
-  };
-
-  const daysDiff = getJalaliDaysDiff(baseDate, targetDate);
-  
   // Resolve sequence: Check group custom sequence -> group patternId -> config patternSequence
   let seq = config.patternSequence;
   if (group.customSequence && group.customSequence.length > 0) {
@@ -397,6 +391,33 @@ export function getGroupShiftForDate(
 
   const cycleLen = seq.length;
   if (cycleLen === 0) return 'OFF';
+
+  // Check if group has a specific Jalali calendar start date defined
+  if (group.startDate && group.startDate.year && group.startDate.month && group.startDate.day) {
+    const daysDiff = getJalaliDaysDiff(group.startDate, targetDate);
+    
+    // Find initial starting shift index in pattern sequence if startShiftKind is selected
+    let startIdx = 0;
+    if (group.startShiftKind) {
+      const foundIdx = seq.findIndex((s) => s === group.startShiftKind);
+      if (foundIdx >= 0) startIdx = foundIdx;
+    } else if (group.startDayInCycle && group.startDayInCycle >= 1) {
+      startIdx = (group.startDayInCycle - 1) % cycleLen;
+    }
+
+    const rawIdx = (daysDiff + startIdx) % cycleLen;
+    const normalizedIdx = (rawIdx + cycleLen) % cycleLen;
+    return seq[normalizedIdx] || 'OFF';
+  }
+
+  // Fallback to global base date with offset
+  const baseDate: JalaliDateObj = {
+    year: config.baseYear || 1404,
+    month: config.baseMonth || 1,
+    day: config.baseDay || 1,
+  };
+
+  const daysDiff = getJalaliDaysDiff(baseDate, targetDate);
 
   // Calculate modulo with offset (support startOffsetDays, patternOffset, or startDayInCycle)
   const offset = group.startOffsetDays !== undefined

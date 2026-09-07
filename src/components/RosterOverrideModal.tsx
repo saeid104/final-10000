@@ -206,6 +206,48 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
   // Substitute details
   const selectedSubstituteStaff = availableSubstitutes.find((s) => s.id === swapWithStaffId);
 
+  // Substitute group and scheduled shift on target date
+  const substituteGroup = useMemo(() => {
+    return rosterConfig.groups.find((g) => g.id === selectedSubstituteStaff?.groupId);
+  }, [rosterConfig.groups, selectedSubstituteStaff?.groupId]);
+
+  const substituteScheduledShift: GroupShiftKind = useMemo(() => {
+    if (!substituteGroup) return 'OFF';
+    return getGroupShiftForDate(rosterConfig, substituteGroup, targetDate);
+  }, [rosterConfig, substituteGroup, selectedYear, selectedMonth, selectedDay]);
+
+  // When substitute changes, intelligently propose mutual swap
+  const handleSelectSubstitute = (chosenId: string) => {
+    setSwapWithStaffId(chosenId);
+    if (!chosenId) return;
+    const subStaff = availableSubstitutes.find((s) => s.id === chosenId);
+    if (subStaff) {
+      const subGrp = rosterConfig.groups.find((g) => g.id === subStaff.groupId);
+      const subShift = subGrp ? getGroupShiftForDate(rosterConfig, subGrp, targetDate) : 'OFF';
+      // My new shift = colleague's scheduled shift
+      setMyNewShiftAfterSwap(subShift);
+      // Colleague's new shift = my scheduled shift
+      setSubstituteNewShift(defaultShift);
+    }
+  };
+
+  // Helper label for shift kinds
+  const getShiftLabel = (kind: GroupShiftKind) => {
+    switch (kind) {
+      case 'DAY_12H':
+        return 'روزکار (۱۲ ساعت)';
+      case 'NIGHT_12H':
+        return 'شب‌کار (۱۲ ساعت)';
+      case 'SHIFT_24H':
+        return 'شیفت ۲۴ ساعته';
+      case 'EVENING_8H':
+        return 'عصرکار (۸ ساعت)';
+      case 'OFF':
+      default:
+        return 'استراحت (OFF)';
+    }
+  };
+
   // Handlers for Day navigation
   const handlePrevDay = () => {
     if (selectedDay > 1) {
@@ -285,6 +327,10 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
 
       onSaveOverride(requesterOverride, linkedSubstituteOverride);
     } else if (overrideType === 'leave') {
+      const subStaff = hasLeaveSubstitute && leaveSubstituteStaffId
+        ? allStaff.find((s) => s.id === leaveSubstituteStaffId)
+        : undefined;
+
       const leaveOverride: WorkshopDayOverride = {
         id: overrideId,
         workshopId: activeStaff.workshopId,
@@ -298,34 +344,32 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
         hourlyLeaveHours: leaveType === 'hourly' ? hourlyLeaveHours : undefined,
         hasSubstitute: hasLeaveSubstitute,
         substituteStaffId: hasLeaveSubstitute ? leaveSubstituteStaffId : undefined,
+        substituteStaffName: subStaff ? subStaff.name : undefined,
         notes,
         createdAt: new Date().toISOString(),
       };
 
       let linkedLeaveSubstituteOverride: WorkshopDayOverride | undefined = undefined;
-      if (hasLeaveSubstitute && leaveSubstituteStaffId) {
-        const subStaff = allStaff.find((s) => s.id === leaveSubstituteStaffId);
-        if (subStaff) {
-          linkedLeaveSubstituteOverride = {
-            id: linkedId,
-            workshopId: subStaff.workshopId,
-            staffId: subStaff.id,
-            staffName: subStaff.name,
-            jalaliYear: selectedYear,
-            jalaliMonth: selectedMonth,
-            jalaliDay: selectedDay,
-            type: 'swap',
-            hasSubstitute: true,
-            swapWithStaffId: activeStaff.id,
-            swapWithStaffName: activeStaff.name,
-            swapShiftKind: defaultShift === 'OFF' ? 'DAY_12H' : defaultShift,
-            swapDirection: 'substitute',
-            linkedOverrideId: overrideId,
-            notes: `جانشین مرخصی ${activeStaff.name}`,
-            createdAt: new Date().toISOString(),
-          };
-          leaveOverride.linkedOverrideId = linkedId;
-        }
+      if (hasLeaveSubstitute && subStaff) {
+        linkedLeaveSubstituteOverride = {
+          id: linkedId,
+          workshopId: subStaff.workshopId,
+          staffId: subStaff.id,
+          staffName: subStaff.name,
+          jalaliYear: selectedYear,
+          jalaliMonth: selectedMonth,
+          jalaliDay: selectedDay,
+          type: 'swap',
+          hasSubstitute: true,
+          swapWithStaffId: activeStaff.id,
+          swapWithStaffName: activeStaff.name,
+          swapShiftKind: defaultShift === 'OFF' ? 'DAY_12H' : defaultShift,
+          swapDirection: 'substitute',
+          linkedOverrideId: overrideId,
+          notes: `جانشین مرخصی ${activeStaff.name}`,
+          createdAt: new Date().toISOString(),
+        };
+        leaveOverride.linkedOverrideId = linkedId;
       }
 
       onSaveOverride(leaveOverride, linkedLeaveSubstituteOverride);
@@ -711,20 +755,34 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
                   </label>
                   <select
                     value={swapWithStaffId}
-                    onChange={(e) => setSwapWithStaffId(e.target.value)}
+                    onChange={(e) => handleSelectSubstitute(e.target.value)}
                     className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100"
                   >
                     <option value="">-- انتخاب همکار --</option>
                     {availableSubstitutes.map((s) => {
                       const ws = workshops.find((w) => w.id === s.workshopId);
+                      const grp = rosterConfig.groups.find((g) => g.id === s.groupId);
                       return (
                         <option key={s.id} value={s.id}>
-                          {s.name} ({s.role}) - {ws?.name?.split('(')[0] || 'کارگاه'}
+                          {s.name} ({s.role}) - گروه {grp?.name || 'نامشخص'} - {ws?.name?.split('(')[0] || 'کارگاه'}
                         </option>
                       );
                     })}
                   </select>
                 </div>
+
+                {/* Mutual Swap Info Box */}
+                {selectedSubstituteStaff && (
+                  <div className="p-3 bg-purple-100/70 dark:bg-purple-950/60 rounded-xl border border-purple-300 dark:border-purple-700 text-xs space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] font-black text-purple-950 dark:text-purple-200">
+                      <span>شیفت پیش‌فرض {activeStaff?.name}: {getShiftLabel(defaultShift)}</span>
+                      <span>شیفت پیش‌فرض {selectedSubstituteStaff.name}: {getShiftLabel(substituteScheduledShift)}</span>
+                    </div>
+                    <p className="text-[11px] text-purple-800 dark:text-purple-300 leading-relaxed font-bold">
+                      💡 با ثبت این جابه‌جایی، تغییر به صورت همزمان و متقابل برای هر دو همکار ذخیره شده و در تقویم و کارنامه هر دو نفر اعمال می‌گردد.
+                    </p>
+                  </div>
+                )}
 
                 {/* Shift assignment grid */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">

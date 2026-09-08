@@ -214,7 +214,7 @@ export function generateScheduleDirectCanvas(
     const y = dayGridStartY + row * (cellH + cellGap);
 
     const shiftInfo = resolveShiftForDate(profile, { year, month, day }, overrides);
-    const holiday = getHolidayForDay(month, day);
+    const holiday = getHolidayForDay(month, day, year);
     const isFriday = colInWeek === 6;
 
     // Background color based on shift

@@ -131,7 +131,7 @@ export const ShiftCompareModal: React.FC<ShiftCompareModalProps> = ({
 
   const comparisonDays = Array.from({ length: daysInMonth }, (_, i) => {
     const day = i + 1;
-    const holiday = getHolidayForDay(selectedMonth, day);
+    const holiday = getHolidayForDay(selectedMonth, day, selectedYear);
 
     const shiftResults = selectedProfiles.map((p) => {
       const resolved = resolveShiftForDate(

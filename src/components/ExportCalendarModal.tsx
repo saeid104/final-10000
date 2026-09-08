@@ -325,7 +325,7 @@ export const ExportCalendarModal: React.FC<ExportCalendarModalProps> = ({
                       { year, month, day: dayNum },
                       dayOverrides
                     );
-                    const holiday = getHolidayForDay(month, dayNum);
+                    const holiday = getHolidayForDay(month, dayNum, year);
                     const isFriday = (firstDayWeekdayIndex + i) % 7 === 6;
 
                     let bgClass = 'bg-white/5 border border-white/5';

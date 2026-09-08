@@ -307,7 +307,7 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
         </div>
       </div>
 
-      {/* 2. Top Banner & Mode Switcher (Calendar Management & Swaps) */}
+      {/* 2. Top Banner (Calendar Management & Swaps) */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 sm:p-5 shadow-sm space-y-3">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div>
@@ -318,32 +318,6 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               برای {activeProfile.personName}: روی هر روز از تقویم زیر کلیک کنید تا مرخصی یا تعویض نوبت آن روز ثبت شود.
             </p>
-          </div>
-
-          {/* Mode Switcher */}
-          <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl border border-slate-200 dark:border-slate-700">
-            <button
-              onClick={() => setViewMode('calendar')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
-                viewMode === 'calendar'
-                  ? 'bg-blue-900 text-white shadow-xs font-black'
-                  : 'text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              <CalendarDays className="w-3.5 h-3.5" />
-              <span>نمای تقویمی انتخاب روز</span>
-            </button>
-            <button
-              onClick={() => setViewMode('list')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
-                viewMode === 'list'
-                  ? 'bg-blue-900 text-white shadow-xs font-black'
-                  : 'text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              <FileText className="w-3.5 h-3.5" />
-              <span>لیست سوابق</span>
-            </button>
           </div>
         </div>
 
@@ -371,16 +345,6 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            <button
-              type="button"
-              onClick={() => setIsReportModalOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-2xl transition border border-slate-200 dark:border-slate-700 cursor-pointer shadow-2xs active:scale-95"
-              title="چاپ و دانلود فایل PDF گزارش رسمی"
-            >
-              <Printer className="w-4 h-4 text-blue-900 dark:text-sky-400" />
-              <span>چاپ گزارش کامل (PDF)</span>
-            </button>
-
             <button
               onClick={() => handleOpenAddForDate(today.day)}
               className="flex items-center gap-1.5 px-4 py-2 bg-blue-900 hover:bg-blue-800 text-white text-xs font-black rounded-2xl shadow-sm transition-all active:scale-95 cursor-pointer"

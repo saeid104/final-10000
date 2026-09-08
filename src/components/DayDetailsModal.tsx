@@ -626,7 +626,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                 onSubmit={handleSaveSwap}
                 className="p-4 rounded-2xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50 space-y-4 animate-in fade-in"
               >
-                {/* Active Swap Status Banner with Single Cancel Button */}
+                {/* Active Swap Status Banner */}
                 {existingOverride && existingOverride.type === 'swap' && (
                   <div className="p-3 bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700/80 rounded-xl flex items-center justify-between gap-2 shadow-2xs">
                     <div className="text-xs text-amber-950 dark:text-amber-200">
@@ -634,17 +634,9 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                         جابجایی فعال با {existingOverride.swapPerson || 'همکار'}:
                       </strong>
                       <span className="text-[11px] opacity-90">
-                        شیفت در این روز تغییر یافته است. برای بازگشت به نوبت اصلی الگو، روی لغو کلیک کنید:
+                        شیفت در این روز تغییر یافته است. برای بازگشت به نوبت اصلی الگو، از دکمه لغو جابجایی در پایین فرم استفاده کنید.
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={handleClearOverride}
-                      className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shrink-0 transition flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>لغو این جابجایی</span>
-                    </button>
                   </div>
                 )}
 
@@ -885,7 +877,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                 onSubmit={handleSaveLeave}
                 className="p-4 rounded-2xl bg-pink-50/70 dark:bg-pink-950/20 border border-pink-200 dark:border-pink-900/50 space-y-4 animate-in fade-in"
               >
-                {/* Active Leave Status Banner with Single Cancel Button */}
+                {/* Active Leave Status Banner */}
                 {existingOverride && existingOverride.type === 'leave' && (
                   <div className="p-3 bg-white dark:bg-slate-900 border border-pink-300 dark:border-pink-700/80 rounded-xl flex items-center justify-between gap-2 shadow-2xs">
                     <div className="text-xs text-pink-950 dark:text-pink-200">
@@ -898,14 +890,6 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                           : 'مرخصی بدون جانشین'}
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={handleClearOverride}
-                      className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shrink-0 transition flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>لغو این مرخصی</span>
-                    </button>
                   </div>
                 )}
 

@@ -21,6 +21,8 @@ import {
   Check,
   Tag,
   SlidersHorizontal,
+  Settings2,
+  RotateCcw,
 } from 'lucide-react';
 import { toPersianDigits, MONTH_NAMES_FA, getTodayJalali } from '../utils/jalali';
 
@@ -42,8 +44,8 @@ interface SalaryEstimatorModalProps {
   initialPatternKind?: 'three_shift' | 'two_shift_12' | 'morning_evening' | 'fixed_night' | 'day_only';
 }
 
-const STORAGE_SALARY_CONFIG_KEY = 'shiftyar_salary_estimator_config_v1';
-const STORAGE_CUSTOM_ITEMS_KEY = 'shiftyar_salary_custom_items_v1';
+const STORAGE_SALARY_CONFIG_KEY = 'shiftyar_salary_estimator_config_v2';
+const STORAGE_CUSTOM_ITEMS_KEY = 'shiftyar_salary_custom_items_v2';
 
 const DEFAULT_CUSTOM_ITEMS: CustomSalaryItem[] = [
   {
@@ -105,9 +107,15 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
 
   // Configuration state
   const [baseSalary, setBaseSalary] = useState<number>(12000000); // 12 million Tomans
-  const [shiftType, setShiftType] = useState<
-    'two_shift_12' | 'three_shift' | 'morning_evening' | 'fixed_night' | 'none'
-  >(initialPatternKind === 'two_shift_12' ? 'two_shift_12' : 'three_shift');
+
+  // Customizable Coefficients & Formula Parameters (طبق درخواست کاربر برای انعطاف‌پذیری شرکتی)
+  const defaultInitialShiftPercent = initialPatternKind === 'two_shift_12' ? 22.5 : 15;
+  const [shiftPercent, setShiftPercent] = useState<number>(defaultInitialShiftPercent);
+  const [monthlyDutyHours, setMonthlyDutyHours] = useState<number>(220); // ۲۲۰ ساعت قانون کار یا عرف شرکت
+  const [overtimeMultiplier, setOvertimeMultiplier] = useState<number>(1.4); // ۱.۴ برابر قانون کار یا ضریب شرکتی
+  const [fridayMultiplier, setFridayMultiplier] = useState<number>(0.4); // ۴۰٪ مازاد روزانه قانون کار
+  const [showFormulaCustomizer, setShowFormulaCustomizer] = useState<boolean>(false);
+
   const [overtimeHours, setOvertimeHours] = useState<number>(initialOvertimeHours || 20);
   const [fridayWorkDays, setFridayWorkDays] = useState<number>(2);
   const [housingAllowance, setHousingAllowance] = useState<number>(900000); // 900k Tomans
@@ -132,7 +140,10 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
       if (savedConfig) {
         const parsed = JSON.parse(savedConfig);
         if (parsed.baseSalary) setBaseSalary(parsed.baseSalary);
-        if (parsed.shiftType) setShiftType(parsed.shiftType);
+        if (parsed.shiftPercent !== undefined) setShiftPercent(parsed.shiftPercent);
+        if (parsed.monthlyDutyHours !== undefined) setMonthlyDutyHours(parsed.monthlyDutyHours);
+        if (parsed.overtimeMultiplier !== undefined) setOvertimeMultiplier(parsed.overtimeMultiplier);
+        if (parsed.fridayMultiplier !== undefined) setFridayMultiplier(parsed.fridayMultiplier);
         if (parsed.housingAllowance !== undefined) setHousingAllowance(parsed.housingAllowance);
         if (parsed.groceryAllowance !== undefined) setGroceryAllowance(parsed.groceryAllowance);
         if (parsed.childrenCount !== undefined) setChildrenCount(parsed.childrenCount);
@@ -157,7 +168,10 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
         STORAGE_SALARY_CONFIG_KEY,
         JSON.stringify({
           baseSalary,
-          shiftType,
+          shiftPercent,
+          monthlyDutyHours,
+          overtimeMultiplier,
+          fridayMultiplier,
           housingAllowance,
           groceryAllowance,
           childrenCount,
@@ -169,6 +183,14 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
     } catch (e) {
       console.error('Failed to save salary config:', e);
     }
+  };
+
+  // Reset coefficients to statutory Labor Law standard
+  const handleResetToLaborLaw = () => {
+    setShiftPercent(22.5);
+    setMonthlyDutyHours(220);
+    setOvertimeMultiplier(1.4);
+    setFridayMultiplier(0.4);
   };
 
   // Helper to persist custom items whenever updated
@@ -220,38 +242,23 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
     setIsAddingItem(true);
   };
 
-  // Labor Law Calculations (ماده ۵۶ و ۵۹ قانون کار) + آیتم‌های دلخواه
+  // Labor Law & Custom Company Formula Calculations
   const calculations = useMemo(() => {
-    // موظفی قانون کار: ۳۰ روز × ۷.۳۳ ساعت = ۲۲۰ ساعت در ماه
-    const standardMonthlyHours = 220;
-    const hourlyBaseRate = Math.round(baseSalary / standardMonthlyHours);
+    // موظفی ماهانه برای محاسبه نرخ ساعتی
+    const safeMonthlyHours = monthlyDutyHours > 0 ? monthlyDutyHours : 220;
+    const hourlyBaseRate = Math.round(baseSalary / safeMonthlyHours);
     const dailyBaseRate = Math.round(baseSalary / 30);
 
-    // ۱. درصد فوق‌العاده نوبت‌کاری (ماده ۵۶)
-    let shiftPercent = 0;
-    let shiftTypeName = 'بدون نوبت‌کاری (روزکار ثابت)';
-    if (shiftType === 'two_shift_12') {
-      shiftPercent = 22.5;
-      shiftTypeName = 'نوبت‌کاری ۱۲ ساعته (صبح و شب / عصر و شب) - ۲۲.۵٪';
-    } else if (shiftType === 'three_shift') {
-      shiftPercent = 15;
-      shiftTypeName = 'سه نوبت گردشی (صبح، عصر، شب) - ۱۵٪';
-    } else if (shiftType === 'morning_evening') {
-      shiftPercent = 10;
-      shiftTypeName = 'دو نوبت غیر گردشی (صبح و عصر) - ۱۰٪';
-    } else if (shiftType === 'fixed_night') {
-      shiftPercent = 35;
-      shiftTypeName = 'شب‌کاری ثابت (ماده ۵۸) - ۳۵٪ مازاد';
-    }
+    // ۱. فوق‌العاده نوبت‌کاری بر اساس درصد دلخواه کاربر (مثلاً ۱۸.۵٪، ۲۲.۵٪ یا...)
+    const safeShiftPercent = Math.max(0, shiftPercent);
+    const shiftAllowanceAmount = Math.round(baseSalary * (safeShiftPercent / 100));
 
-    const shiftAllowanceAmount = Math.round(baseSalary * (shiftPercent / 100));
-
-    // ۲. مبلغ اضافه‌کاری (ماده ۵۹: ۴۰٪ مازاد بر مزد ساعتی => ۱.۴ برابر)
-    const overtimeHourlyRate = Math.round(hourlyBaseRate * 1.4);
+    // ۲. مبلغ اضافه‌کاری بر اساس ضریب تعریف شده (مثلاً ۱.۴ برابر)
+    const overtimeHourlyRate = Math.round(hourlyBaseRate * overtimeMultiplier);
     const overtimeTotalAmount = Math.round(overtimeHours * overtimeHourlyRate);
 
-    // ۳. فوق‌العاده جمعه‌کاری (ماده ۶۲: ۴۰٪ مازاد بر مزد یک روز برای هر جمعه کاری)
-    const fridayWorkTotalAmount = Math.round(fridayWorkDays * (dailyBaseRate * 0.4));
+    // ۳. فوق‌العاده جمعه‌کاری / تعطیل‌کاری
+    const fridayWorkTotalAmount = Math.round(fridayWorkDays * (dailyBaseRate * fridayMultiplier));
 
     // ۴. مزایای رفاهی و قانونی
     const childAllowancePerChild = Math.round(dailyBaseRate * 3);
@@ -315,8 +322,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
     return {
       hourlyBaseRate,
       dailyBaseRate,
-      shiftPercent,
-      shiftTypeName,
+      shiftPercent: safeShiftPercent,
       shiftAllowanceAmount,
       overtimeHourlyRate,
       overtimeTotalAmount,
@@ -338,7 +344,10 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
     };
   }, [
     baseSalary,
-    shiftType,
+    shiftPercent,
+    monthlyDutyHours,
+    overtimeMultiplier,
+    fridayMultiplier,
     overtimeHours,
     fridayWorkDays,
     housingAllowance,
@@ -362,10 +371,10 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
             </div>
             <div>
               <h2 className="text-base sm:text-lg font-black tracking-tight">
-                ماشین‌حساب فیش حقوقی و فوق‌العاده نوبت‌کاری
+                ماشین‌حساب فیش حقوقی با فرمول‌های قابل شخصی‌سازی
               </h2>
               <p className="text-[11px] text-emerald-200 mt-0.5">
-                محاسبه حق شیفت، اضافه‌کاری قانونی، مزایا و کسورات اختصاصی
+                تنظیم دلخواه حق شیفت (۱۸.۵٪، ۲۲.۵٪ و...)، ضرایب اضافه‌کاری و آیتم‌های توافقی
               </p>
             </div>
           </div>
@@ -382,13 +391,236 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
 
         {/* Modal Scrollable Body */}
         <div className="p-4 sm:p-6 overflow-y-auto space-y-5 text-slate-800 dark:text-slate-100 text-xs flex-1">
-          {/* Top Info Banner */}
-          <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-slate-700 dark:text-slate-200 flex items-start gap-2.5">
-            <Info className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-            <div className="text-[11px] leading-relaxed">
-              <strong>فرمول‌های قانونی و سفارشی:</strong> این محاسبه‌گر بر اساس <strong>ماده ۵۶ و ۵۹ قانون کار</strong> و همچنین <strong>آیتم‌های اختصاصی کارگاه شما (حق جذب، سختی کار، وام و...)</strong> طراحی شده است. می‌توانید هر آیتم دلخواهی را با مبلغ ثابت یا درصدی از حقوق پایه اضافه کنید.
+          {/* Top Info & Quick Reset Bar */}
+          <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-slate-700 dark:text-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
+            <div className="flex items-start gap-2.5">
+              <Info className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+              <div className="text-[11px] leading-relaxed">
+                <strong>فرمول‌های انعطاف‌پذیر:</strong> درصد حق شیفت، ساعات موظفی و ضرایب اضافه‌کاری کاملاً قابل ویرایش هستند تا با عرف کارگاه یا شرکت شما (مثل ۱۸.۵٪ نوبت‌کاری) هماهنگ شوند.
+              </div>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setShowFormulaCustomizer(!showFormulaCustomizer)}
+              className="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold transition flex items-center gap-1.5 shrink-0 self-end sm:self-auto cursor-pointer shadow-xs"
+            >
+              <Settings2 className="w-3.5 h-3.5" />
+              <span>{showFormulaCustomizer ? 'بستن تنظیمات ضرایب' : 'تغییر ضرایب و فرمول‌ها'}</span>
+            </button>
           </div>
+
+          {/* Advanced Formula Customizer Box (Collapsible / Highlighted) */}
+          {showFormulaCustomizer && (
+            <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-50/90 to-orange-50/50 dark:from-slate-800 dark:to-slate-800/80 border-2 border-amber-300 dark:border-amber-700/60 space-y-3 animate-in fade-in">
+              <div className="flex items-center justify-between flex-wrap gap-2 pb-2 border-b border-amber-200 dark:border-slate-700">
+                <div className="flex items-center gap-2">
+                  <SlidersHorizontal className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                  <span className="font-black text-xs text-slate-800 dark:text-slate-100">
+                    شخصی‌سازی ضرایب کارگاهی (متناسب با عرف شرکت یا کارخانه شما):
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleResetToLaborLaw}
+                  className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 hover:bg-slate-100 text-slate-700 dark:text-slate-200 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                  title="بازگرداندن به ۲۲.۵٪ نوبت‌کاری، ۲۲۰ ساعت و ۱.۴ اضافه‌کار"
+                >
+                  <RotateCcw className="w-3 h-3 text-amber-600" />
+                  <span>بازنشانی به استاندارد قانون کار</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {/* 1. Shift Percent */}
+                <div className="bg-white dark:bg-slate-900 p-3 rounded-xl border border-amber-200 dark:border-slate-700 space-y-1.5">
+                  <label className="text-[11px] font-black text-slate-800 dark:text-slate-200 block">
+                    درصد فوق‌العاده نوبت‌کاری (حق شیفت):
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      max="100"
+                      value={shiftPercent}
+                      onChange={(e) => setShiftPercent(Number(e.target.value) || 0)}
+                      className="w-24 px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-amber-50/50 dark:bg-slate-800 font-mono font-black text-sm text-amber-700 dark:text-amber-400 text-center"
+                    />
+                    <span className="text-xs font-bold text-slate-500">درصد (٪)</span>
+                  </div>
+                  {/* Quick badges */}
+                  <div className="flex flex-wrap gap-1 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setShiftPercent(18.5)}
+                      className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition cursor-pointer ${
+                        shiftPercent === 18.5
+                          ? 'bg-amber-600 text-white border-amber-600'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      ۱۸.۵٪ (عرف شرکتی)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShiftPercent(22.5)}
+                      className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition cursor-pointer ${
+                        shiftPercent === 22.5
+                          ? 'bg-amber-600 text-white border-amber-600'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      ۲۲.۵٪ (قانون کار ۱۲ساعته)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShiftPercent(15)}
+                      className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition cursor-pointer ${
+                        shiftPercent === 15
+                          ? 'bg-amber-600 text-white border-amber-600'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      ۱۵٪ (۳ شیفت)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShiftPercent(10)}
+                      className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition cursor-pointer ${
+                        shiftPercent === 10
+                          ? 'bg-amber-600 text-white border-amber-600'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      ۱۰٪ (صبح و عصر)
+                    </button>
+                  </div>
+                </div>
+
+                {/* 2. Monthly Duty Hours */}
+                <div className="bg-white dark:bg-slate-900 p-3 rounded-xl border border-amber-200 dark:border-slate-700 space-y-1.5">
+                  <label className="text-[11px] font-black text-slate-800 dark:text-slate-200 block">
+                    ساعات موظفی پایه در ماه (مبنای مزد ساعتی):
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      step="1"
+                      min="50"
+                      max="300"
+                      value={monthlyDutyHours}
+                      onChange={(e) => setMonthlyDutyHours(Number(e.target.value) || 220)}
+                      className="w-24 px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-amber-50/50 dark:bg-slate-800 font-mono font-black text-sm text-amber-700 dark:text-amber-400 text-center"
+                    />
+                    <span className="text-xs font-bold text-slate-500">ساعت در ماه</span>
+                  </div>
+                  {/* Quick badges */}
+                  <div className="flex flex-wrap gap-1 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setMonthlyDutyHours(220)}
+                      className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition cursor-pointer ${
+                        monthlyDutyHours === 220
+                          ? 'bg-amber-600 text-white border-amber-600'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      ۲۲۰ ساعت (قانون کار)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMonthlyDutyHours(192)}
+                      className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition cursor-pointer ${
+                        monthlyDutyHours === 192
+                          ? 'bg-amber-600 text-white border-amber-600'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      ۱۹۲ ساعت (۴۴ ساعت هفته)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMonthlyDutyHours(176)}
+                      className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition cursor-pointer ${
+                        monthlyDutyHours === 176
+                          ? 'bg-amber-600 text-white border-amber-600'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      ۱۷۶ ساعت (اداری)
+                    </button>
+                  </div>
+                </div>
+
+                {/* 3. Overtime Multiplier */}
+                <div className="bg-white dark:bg-slate-900 p-3 rounded-xl border border-amber-200 dark:border-slate-700 space-y-1.5">
+                  <label className="text-[11px] font-black text-slate-800 dark:text-slate-200 block">
+                    ضریب هر ساعت اضافه‌کاری:
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      step="0.05"
+                      min="1"
+                      max="3"
+                      value={overtimeMultiplier}
+                      onChange={(e) => setOvertimeMultiplier(Number(e.target.value) || 1.4)}
+                      className="w-24 px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-amber-50/50 dark:bg-slate-800 font-mono font-black text-sm text-amber-700 dark:text-amber-400 text-center"
+                    />
+                    <span className="text-xs font-bold text-slate-500">برابر مزد عادی</span>
+                  </div>
+                  {/* Quick badges */}
+                  <div className="flex flex-wrap gap-1 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setOvertimeMultiplier(1.4)}
+                      className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition cursor-pointer ${
+                        overtimeMultiplier === 1.4
+                          ? 'bg-amber-600 text-white border-amber-600'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      ۱.۴× (قانون کار)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOvertimeMultiplier(1.35)}
+                      className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition cursor-pointer ${
+                        overtimeMultiplier === 1.35
+                          ? 'bg-amber-600 text-white border-amber-600'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      ۱.۳۵×
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOvertimeMultiplier(1.5)}
+                      className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition cursor-pointer ${
+                        overtimeMultiplier === 1.5
+                          ? 'bg-amber-600 text-white border-amber-600'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      ۱.۵×
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOvertimeMultiplier(1.2)}
+                      className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition cursor-pointer ${
+                        overtimeMultiplier === 1.2
+                          ? 'bg-amber-600 text-white border-amber-600'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      ۱.۲×
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Form Inputs Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -411,33 +643,87 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono text-sm font-black text-emerald-700 dark:text-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
               <div className="flex items-center justify-between text-[10px] text-slate-500 pt-1">
-                <span>مزد هر ساعت عادی (پایه ÷ ۲۲۰):</span>
-                <span className="font-bold text-slate-700 dark:text-slate-300">
+                <span>مزد هر ساعت عادی (پایه ÷ {toPersianDigits(monthlyDutyHours)}):</span>
+                <span className="font-bold text-slate-700 dark:text-slate-300 font-mono">
                   {toPersianDigits(calculations.hourlyBaseRate.toLocaleString('fa-IR'))} تومان
                 </span>
               </div>
             </div>
 
-            {/* Input 2: Shift Pattern / Allowance Type */}
+            {/* Input 2: Shift Pattern / Allowance Type & Percent */}
             <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-2">
-              <label className="font-black text-slate-800 dark:text-slate-200 text-xs block">
-                نوع نوبت‌کاری (ماده ۵۶ قانون کار):
-              </label>
-              <select
-                value={shiftType}
-                onChange={(e) => setShiftType(e.target.value as any)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              >
-                <option value="two_shift_12">نوبت‌کاری ۱۲ ساعته (صبح و شب / عصر و شب) - ۲۲.۵٪</option>
-                <option value="three_shift">سه نوبت گردشی (صبح، عصر، شب) - ۱۵٪</option>
-                <option value="morning_evening">دو نوبت غیر گردشی (صبح و عصر) - ۱۰٪</option>
-                <option value="fixed_night">شب‌کاری ثابت (ماده ۵۸) - ۳۵٪ مازاد</option>
-                <option value="none">روزکاری عادی (بدون حق شیفت) - ۰٪</option>
-              </select>
+              <div className="flex items-center justify-between">
+                <label className="font-black text-slate-800 dark:text-slate-200 text-xs block">
+                  درصد فوق‌العاده نوبت‌کاری (حق شیفت):
+                </label>
+                <span className="text-[11px] font-black text-emerald-600 dark:text-emerald-400 font-mono">
+                  {toPersianDigits(shiftPercent)}٪
+                </span>
+              </div>
+
+              {/* Direct Percent Editor with Presets */}
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  max="100"
+                  value={shiftPercent}
+                  onChange={(e) => setShiftPercent(Number(e.target.value) || 0)}
+                  className="w-24 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono text-xs font-black text-emerald-700 dark:text-emerald-400 text-center focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+                <div className="flex flex-wrap gap-1 flex-1">
+                  <button
+                    type="button"
+                    onClick={() => setShiftPercent(18.5)}
+                    className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
+                      shiftPercent === 18.5
+                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    ۱۸.۵٪ (عرف شرکتی)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShiftPercent(22.5)}
+                    className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
+                      shiftPercent === 22.5
+                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    ۲۲.۵٪ (قانون کار ۱۲س)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShiftPercent(15)}
+                    className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
+                      shiftPercent === 15
+                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    ۱۵٪ (۳ شیفت)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShiftPercent(0)}
+                    className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
+                      shiftPercent === 0
+                        ? 'bg-slate-700 text-white border-slate-700'
+                        : 'bg-white dark:bg-slate-900 text-slate-500 border-slate-300 dark:border-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    ۰٪ (روزکار)
+                  </button>
+                </div>
+              </div>
+
               <div className="flex items-center justify-between text-[10px] text-slate-500 pt-1">
-                <span>فوق‌العاده نوبت‌کاری:</span>
-                <span className="font-black text-emerald-600 dark:text-emerald-400">
-                  +{toPersianDigits(calculations.shiftAllowanceAmount.toLocaleString('fa-IR'))} تومان ({toPersianDigits(calculations.shiftPercent)}٪)
+                <span>مبلغ فوق‌العاده نوبت‌کاری ماهانه:</span>
+                <span className="font-black text-emerald-600 dark:text-emerald-400 font-mono">
+                  +{toPersianDigits(calculations.shiftAllowanceAmount.toLocaleString('fa-IR'))} تومان
                 </span>
               </div>
             </div>
@@ -472,8 +758,8 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                 />
               </div>
               <div className="flex items-center justify-between text-[10px] text-slate-500 pt-1">
-                <span>نرخ هر ساعت اضافه‌کار (۱.۴×):</span>
-                <span className="font-bold text-slate-700 dark:text-slate-300">
+                <span>نرخ هر ساعت اضافه‌کار ({toPersianDigits(overtimeMultiplier)}×):</span>
+                <span className="font-bold text-slate-700 dark:text-slate-300 font-mono">
                   {toPersianDigits(calculations.overtimeHourlyRate.toLocaleString('fa-IR'))} تومان
                 </span>
               </div>
@@ -509,8 +795,8 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                 />
               </div>
               <div className="flex items-center justify-between text-[10px] text-slate-500 pt-1">
-                <span>فوق‌العاده تعطیل‌کاری (۴۰٪ مازاد روزانه):</span>
-                <span className="font-bold text-slate-700 dark:text-slate-300">
+                <span>فوق‌العاده تعطیل‌کاری ({toPersianDigits(Math.round(fridayMultiplier * 100))}٪ مازاد روزانه):</span>
+                <span className="font-bold text-slate-700 dark:text-slate-300 font-mono">
                   +{toPersianDigits(calculations.fridayWorkTotalAmount.toLocaleString('fa-IR'))} تومان
                 </span>
               </div>
@@ -824,9 +1110,11 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                   برآورد دریافتی نوبت‌کاری {MONTH_NAMES_FA[month - 1]} ماه {toPersianDigits(year)}
                 </h3>
               </div>
-              <span className="px-3 py-1 rounded-xl bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200 text-xs font-black">
-                {calculations.shiftTypeName.split('-')[0]}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="px-3 py-1 rounded-xl bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200 text-xs font-black">
+                  حق شیفت: {toPersianDigits(shiftPercent)}٪
+                </span>
+              </div>
             </div>
 
             {/* Detailed Table */}
@@ -840,7 +1128,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
 
               <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
                 <span className="text-slate-600 dark:text-slate-300">
-                  ۲. فوق‌العاده نوبت‌کاری (حق شیفت {toPersianDigits(calculations.shiftPercent)}٪):
+                  ۲. فوق‌العاده نوبت‌کاری (حق شیفت {toPersianDigits(shiftPercent)}٪):
                 </span>
                 <span className="font-mono font-black text-emerald-600 dark:text-emerald-400">
                   +{toPersianDigits(calculations.shiftAllowanceAmount.toLocaleString('fa-IR'))} تومان
@@ -849,7 +1137,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
 
               <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
                 <span className="text-slate-600 dark:text-slate-300">
-                  ۳. مبلغ اضافه‌کاری ({toPersianDigits(overtimeHours)} ساعت × {toPersianDigits(calculations.overtimeHourlyRate.toLocaleString('fa-IR'))}):
+                  ۳. مبلغ اضافه‌کاری ({toPersianDigits(overtimeHours)} ساعت × {toPersianDigits(calculations.overtimeHourlyRate.toLocaleString('fa-IR'))} با ضریب {toPersianDigits(overtimeMultiplier)}×):
                 </span>
                 <span className="font-mono font-black text-blue-600 dark:text-sky-400">
                   +{toPersianDigits(calculations.overtimeTotalAmount.toLocaleString('fa-IR'))} تومان
@@ -859,7 +1147,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
               {calculations.fridayWorkTotalAmount > 0 && (
                 <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
                   <span className="text-slate-600 dark:text-slate-300">
-                    ۴. فوق‌العاده جمعه‌کاری و تعطیل‌کاری ({toPersianDigits(fridayWorkDays)} روز):
+                    ۴. فوق‌العاده جمعه‌کاری و تعطیل‌کاری ({toPersianDigits(fridayWorkDays)} روز با ضریب {toPersianDigits(Math.round(fridayMultiplier * 100))}٪):
                   </span>
                   <span className="font-mono font-black text-purple-600 dark:text-purple-400">
                     +{toPersianDigits(calculations.fridayWorkTotalAmount.toLocaleString('fa-IR'))} تومان
@@ -974,7 +1262,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
               className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs transition flex items-center gap-1.5 cursor-pointer"
             >
               {savedSuccessToast ? <Check className="w-4 h-4 text-emerald-600" /> : null}
-              <span>{savedSuccessToast ? 'تنظیمات ذخیره شد!' : 'ذخیره تنظیمات و آیتم‌ها برای ماه‌های بعد'}</span>
+              <span>{savedSuccessToast ? 'تنظیمات ذخیره شد!' : 'ذخیره تنظیمات و ضرایب برای ماه‌های بعد'}</span>
             </button>
 
             <button

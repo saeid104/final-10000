@@ -22,6 +22,7 @@ import {
   Coffee,
   Plus,
   Edit3,
+  Crown,
 } from 'lucide-react';
 import {
   GroupRosterConfig,
@@ -31,11 +32,13 @@ import {
 } from '../types';
 import { getTodayJalali, toPersianDigits, WEEKDAY_NAMES_FA, getWeekdayIndex, MONTH_NAMES_FA } from '../utils/jalali';
 import { DEFAULT_ROSTER_CONFIG } from '../utils/rosterCalculator';
+import { getLicenseInfo, FREE_LIMITS, LicenseInfo } from '../utils/licenseManager';
 import { PersonnelMonthlyMatrix } from './PersonnelMonthlyMatrix';
 import { WorkshopManagementPanel } from './WorkshopManagementPanel';
 import { OfficialMonthlyShiftReport } from './OfficialMonthlyShiftReport';
 import { PersonnelIndividualReport } from './PersonnelIndividualReport';
 import { RosterOverrideModal } from './RosterOverrideModal';
+import { VipUpgradeModal } from './VipUpgradeModal';
 
 const STORAGE_WORKSHOPS_KEY = 'shiftyar_workshops_list';
 const STORAGE_STAFF_KEY = 'shiftyar_workshop_staff_list';
@@ -175,6 +178,21 @@ export const RosterTab: React.FC<RosterTabProps> = ({
   // Official Report Modal state
   const [isOfficialReportModalOpen, setIsOfficialReportModalOpen] = useState(false);
 
+  // VIP / License state
+  const [licenseInfo, setLicenseInfo] = useState<LicenseInfo>(getLicenseInfo());
+  const [isVipModalOpen, setIsVipModalOpen] = useState(false);
+  const [vipReason, setVipReason] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    const handleLicenseChange = () => {
+      setLicenseInfo(getLicenseInfo());
+    };
+    window.addEventListener('shiftyar_license_changed', handleLicenseChange);
+    return () => {
+      window.removeEventListener('shiftyar_license_changed', handleLicenseChange);
+    };
+  }, []);
+
   // Sync state to LocalStorage
   useEffect(() => {
     localStorage.setItem(STORAGE_WORKSHOPS_KEY, JSON.stringify(workshops));
@@ -191,6 +209,13 @@ export const RosterTab: React.FC<RosterTabProps> = ({
 
   // Workshop CRUD Handlers
   const handleSaveWorkshop = (ws: Workshop) => {
+    const isNew = workshops.findIndex((w) => w.id === ws.id) < 0;
+    if (isNew && licenseInfo.tier !== 'pro' && workshops.length >= FREE_LIMITS.maxWorkshops) {
+      setVipReason(`در نسخه رایگان حداکثر ${toPersianDigits(FREE_LIMITS.maxWorkshops)} کارگاه قابل تعریف است. برای تعریف کارگاه‌ها و ایستگاه‌های نامحدود، به نسخه طلایی (VIP) ارتقا دهید.`);
+      setIsVipModalOpen(true);
+      return;
+    }
+
     setWorkshops((prev) => {
       const idx = prev.findIndex((w) => w.id === ws.id);
       if (idx >= 0) {
@@ -209,6 +234,13 @@ export const RosterTab: React.FC<RosterTabProps> = ({
   };
 
   const handleSaveStaff = (staff: WorkshopStaffMember) => {
+    const isNew = staffList.findIndex((s) => s.id === staff.id) < 0;
+    if (isNew && licenseInfo.tier !== 'pro' && staffList.length >= FREE_LIMITS.maxStaff) {
+      setVipReason(`در نسخه رایگان حداکثر ${toPersianDigits(FREE_LIMITS.maxStaff)} پرسنل قابل ثبت است. برای تعریف پرسنل نامحدود، به نسخه طلایی (VIP) ارتقا دهید.`);
+      setIsVipModalOpen(true);
+      return;
+    }
+
     setStaffList((prev) => {
       const idx = prev.findIndex((s) => s.id === staff.id);
       if (idx >= 0) {
@@ -337,30 +369,50 @@ export const RosterTab: React.FC<RosterTabProps> = ({
           </div>
         </div>
 
-        {/* Unified 2 Main Tabs */}
-        <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-700 w-full md:w-auto justify-center">
-          <button
-            onClick={() => setMainSection('operations')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
-              mainSection === 'operations'
-                ? 'bg-white dark:bg-slate-900 text-purple-700 dark:text-purple-300 shadow-sm'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-            }`}
-          >
-            <CalendarCheck className="w-4 h-4 text-purple-600" />
-            <span>تقویم و گزارش‌های نوبت‌کاری</span>
-          </button>
+        {/* Unified 2 Main Tabs & VIP Status */}
+        <div className="flex items-center gap-2 flex-wrap w-full md:w-auto justify-center md:justify-end">
+          <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-700">
+            <button
+              onClick={() => setMainSection('operations')}
+              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
+                mainSection === 'operations'
+                  ? 'bg-white dark:bg-slate-900 text-purple-700 dark:text-purple-300 shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              <CalendarCheck className="w-4 h-4 text-purple-600" />
+              <span>تقویم و گزارش‌های نوبت‌کاری</span>
+            </button>
 
+            <button
+              onClick={() => setMainSection('structure')}
+              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
+                mainSection === 'structure'
+                  ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-300 shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              <Layers className="w-4 h-4 text-blue-600" />
+              <span>تعریف ساختار سازمانی و شیفت‌ها</span>
+            </button>
+          </div>
+
+          {/* VIP Upgrade Pill */}
           <button
-            onClick={() => setMainSection('structure')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
-              mainSection === 'structure'
-                ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-300 shadow-sm'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+            type="button"
+            onClick={() => {
+              setVipReason(undefined);
+              setIsVipModalOpen(true);
+            }}
+            className={`flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-black transition cursor-pointer shadow-xs ${
+              licenseInfo.tier === 'pro'
+                ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700/60'
+                : 'bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white'
             }`}
+            title="ارتقا به نسخه طلایی شیفت‌یار (کافه بازار)"
           >
-            <Layers className="w-4 h-4 text-blue-600" />
-            <span>تعریف ساختار سازمانی و شیفت‌ها</span>
+            <Crown className="w-4 h-4 text-amber-200" />
+            <span>{licenseInfo.tier === 'pro' ? 'طلایی (VIP)' : 'ارتقا به VIP'}</span>
           </button>
         </div>
       </div>
@@ -799,11 +851,30 @@ export const RosterTab: React.FC<RosterTabProps> = ({
                     </p>
                     <button
                       type="button"
-                      onClick={() => setIsOfficialReportModalOpen(true)}
-                      className="px-6 py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black transition flex items-center gap-2 cursor-pointer shadow-md"
+                      onClick={() => {
+                        if (licenseInfo.tier !== 'pro') {
+                          setVipReason('چاپ شیت رسمی کارگاه در قطع استاندارد A4 با سربرگ، جدول ۳۰ روزه کلیه پرسنل و بخش امضاها، ویژه نسخه طلایی (VIP) است.');
+                          setIsVipModalOpen(true);
+                        } else {
+                          setIsOfficialReportModalOpen(true);
+                        }
+                      }}
+                      className={`px-6 py-3 rounded-2xl text-white text-xs font-black transition flex items-center gap-2 cursor-pointer shadow-md ${
+                        licenseInfo.tier === 'pro'
+                          ? 'bg-blue-600 hover:bg-blue-700'
+                          : 'bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700'
+                      }`}
                     >
-                      <Printer className="w-4 h-4" />
-                      <span>بارگذاری و پیش‌نمایش چاپ گزارش رسمی کارگاه (A4)</span>
+                      {licenseInfo.tier === 'pro' ? (
+                        <Printer className="w-4 h-4" />
+                      ) : (
+                        <Crown className="w-4 h-4 text-amber-200" />
+                      )}
+                      <span>
+                        {licenseInfo.tier === 'pro'
+                          ? 'بارگذاری و پیش‌نمایش چاپ گزارش رسمی کارگاه (A4)'
+                          : 'چاپ گزارش رسمی کارگاه (A4) - ارتقا به نسخه VIP'}
+                      </span>
                     </button>
                   </div>
                 </div>
@@ -1192,6 +1263,14 @@ export const RosterTab: React.FC<RosterTabProps> = ({
         workshopOverrides={workshopOverrides}
         onSaveOverride={handleSaveOverride}
         onDeleteOverride={handleDeleteOverride}
+      />
+
+      {/* VIP Upgrade Modal */}
+      <VipUpgradeModal
+        isOpen={isVipModalOpen}
+        onClose={() => setIsVipModalOpen(false)}
+        reasonMessage={vipReason}
+        onLicenseChanged={() => setLicenseInfo(getLicenseInfo())}
       />
     </div>
   );

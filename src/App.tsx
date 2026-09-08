@@ -23,6 +23,7 @@ import {
   Car,
   ShieldCheck,
   Building2,
+  Crown,
 } from 'lucide-react';
 import {
   Shift,
@@ -37,6 +38,7 @@ import {
 import { getTodayJalali, jalaliToGregorian, toPersianDigits } from './utils/jalali';
 import { DEFAULT_ROSTER_CONFIG } from './utils/rosterCalculator';
 import { DEFAULT_PROFILES, PRESET_PATTERN_TEMPLATES } from './utils/patternEngine';
+import { getLicenseInfo, LicenseInfo } from './utils/licenseManager';
 import { DashboardTab } from './components/DashboardTab';
 import { ShiftsListTab } from './components/ShiftsListTab';
 import { CalendarTab } from './components/CalendarTab';
@@ -53,6 +55,7 @@ import { ShiftCompareModal } from './components/ShiftCompareModal';
 import { BackupRestoreModal } from './components/BackupRestoreModal';
 import { SleepEnergyModal } from './components/SleepEnergyModal';
 import { SupervisorPlanningCalendar } from './components/SupervisorPlanningCalendar';
+import { VipUpgradeModal } from './components/VipUpgradeModal';
 import { initGlobalBackButtonManager } from './utils/backButtonManager';
 import shiftyarAppIcon from './assets/images/shiftyar_app_icon_1787826513661.jpg';
 
@@ -112,6 +115,8 @@ export default function App() {
   const [isCompareModalOpen, setIsCompareModalOpen] = useState(false);
   const [isBackupRestoreOpen, setIsBackupRestoreOpen] = useState(false);
   const [isSleepEnergyOpen, setIsSleepEnergyOpen] = useState(false);
+  const [isVipUpgradeOpen, setIsVipUpgradeOpen] = useState(false);
+  const [licenseInfo, setLicenseInfo] = useState<LicenseInfo>(getLicenseInfo());
   const [swapsInitialTarget, setSwapsInitialTarget] = useState<{
     profileId?: string;
     year?: number;
@@ -212,6 +217,14 @@ export default function App() {
     } catch (e) {
       console.error('Failed to load local storage:', e);
     }
+
+    const handleLicenseChange = () => {
+      setLicenseInfo(getLicenseInfo());
+    };
+    window.addEventListener('shiftyar_license_changed', handleLicenseChange);
+    return () => {
+      window.removeEventListener('shiftyar_license_changed', handleLicenseChange);
+    };
   }, []);
 
   // Sync shifts to local storage
@@ -836,6 +849,22 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-1">
+            {/* VIP License Button */}
+            <button
+              onClick={() => setIsVipUpgradeOpen(true)}
+              className={`px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-2xl transition cursor-pointer flex items-center gap-1 text-[11px] font-black shadow-xs ${
+                licenseInfo.tier === 'pro'
+                  ? 'bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700/70'
+                  : 'bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white'
+              }`}
+              title="ارتقا به نسخه طلایی شیفت‌یار (کافه بازار)"
+            >
+              <Crown className="w-3.5 h-3.5 text-amber-100" />
+              <span className="hidden sm:inline">
+                {licenseInfo.tier === 'pro' ? 'طلایی VIP' : 'ارتقا به VIP'}
+              </span>
+            </button>
+
             {/* Health & Sleep Advisor Quick Button */}
             <button
               onClick={() => setIsSleepEnergyOpen(true)}
@@ -1218,6 +1247,13 @@ export default function App() {
             onClose={() => setIsGithubGuideOpen(false)}
           />
         )}
+
+        {/* Modal: VIP Upgrade (Cafe Bazaar) */}
+        <VipUpgradeModal
+          isOpen={isVipUpgradeOpen}
+          onClose={() => setIsVipUpgradeOpen(false)}
+          onLicenseChanged={() => setLicenseInfo(getLicenseInfo())}
+        />
       </div>
     </div>
   );

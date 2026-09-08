@@ -24,6 +24,7 @@ import {
   ShieldCheck,
   Building2,
   Crown,
+  Calculator,
 } from 'lucide-react';
 import {
   Shift,
@@ -56,6 +57,7 @@ import { BackupRestoreModal } from './components/BackupRestoreModal';
 import { SleepEnergyModal } from './components/SleepEnergyModal';
 import { SupervisorPlanningCalendar } from './components/SupervisorPlanningCalendar';
 import { VipUpgradeModal } from './components/VipUpgradeModal';
+import { SalaryEstimatorModal } from './components/SalaryEstimatorModal';
 import { initGlobalBackButtonManager } from './utils/backButtonManager';
 import shiftyarAppIcon from './assets/images/shiftyar_app_icon_1787826513661.jpg';
 
@@ -116,6 +118,7 @@ export default function App() {
   const [isBackupRestoreOpen, setIsBackupRestoreOpen] = useState(false);
   const [isSleepEnergyOpen, setIsSleepEnergyOpen] = useState(false);
   const [isVipUpgradeOpen, setIsVipUpgradeOpen] = useState(false);
+  const [isSalaryEstimatorOpen, setIsSalaryEstimatorOpen] = useState(false);
   const [licenseInfo, setLicenseInfo] = useState<LicenseInfo>(getLicenseInfo());
   const [swapsInitialTarget, setSwapsInitialTarget] = useState<{
     profileId?: string;
@@ -865,6 +868,15 @@ export default function App() {
               </span>
             </button>
 
+            {/* Salary & Overtime Estimator Quick Button */}
+            <button
+              onClick={() => setIsSalaryEstimatorOpen(true)}
+              className="p-2 rounded-2xl text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 transition cursor-pointer"
+              title="ماشین‌حساب برآورد حقوق، حق‌شیفت و اضافه‌کار (قانون کار)"
+            >
+              <Calculator className="w-4 h-4" />
+            </button>
+
             {/* Health & Sleep Advisor Quick Button */}
             <button
               onClick={() => setIsSleepEnergyOpen(true)}
@@ -1031,6 +1043,7 @@ export default function App() {
               onNavigateToShifts={() => navigateToTab('shifts')}
               onNavigateToSwaps={() => navigateToTab('swaps_leaves')}
               onNavigateToRoster={() => navigateToTab('roster')}
+              onOpenSalaryEstimator={() => setIsSalaryEstimatorOpen(true)}
             />
           )}
 
@@ -1046,6 +1059,7 @@ export default function App() {
               onOpenShiftCompare={() => setIsCompareModalOpen(true)}
               onOpenBackupRestore={() => setIsBackupRestoreOpen(true)}
               onOpenHealthAdvisor={() => setIsSleepEnergyOpen(true)}
+              onOpenSalaryEstimator={() => setIsSalaryEstimatorOpen(true)}
             />
           )}
         </main>
@@ -1253,6 +1267,12 @@ export default function App() {
           isOpen={isVipUpgradeOpen}
           onClose={() => setIsVipUpgradeOpen(false)}
           onLicenseChanged={() => setLicenseInfo(getLicenseInfo())}
+        />
+
+        {/* Modal: Salary & Shift Estimator (Labor Law) */}
+        <SalaryEstimatorModal
+          isOpen={isSalaryEstimatorOpen}
+          onClose={() => setIsSalaryEstimatorOpen(false)}
         />
       </div>
     </div>

@@ -22,6 +22,7 @@ import {
   Filter,
   Sparkles,
   AlertCircle,
+  Calculator,
 } from 'lucide-react';
 import {
   Workshop,
@@ -40,6 +41,7 @@ import {
 } from '../utils/jalali';
 import { getGroupShiftForDate } from '../utils/rosterCalculator';
 import { RosterOverrideModal } from './RosterOverrideModal';
+import { SalaryEstimatorModal } from './SalaryEstimatorModal';
 
 interface PersonnelIndividualReportProps {
   isOpen: boolean;
@@ -87,6 +89,7 @@ export const PersonnelIndividualReport: React.FC<PersonnelIndividualReportProps>
 
   // Sub-modal for registering/editing overrides
   const [isOverrideModalOpen, setIsOverrideModalOpen] = useState(false);
+  const [isSalaryModalOpen, setIsSalaryModalOpen] = useState(false);
   const [modalTargetDay, setModalTargetDay] = useState<number>(1);
   const [modalInitialType, setModalInitialType] = useState<'swap' | 'leave' | 'overtime' | 'repair'>('swap');
   const [modalExistingOverride, setModalExistingOverride] = useState<WorkshopDayOverride | undefined>(undefined);
@@ -315,6 +318,15 @@ ${dailyRecords.shift24Count > 0 ? `⏰ شیفت ۲۴ ساعته: ${toPersianDigi
           </div>
 
           <div className="flex items-center gap-2 print:hidden">
+            <button
+              onClick={() => setIsSalaryModalOpen(true)}
+              className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black transition flex items-center gap-1.5 cursor-pointer shadow-xs"
+              title="محاسبه فیش حقوقی، حق‌شیفت و اضافه‌کار این ماه پرسنل"
+            >
+              <Calculator className="w-4 h-4" />
+              <span>فیش برآوردی</span>
+            </button>
+
             <button
               onClick={handleCopySummary}
               className="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300 transition flex items-center gap-1 cursor-pointer"
@@ -813,6 +825,15 @@ ${dailyRecords.shift24Count > 0 ? `⏰ شیفت ۲۴ ساعته: ${toPersianDigi
           onDeleteOverride={onDeleteOverride}
         />
       )}
+
+      {/* Salary & Shift Allowance Estimator Sub-modal */}
+      <SalaryEstimatorModal
+        isOpen={isSalaryModalOpen}
+        onClose={() => setIsSalaryModalOpen(false)}
+        initialOvertimeHours={dailyRecords.totalOtHours}
+        initialMonth={month}
+        initialYear={year}
+      />
     </div>
   );
 };

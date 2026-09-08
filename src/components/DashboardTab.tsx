@@ -12,6 +12,7 @@ import {
   ChevronLeft,
   Plane,
   HeartHandshake,
+  Calculator,
 } from 'lucide-react';
 import { Shift } from '../types';
 import {
@@ -31,6 +32,7 @@ interface DashboardTabProps {
   onNavigateToShifts: () => void;
   onNavigateToSwaps?: () => void;
   onNavigateToRoster?: () => void;
+  onOpenSalaryEstimator?: () => void;
 }
 
 export const DashboardTab: React.FC<DashboardTabProps> = ({
@@ -42,6 +44,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   onNavigateToShifts,
   onNavigateToSwaps,
   onNavigateToRoster,
+  onOpenSalaryEstimator,
 }) => {
   const todayJalali = getTodayJalali();
   const todayStr = formatJalali(todayJalali, false);
@@ -167,6 +170,38 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 
           <div className="flex items-center gap-1 text-xs font-bold text-blue-900 dark:text-sky-400 shrink-0">
             <span className="hidden sm:inline">مشاهده جدول</span>
+            <ChevronLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
+          </div>
+        </div>
+      )}
+
+      {/* Salary & Shift Estimator Feature Card */}
+      {onOpenSalaryEstimator && (
+        <div
+          onClick={onOpenSalaryEstimator}
+          className="bg-gradient-to-r from-emerald-900/10 via-teal-500/10 to-cyan-900/10 dark:from-emerald-950/40 dark:to-teal-950/40 border border-emerald-200 dark:border-emerald-900/60 rounded-3xl p-4 sm:p-5 flex items-center justify-between gap-3 cursor-pointer hover:border-emerald-400 dark:hover:border-emerald-600 transition-all shadow-xs group"
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-emerald-700 text-white flex items-center justify-center shrink-0 shadow-md group-hover:scale-105 transition-transform">
+              <Calculator className="w-6 h-6 text-emerald-100" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
+                  ماشین‌حساب فیش حقوقی و فوق‌العاده نوبت‌کاری
+                </h3>
+                <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950 px-2 py-0.5 rounded-full">
+                  قانون کار
+                </span>
+              </div>
+              <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                برآورد حق شیفت (۱۰٪ تا ۲۲.۵٪)، اضافه‌کاری با ضریب ۱.۴ و دریافتی خالص ماهانه
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1 text-xs font-bold text-emerald-700 dark:text-emerald-400 shrink-0">
+            <span className="hidden sm:inline">محاسبه فیش حقوقی</span>
             <ChevronLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
           </div>
         </div>

@@ -14,6 +14,7 @@ import {
   Users2,
   Sparkles,
   BookOpen,
+  Calculator,
 } from 'lucide-react';
 import { AppSettings } from '../types';
 import { toPersianDigits } from '../utils/jalali';
@@ -30,6 +31,7 @@ interface SettingsTabProps {
   onOpenShiftCompare: () => void;
   onOpenBackupRestore: () => void;
   onOpenHealthAdvisor?: () => void;
+  onOpenSalaryEstimator?: () => void;
 }
 
 export const SettingsTab: React.FC<SettingsTabProps> = ({
@@ -43,6 +45,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   onOpenShiftCompare,
   onOpenBackupRestore,
   onOpenHealthAdvisor,
+  onOpenSalaryEstimator,
 }) => {
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [showSampleConfirm, setShowSampleConfirm] = useState(false);
@@ -194,6 +197,34 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             </div>
             <span className="text-xs font-bold text-amber-800 dark:text-amber-400">بکاپ</span>
           </button>
+
+          {/* Salary & Shift Allowance Estimator */}
+          {onOpenSalaryEstimator && (
+            <button
+              onClick={onOpenSalaryEstimator}
+              className="flex items-center justify-between p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-100 dark:border-emerald-900/50 transition cursor-pointer text-right sm:col-span-2"
+            >
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-xl bg-emerald-600 text-white shadow-sm">
+                  <Calculator className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <p className="text-xs font-black text-slate-900 dark:text-white">
+                      ماشین‌حساب برآورد حقوق و حق‌شیفت ماهانه
+                    </p>
+                    <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-emerald-200 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-200">
+                      قانون کار
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                    محاسبه فوق‌العاده نوبت‌کاری (۱۰٪ تا ۲۲.۵٪)، اضافه‌کاری با ضریب ۱.۴ و صدور فیش برآوردی
+                  </p>
+                </div>
+              </div>
+              <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">محاسبه فیش</span>
+            </button>
+          )}
         </div>
       </div>
 

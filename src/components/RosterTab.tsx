@@ -16,6 +16,12 @@ import {
   User,
   Search,
   CheckCircle2,
+  ArrowLeftRight,
+  Wrench,
+  Clock,
+  Coffee,
+  Plus,
+  Edit3,
 } from 'lucide-react';
 import {
   GroupRosterConfig,
@@ -23,12 +29,13 @@ import {
   WorkshopStaffMember,
   WorkshopDayOverride,
 } from '../types';
-import { getTodayJalali, toPersianDigits } from '../utils/jalali';
+import { getTodayJalali, toPersianDigits, WEEKDAY_NAMES_FA, getWeekdayIndex, MONTH_NAMES_FA } from '../utils/jalali';
 import { DEFAULT_ROSTER_CONFIG } from '../utils/rosterCalculator';
 import { PersonnelMonthlyMatrix } from './PersonnelMonthlyMatrix';
 import { WorkshopManagementPanel } from './WorkshopManagementPanel';
 import { OfficialMonthlyShiftReport } from './OfficialMonthlyShiftReport';
 import { PersonnelIndividualReport } from './PersonnelIndividualReport';
+import { RosterOverrideModal } from './RosterOverrideModal';
 
 const STORAGE_WORKSHOPS_KEY = 'shiftyar_workshops_list';
 const STORAGE_STAFF_KEY = 'shiftyar_workshop_staff_list';
@@ -114,12 +121,20 @@ export const RosterTab: React.FC<RosterTabProps> = ({
   // 'matrix' (تقویم ماهانه پرسنل) | 'reports' (سامانه گزارش‌ها و کارنامه)
   const [operationsSubView, setOperationsSubView] = useState<'matrix' | 'reports'>('matrix');
 
-  // Selected report type in reports center: 'individual' (کارنامه انفرادی) | 'group' (گزارش رسمی گروهی کارگاه A4)
-  const [reportType, setReportType] = useState<'individual' | 'group'>('individual');
+  // Selected report type in reports center: 'individual' (کارنامه انفرادی) | 'group' (گزارش رسمی گروهی کارگاه A4) | 'changes' (دفتر ثبت و گزارش کلیه تغییرات)
+  const [reportType, setReportType] = useState<'individual' | 'group' | 'changes'>('individual');
   const [reportSearchQuery, setReportSearchQuery] = useState('');
   const [reportWorkshopFilter, setReportWorkshopFilter] = useState('all');
   const [reportGroupFilter, setReportGroupFilter] = useState('all');
   const [groupReportWorkshopId, setGroupReportWorkshopId] = useState('all');
+  const [changesTypeFilter, setChangesTypeFilter] = useState<'all' | 'swap' | 'leave' | 'overtime' | 'repair'>('all');
+
+  // Override Modal for direct launch from reports center
+  const [isTabOverrideModalOpen, setIsTabOverrideModalOpen] = useState(false);
+  const [tabOverrideStaff, setTabOverrideStaff] = useState<WorkshopStaffMember | null>(null);
+  const [tabOverrideDay, setTabOverrideDay] = useState<number>(today.day || 1);
+  const [tabOverrideInitialType, setTabOverrideInitialType] = useState<'swap' | 'leave' | 'overtime' | 'repair'>('swap');
+  const [tabOverrideExisting, setTabOverrideExisting] = useState<WorkshopDayOverride | undefined>(undefined);
 
   // State: Workshops
   const [workshops, setWorkshops] = useState<Workshop[]>(() => {
@@ -283,6 +298,26 @@ export const RosterTab: React.FC<RosterTabProps> = ({
     setIsIndividualReportOpen(true);
   };
 
+  const handleOpenOverrideFromChanges = (
+    override?: WorkshopDayOverride,
+    targetStaff?: WorkshopStaffMember,
+    day?: number,
+    initialType?: 'swap' | 'leave' | 'overtime' | 'repair'
+  ) => {
+    setTabOverrideExisting(override);
+    if (targetStaff) {
+      setTabOverrideStaff(targetStaff);
+    } else if (override) {
+      const found = staffList.find((s) => s.id === override.staffId);
+      setTabOverrideStaff(found || null);
+    } else {
+      setTabOverrideStaff(null);
+    }
+    setTabOverrideDay(day || (override ? override.jalaliDay : (today.day || 1)));
+    setTabOverrideInitialType(initialType || (override ? override.type : 'swap'));
+    setIsTabOverrideModalOpen(true);
+  };
+
   return (
     <div className="space-y-5 text-right max-w-7xl mx-auto pb-16">
       {/* 1. Main Navigation Bar (Two Unified Portals) */}
@@ -408,8 +443,8 @@ export const RosterTab: React.FC<RosterTabProps> = ({
                   </div>
                 </div>
 
-                {/* 2 Big Choice Cards: Individual vs Group */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                {/* 3 Choice Cards: Individual vs Group vs Changes Register */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
                   {/* Card 1: Individual Scorecard */}
                   <button
                     type="button"
@@ -436,7 +471,7 @@ export const RosterTab: React.FC<RosterTabProps> = ({
                             کارنامه انفرادی پرسنل
                           </div>
                           <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
-                            کارنامه اختصاصی ۳۰ روزه برای هر نفر شامل شیفت‌های روز و شب، اضافه‌کار، مرخصی و جابه‌جایی
+                            کارنامه اختصاصی ۳۰ روزه برای هر نفر شامل شیفت‌ها، اضافه‌کار، مرخصی و جابه‌جایی
                           </div>
                         </div>
                       </div>
@@ -469,15 +504,51 @@ export const RosterTab: React.FC<RosterTabProps> = ({
                         </div>
                         <div>
                           <div className="text-sm font-black text-slate-900 dark:text-white">
-                            گزارش جامع گروهی و تراز رسمی کارگاه (نسخه اداری A4)
+                            گزارش جامع گروهی کارگاه (A4)
                           </div>
                           <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
-                            شیت کامل سازمانی کل پرسنل ایستگاه‌ها و کارگاه‌ها با جدول تقویمی، تراز حضور، مرخصی و امضاها
+                            شیت کامل سازمانی کل پرسنل با جدول تقویمی، تراز حضور، مرخصی و امضاها
                           </div>
                         </div>
                       </div>
                       {reportType === 'group' && (
                         <CheckCircle2 className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />
+                      )}
+                    </div>
+                  </button>
+
+                  {/* Card 3: Changes & Overrides Register */}
+                  <button
+                    type="button"
+                    onClick={() => setReportType('changes')}
+                    className={`p-4 rounded-2xl border text-right transition cursor-pointer relative ${
+                      reportType === 'changes'
+                        ? 'bg-amber-50/70 dark:bg-amber-950/40 border-amber-500 ring-2 ring-amber-400/50 shadow-xs'
+                        : 'bg-slate-50 dark:bg-slate-850 border-slate-200 dark:border-slate-800 hover:border-amber-300'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-3">
+                        <div
+                          className={`p-2.5 rounded-xl ${
+                            reportType === 'changes'
+                              ? 'bg-amber-600 text-white'
+                              : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          <ArrowLeftRight className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <div className="text-sm font-black text-slate-900 dark:text-white">
+                            دفتر ثبت و گزارش کلیه تغییرات
+                          </div>
+                          <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                            فهرست کامل جابه‌جایی نوبت، مرخصی‌ها و تعمیرات با دسترسی مستقیم به منوی ویرایش
+                          </div>
+                        </div>
+                      </div>
+                      {reportType === 'changes' && (
+                        <CheckCircle2 className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
                       )}
                     </div>
                   </button>
@@ -737,6 +808,321 @@ export const RosterTab: React.FC<RosterTabProps> = ({
                   </div>
                 </div>
               )}
+
+              {/* REPORT SCOPE 3: CHANGES & OVERRIDES LOG REGISTER */}
+              {reportType === 'changes' && (
+                <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">
+                  {/* Header & Controls Bar */}
+                  <div className="flex items-center justify-between flex-wrap gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+                    <div className="flex items-center gap-2 flex-1 min-w-[220px]">
+                      <div className="relative w-full max-w-xs">
+                        <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={reportSearchQuery}
+                          onChange={(e) => setReportSearchQuery(e.target.value)}
+                          placeholder="جستجو در تغییرات (نام، همکار، توضیحات)..."
+                          className="w-full pr-9 pl-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 flex-wrap text-xs">
+                      {/* Filter by Type */}
+                      <select
+                        value={changesTypeFilter}
+                        onChange={(e) => setChangesTypeFilter(e.target.value as any)}
+                        className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold text-slate-700 dark:text-slate-300"
+                      >
+                        <option value="all">همه انواع تغییرات</option>
+                        <option value="swap">فقط تعویض شیفت (جابه‌جایی نوبت)</option>
+                        <option value="leave">فقط مرخصی‌ها</option>
+                        <option value="repair">فقط نوبت‌های اورهال و تعمیرات</option>
+                        <option value="overtime">فقط اضافه‌کار</option>
+                      </select>
+
+                      {/* Workshop filter */}
+                      <select
+                        value={reportWorkshopFilter}
+                        onChange={(e) => setReportWorkshopFilter(e.target.value)}
+                        className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold text-slate-700 dark:text-slate-300"
+                      >
+                        <option value="all">همه کارگاه‌ها</option>
+                        {workshops.map((ws) => (
+                          <option key={ws.id} value={ws.id}>
+                            {ws.name.split('(')[0]}
+                          </option>
+                        ))}
+                      </select>
+
+                      {/* Direct Create Button */}
+                      <button
+                        type="button"
+                        onClick={() => handleOpenOverrideFromChanges()}
+                        className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-black text-xs transition flex items-center gap-1.5 shadow-sm cursor-pointer"
+                      >
+                        <Plus className="w-4 h-4" />
+                        <span>ثبت تغییر / مرخصی جدید</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Summary Metric Strip */}
+                  {(() => {
+                    const monthlyAll = workshopOverrides.filter(
+                      (o) =>
+                        Number(o.jalaliYear) === Number(currentYear) &&
+                        Number(o.jalaliMonth) === Number(currentMonth) &&
+                        (reportWorkshopFilter === 'all' || o.workshopId === reportWorkshopFilter)
+                    );
+                    const swapCount = monthlyAll.filter((o) => o.type === 'swap').length;
+                    const leaveCount = monthlyAll.filter((o) => o.type === 'leave').length;
+                    const repairCount = monthlyAll.filter((o) => o.type === 'repair').length;
+                    const otHours = monthlyAll
+                      .filter((o) => o.type === 'overtime')
+                      .reduce((acc, c) => acc + (c.overtimeHours || 0), 0);
+
+                    return (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        <div className="p-3.5 rounded-2xl bg-purple-50/70 dark:bg-purple-950/20 border border-purple-200 dark:border-purple-800/40">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold text-purple-700 dark:text-purple-300">
+                              تعویض شیفت (جابه‌جایی)
+                            </span>
+                            <ArrowLeftRight className="w-4 h-4 text-purple-500" />
+                          </div>
+                          <div className="text-xl font-black text-purple-900 dark:text-purple-100 mt-1">
+                            {toPersianDigits(swapCount)}{' '}
+                            <span className="text-xs font-normal text-slate-500">مورد</span>
+                          </div>
+                        </div>
+
+                        <div className="p-3.5 rounded-2xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/40">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold text-amber-700 dark:text-amber-300">
+                              مرخصی‌های ثبت‌شده
+                            </span>
+                            <Coffee className="w-4 h-4 text-amber-500" />
+                          </div>
+                          <div className="text-xl font-black text-amber-900 dark:text-amber-100 mt-1">
+                            {toPersianDigits(leaveCount)}{' '}
+                            <span className="text-xs font-normal text-slate-500">نفر-روز</span>
+                          </div>
+                        </div>
+
+                        <div className="p-3.5 rounded-2xl bg-teal-50/70 dark:bg-teal-950/20 border border-teal-200 dark:border-teal-800/40">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold text-teal-700 dark:text-teal-300">
+                              نوبت‌های اورهال و تعمیرات
+                            </span>
+                            <Wrench className="w-4 h-4 text-teal-500" />
+                          </div>
+                          <div className="text-xl font-black text-teal-900 dark:text-teal-100 mt-1">
+                            {toPersianDigits(repairCount)}{' '}
+                            <span className="text-xs font-normal text-slate-500">نفر-شیفت</span>
+                          </div>
+                        </div>
+
+                        <div className="p-3.5 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/40">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                              ساعات اضافه‌کار
+                            </span>
+                            <Clock className="w-4 h-4 text-emerald-500" />
+                          </div>
+                          <div className="text-xl font-black text-emerald-900 dark:text-emerald-100 mt-1">
+                            {toPersianDigits(otHours)}{' '}
+                            <span className="text-xs font-normal text-slate-500">ساعت</span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  {/* Changes Master Table */}
+                  <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
+                    <table className="w-full text-right text-xs border-collapse">
+                      <thead>
+                        <tr className="bg-slate-100/80 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-black">
+                          <th className="p-3">تاریخ</th>
+                          <th className="p-3">پرسنل</th>
+                          <th className="p-3">کارگاه و گروه</th>
+                          <th className="p-3 text-center">نوع تغییر</th>
+                          <th className="p-3">جزئیات تغییر</th>
+                          <th className="p-3">توضیحات / علت</th>
+                          <th className="p-3 text-center">عملیات</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
+                        {(() => {
+                          const filtered = workshopOverrides
+                            .filter((o) => {
+                              if (Number(o.jalaliYear) !== Number(currentYear)) return false;
+                              if (Number(o.jalaliMonth) !== Number(currentMonth)) return false;
+                              if (changesTypeFilter !== 'all' && o.type !== changesTypeFilter) return false;
+                              if (reportWorkshopFilter !== 'all' && o.workshopId !== reportWorkshopFilter) return false;
+
+                              if (reportSearchQuery.trim()) {
+                                const q = reportSearchQuery.trim().toLowerCase();
+                                const st = staffList.find((s) => s.id === o.staffId);
+                                const matchName = st?.name.toLowerCase().includes(q);
+                                const matchNote = o.notes?.toLowerCase().includes(q);
+                                const matchSub = o.substituteStaffName?.toLowerCase().includes(q);
+                                return matchName || matchNote || matchSub;
+                              }
+                              return true;
+                            })
+                            .sort((a, b) => a.jalaliDay - b.jalaliDay);
+
+                          if (filtered.length === 0) {
+                            return (
+                              <tr>
+                                <td colSpan={7} className="p-8 text-center text-slate-400">
+                                  <div className="flex flex-col items-center justify-center gap-2">
+                                    <Info className="w-6 h-6 text-slate-400" />
+                                    <span>هیچ تغییری با فیلترهای انتخابی در این ماه ثبت نشده است.</span>
+                                    <button
+                                      onClick={() => handleOpenOverrideFromChanges()}
+                                      className="mt-2 px-3 py-1.5 rounded-xl bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-200 text-xs font-bold hover:bg-amber-200 transition"
+                                    >
+                                      + ثبت اولین تغییر
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          }
+
+                          return filtered.map((ov) => {
+                            const st = staffList.find((s) => s.id === ov.staffId);
+                            const ws = workshops.find((w) => w.id === ov.workshopId);
+                            const grp = config.groups.find((g) => g.id === st?.groupId);
+                            const wDay = getWeekdayIndex({ year: currentYear, month: currentMonth, day: ov.jalaliDay });
+                            const dayName = WEEKDAY_NAMES_FA[wDay] || '';
+
+                            return (
+                              <tr
+                                key={ov.id}
+                                className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition"
+                              >
+                                <td className="p-3 font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                                  <span>{toPersianDigits(ov.jalaliDay)} {MONTH_NAMES_FA[currentMonth - 1]}</span>
+                                  <span className="text-[10px] text-slate-400 block font-normal">{dayName}</span>
+                                </td>
+
+                                <td className="p-3 whitespace-nowrap">
+                                  <div className="font-black text-slate-900 dark:text-white">{st?.name || 'نامشخص'}</div>
+                                  <div className="text-[10px] text-slate-400">{st?.role || 'پرسنل'}</div>
+                                </td>
+
+                                <td className="p-3 whitespace-nowrap">
+                                  <div className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                                    {ws?.name.split('(')[0] || 'کارگاه'}
+                                  </div>
+                                  <div className="text-[10px] text-slate-400 flex items-center gap-1">
+                                    <span
+                                      className="w-2 h-2 rounded-full inline-block"
+                                      style={{ backgroundColor: grp?.color || '#3b82f6' }}
+                                    />
+                                    <span>گروه {grp?.name || 'الف'}</span>
+                                  </div>
+                                </td>
+
+                                <td className="p-3 text-center whitespace-nowrap">
+                                  {ov.type === 'swap' && (
+                                    <span className="px-2.5 py-1 rounded-lg bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300 font-black text-[11px] inline-flex items-center gap-1">
+                                      <ArrowLeftRight className="w-3 h-3" />
+                                      <span>جابه‌جایی نوبت</span>
+                                    </span>
+                                  )}
+                                  {ov.type === 'leave' && (
+                                    <span className="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 font-black text-[11px] inline-flex items-center gap-1">
+                                      <Coffee className="w-3 h-3" />
+                                      <span>مرخصی</span>
+                                    </span>
+                                  )}
+                                  {ov.type === 'repair' && (
+                                    <span className="px-2.5 py-1 rounded-lg bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300 font-black text-[11px] inline-flex items-center gap-1">
+                                      <Wrench className="w-3 h-3" />
+                                      <span>تعمیرات / اورهال</span>
+                                    </span>
+                                  )}
+                                  {ov.type === 'overtime' && (
+                                    <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-black text-[11px] inline-flex items-center gap-1">
+                                      <Clock className="w-3 h-3" />
+                                      <span>اضافه‌کار</span>
+                                    </span>
+                                  )}
+                                </td>
+
+                                <td className="p-3 text-xs">
+                                  {ov.type === 'swap' && (
+                                    <div className="space-y-0.5">
+                                      <span className="text-slate-600 dark:text-slate-300 font-bold">
+                                        جانشین: {ov.substituteStaffName || 'پرسنل دیگر'}
+                                      </span>
+                                      {ov.swapDirection && (
+                                        <div className="text-[10px] text-purple-600 font-bold">
+                                          {ov.swapDirection === 'give' ? 'واگذاری نوبت به همکار' : 'تحویل نوبت از همکار'}
+                                        </div>
+                                      )}
+                                    </div>
+                                  )}
+                                  {ov.type === 'leave' && (
+                                    <div className="text-slate-600 dark:text-slate-300">
+                                      نوع: {ov.leaveType === 'daily' ? 'استحقاقی روزانه' : ov.leaveType === 'sick' ? 'استعلاجی' : 'بدون حقوق / ضروری'}
+                                    </div>
+                                  )}
+                                  {ov.type === 'repair' && (
+                                    <div className="text-slate-600 dark:text-slate-300">
+                                      نوبت: {ov.repairShiftType === 'night' ? 'تعمیرات شبانه' : 'تعمیرات روزکار'}
+                                    </div>
+                                  )}
+                                  {ov.type === 'overtime' && (
+                                    <div className="text-emerald-700 dark:text-emerald-400 font-bold">
+                                      مدت: {toPersianDigits(ov.overtimeHours || 0)} ساعت
+                                    </div>
+                                  )}
+                                </td>
+
+                                <td className="p-3 text-[11px] text-slate-500 dark:text-slate-400 max-w-[200px] truncate">
+                                  {ov.notes || '—'}
+                                </td>
+
+                                <td className="p-3 text-center whitespace-nowrap">
+                                  <div className="flex items-center justify-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOpenOverrideFromChanges(ov, st, ov.jalaliDay)}
+                                      className="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-200 font-black text-[11px] transition flex items-center gap-1 cursor-pointer border border-amber-200 dark:border-amber-800/40"
+                                      title="باز کردن منوی تغییرات برای ویرایش یا حذف این مورد"
+                                    >
+                                      <Edit3 className="w-3 h-3" />
+                                      <span>ویرایش تغییرات</span>
+                                    </button>
+
+                                    {st && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleOpenIndividualReport(st)}
+                                        className="px-2.5 py-1 rounded-lg bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/60 dark:hover:bg-purple-900/60 text-purple-700 dark:text-purple-300 font-black text-[11px] transition flex items-center gap-1 cursor-pointer border border-purple-200 dark:border-purple-800/40"
+                                        title="مشاهده کارنامه انفرادی ۳۰ روزه این پرسنل"
+                                      >
+                                        <Award className="w-3 h-3" />
+                                        <span>کارنامه</span>
+                                      </button>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          });
+                        })()}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -779,12 +1165,34 @@ export const RosterTab: React.FC<RosterTabProps> = ({
           onClose={() => setIsIndividualReportOpen(false)}
           staff={individualReportStaff}
           workshops={workshops}
+          allStaff={staffList}
           rosterConfig={config}
           workshopOverrides={workshopOverrides}
           year={currentYear}
           month={currentMonth}
+          onSelectStaff={(s) => setIndividualReportStaff(s)}
+          onSaveOverride={handleSaveOverride}
+          onDeleteOverride={handleDeleteOverride}
         />
       )}
+
+      {/* Roster Override Modal (From Changes / Reports) */}
+      <RosterOverrideModal
+        isOpen={isTabOverrideModalOpen}
+        onClose={() => setIsTabOverrideModalOpen(false)}
+        staff={tabOverrideStaff}
+        workshops={workshops}
+        allStaff={staffList}
+        rosterConfig={config}
+        year={currentYear}
+        month={currentMonth}
+        day={tabOverrideDay}
+        initialOverrideType={tabOverrideInitialType}
+        existingOverride={tabOverrideExisting}
+        workshopOverrides={workshopOverrides}
+        onSaveOverride={handleSaveOverride}
+        onDeleteOverride={handleDeleteOverride}
+      />
     </div>
   );
 };

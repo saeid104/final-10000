@@ -78,7 +78,7 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
   const [selectedYear, setSelectedYear] = useState<number>(initialYear);
   const [selectedMonth, setSelectedMonth] = useState<number>(initialMonth);
   const [selectedDay, setSelectedDay] = useState<number>(initialDay);
-  const [showCalendarGrid, setShowCalendarGrid] = useState<boolean>(true);
+  const [showCalendarGrid, setShowCalendarGrid] = useState<boolean>(false);
 
   // Synchronize on props change
   useEffect(() => {
@@ -419,17 +419,42 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/65 backdrop-blur-xs animate-in fade-in overflow-y-auto">
-      <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 max-w-xl w-full border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4 text-right my-6">
-        {/* Header */}
-        <div className="flex items-start justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+    <div
+      className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-2 sm:p-4 bg-black/70 backdrop-blur-xs animate-in fade-in overflow-y-auto"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-xl w-full border border-slate-200 dark:border-slate-800 shadow-2xl text-right my-auto max-h-[92vh] flex flex-col overflow-hidden">
+        {/* Sticky Header - Always pinned at top */}
+        <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0 bg-white dark:bg-slate-900 z-10">
           <div className="flex items-center gap-3">
-            <span className="p-2.5 rounded-2xl bg-purple-50 dark:bg-purple-950 text-purple-700 dark:text-purple-300">
-              <ArrowLeftRight className="w-5 h-5" />
+            <span
+              className={`p-2.5 rounded-2xl ${
+                overrideType === 'repair'
+                  ? 'bg-teal-50 dark:bg-teal-950 text-teal-700 dark:text-teal-300'
+                  : overrideType === 'leave'
+                  ? 'bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300'
+                  : overrideType === 'overtime'
+                  ? 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-purple-50 dark:bg-purple-950 text-purple-700 dark:text-purple-300'
+              }`}
+            >
+              {overrideType === 'repair' ? (
+                <Wrench className="w-5 h-5" />
+              ) : (
+                <ArrowLeftRight className="w-5 h-5" />
+              )}
             </span>
             <div>
               <h3 className="text-base font-black text-slate-900 dark:text-white">
-                ثبت مرخصی، جابه‌جایی نوبت و اضافه‌کار
+                {overrideType === 'repair'
+                  ? 'ثبت و تنظیم نوبت تعمیرات و اورهال'
+                  : overrideType === 'leave'
+                  ? 'ثبت مرخصی پرسنل'
+                  : overrideType === 'overtime'
+                  ? 'ثبت اضافه‌کاری پرسنل'
+                  : 'ثبت جابه‌جایی و تعویض نوبت'}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 {activeStaff?.name} ({activeStaff?.role}) • {workshop?.name || 'کارگاه'} • گروه{' '}
@@ -444,6 +469,9 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
             <X className="w-5 h-5" />
           </button>
         </div>
+
+        {/* Scrollable Body - Contained within modal */}
+        <div className="p-4 sm:p-5 overflow-y-auto flex-1 space-y-4">
 
         {/* 1. Personnel Selector Row */}
         <div className="bg-slate-50 dark:bg-slate-850 p-3 rounded-2xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 text-xs">
@@ -1105,8 +1133,10 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
           />
         </div>
 
-        {/* Modal Actions */}
-        <div className="flex items-center justify-between border-t border-slate-100 dark:border-slate-800 pt-3">
+        </div>
+
+        {/* Modal Actions - Sticky Footer */}
+        <div className="p-3.5 sm:p-4 border-t border-slate-100 dark:border-slate-800 shrink-0 bg-slate-50 dark:bg-slate-900 flex items-center justify-between z-10">
           {currentOverride ? (
             <button
               type="button"

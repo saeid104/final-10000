@@ -144,24 +144,25 @@ export const PersonnelMonthlyMatrix: React.FC<PersonnelMonthlyMatrixProps> = ({
     setIsOverrideModalOpen(true);
   };
 
-  // Open override modal from top button
+  // Open override modal from top button or column
   const handleOpenGlobalOverrideModal = (
     targetDay?: number,
-    initialType: 'swap' | 'leave' | 'overtime' | 'repair' = 'swap'
+    initialType: 'swap' | 'leave' | 'overtime' | 'repair' = 'swap',
+    targetStaff?: WorkshopStaffMember
   ) => {
     const dayToUse = targetDay !== undefined ? targetDay : activeSelectedDay;
-    const defaultStaff = filteredStaff[0] || staffList[0] || null;
-    const override = defaultStaff
+    const staffToUse = targetStaff || filteredStaff[0] || staffList[0] || null;
+    const override = staffToUse
       ? workshopOverrides.find(
           (o) =>
-            o.staffId === defaultStaff.id &&
+            o.staffId === staffToUse.id &&
             Number(o.jalaliYear) === Number(currentYear) &&
             Number(o.jalaliMonth) === Number(currentMonth) &&
             Number(o.jalaliDay) === Number(dayToUse)
         )
       : undefined;
 
-    setModalStaff(defaultStaff);
+    setModalStaff(staffToUse);
     setModalDay(dayToUse);
     setModalExistingOverride(override);
     setModalInitialType(override?.type || initialType);
@@ -564,8 +565,15 @@ export const PersonnelMonthlyMatrix: React.FC<PersonnelMonthlyMatrixProps> = ({
                 <th className="p-2 text-center min-w-[60px] bg-sky-50/50 dark:bg-sky-950/30 text-sky-800 dark:text-sky-300 font-bold border-l border-slate-200 dark:border-slate-700">
                   شب‌کار
                 </th>
-                <th className="p-2 text-center min-w-[60px] bg-teal-50/50 dark:bg-teal-950/30 text-teal-800 dark:text-teal-300 font-bold border-l border-slate-200 dark:border-slate-700">
-                  تعمیرات
+                <th
+                  onClick={() => handleOpenGlobalOverrideModal(activeSelectedDay, 'repair')}
+                  className="p-2 text-center min-w-[60px] bg-teal-50/50 dark:bg-teal-950/30 text-teal-800 dark:text-teal-300 font-bold border-l border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-teal-100 dark:hover:bg-teal-900/50 transition select-none"
+                  title="کلیک جهت تنظیم نوبت تعمیرات برای روز انتخابی"
+                >
+                  <div className="flex items-center justify-center gap-1">
+                    <Wrench className="w-3 h-3 text-teal-600" />
+                    <span>تعمیرات</span>
+                  </div>
                 </th>
                 <th className="p-2 text-center min-w-[60px] bg-purple-50/50 dark:bg-purple-950/30 text-purple-800 dark:text-purple-300 font-bold border-l border-slate-200 dark:border-slate-700">
                   تغییر
@@ -794,6 +802,18 @@ export const PersonnelMonthlyMatrix: React.FC<PersonnelMonthlyMatrixProps> = ({
                                 شب
                               </span>
                             );
+                          } else if (scheduledShift === 'EVENING_8H') {
+                            cellContent = (
+                              <span className="inline-block py-1 px-1.5 rounded-md bg-orange-50 dark:bg-orange-950/40 text-orange-700 dark:text-orange-400 font-black text-[11px]">
+                                عصر
+                              </span>
+                            );
+                          } else if (scheduledShift === 'SHIFT_24H') {
+                            cellContent = (
+                              <span className="inline-block py-1 px-1.5 rounded-md bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-400 font-black text-[11px]">
+                                ۲۴س
+                              </span>
+                            );
                           } else {
                             cellContent = (
                               <span className="text-slate-300 dark:text-slate-600 text-[11px] font-bold">
@@ -829,7 +849,11 @@ export const PersonnelMonthlyMatrix: React.FC<PersonnelMonthlyMatrixProps> = ({
                       <td className="p-2 text-center border-l border-slate-200 dark:border-slate-700 font-bold text-sky-700 dark:text-sky-400 bg-sky-50/20 dark:bg-sky-950/10">
                         {toPersianDigits(nightShiftsCount)}
                       </td>
-                      <td className="p-2 text-center border-l border-slate-200 dark:border-slate-700 font-bold text-teal-700 dark:text-teal-400 bg-teal-50/20 dark:bg-teal-950/10">
+                      <td
+                        onClick={() => handleOpenGlobalOverrideModal(activeSelectedDay, 'repair', staff)}
+                        className="p-2 text-center border-l border-slate-200 dark:border-slate-700 font-bold text-teal-700 dark:text-teal-400 bg-teal-50/20 dark:bg-teal-950/10 hover:bg-teal-100 dark:hover:bg-teal-900/40 cursor-pointer transition select-none"
+                        title={`کلیک جهت ثبت نوبت تعمیرات برای ${staff.name} در روز ${toPersianDigits(activeSelectedDay)}`}
+                      >
                         {toPersianDigits(repairShiftsCount)}
                       </td>
                       <td className="p-2 text-center border-l border-slate-200 dark:border-slate-700 font-bold text-purple-700 dark:text-purple-400 bg-purple-50/20 dark:bg-purple-950/10">

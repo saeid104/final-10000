@@ -17,6 +17,11 @@ import {
   Award,
   Wrench,
   Sunset,
+  Plus,
+  Edit3,
+  Filter,
+  Sparkles,
+  AlertCircle,
 } from 'lucide-react';
 import {
   Workshop,
@@ -34,6 +39,7 @@ import {
   getTodayJalali,
 } from '../utils/jalali';
 import { getGroupShiftForDate } from '../utils/rosterCalculator';
+import { RosterOverrideModal } from './RosterOverrideModal';
 
 interface PersonnelIndividualReportProps {
   isOpen: boolean;
@@ -48,6 +54,8 @@ interface PersonnelIndividualReportProps {
   year?: number;
   month?: number;
   onSelectStaff?: (staff: WorkshopStaffMember) => void;
+  onSaveOverride?: (override: WorkshopDayOverride, linkedOverride?: WorkshopDayOverride) => void;
+  onDeleteOverride?: (overrideId: string, linkedOverrideId?: string) => void;
 }
 
 export const PersonnelIndividualReport: React.FC<PersonnelIndividualReportProps> = ({
@@ -63,6 +71,8 @@ export const PersonnelIndividualReport: React.FC<PersonnelIndividualReportProps>
   year: propYear,
   month: propMonth,
   onSelectStaff,
+  onSaveOverride,
+  onDeleteOverride,
 }) => {
   if (!isOpen || !staff) return null;
 
@@ -73,6 +83,13 @@ export const PersonnelIndividualReport: React.FC<PersonnelIndividualReportProps>
   const [year, setYear] = useState<number>(effectiveInitYear);
   const [month, setMonth] = useState<number>(effectiveInitMonth);
   const [copiedToast, setCopiedToast] = useState(false);
+  const [filterChangesOnly, setFilterChangesOnly] = useState(false);
+
+  // Sub-modal for registering/editing overrides
+  const [isOverrideModalOpen, setIsOverrideModalOpen] = useState(false);
+  const [modalTargetDay, setModalTargetDay] = useState<number>(1);
+  const [modalInitialType, setModalInitialType] = useState<'swap' | 'leave' | 'overtime' | 'repair'>('swap');
+  const [modalExistingOverride, setModalExistingOverride] = useState<WorkshopDayOverride | undefined>(undefined);
 
   useEffect(() => {
     if (initialYear !== undefined) setYear(initialYear);
@@ -92,7 +109,35 @@ export const PersonnelIndividualReport: React.FC<PersonnelIndividualReportProps>
 
   const daysInMonth = getDaysInJalaliMonth(year, month);
 
-  // Month shift breakdown
+  // All overrides registered for this staff member in this specific month
+  const staffMonthOverrides = useMemo(() => {
+    return workshopOverrides
+      .filter(
+        (o) =>
+          o.staffId === staff.id &&
+          Number(o.jalaliYear) === Number(year) &&
+          Number(o.jalaliMonth) === Number(month)
+      )
+      .sort((a, b) => Number(a.jalaliDay) - Number(b.jalaliDay));
+  }, [workshopOverrides, staff.id, year, month]);
+
+  // Open override modal handler
+  const handleOpenOverrideForDay = (
+    dayNum: number,
+    initialType: 'swap' | 'leave' | 'overtime' | 'repair' = 'swap'
+  ) => {
+    const existing = workshopOverrides.find(
+      (o) =>
+        o.staffId === staff.id &&
+        Number(o.jalaliYear) === Number(year) &&
+        Number(o.jalaliMonth) === Number(month) &&
+        Number(o.jalaliDay) === Number(dayNum)
+    );
+    setModalTargetDay(dayNum);
+    setModalExistingOverride(existing);
+    setModalInitialType(existing?.type || initialType);
+    setIsOverrideModalOpen(true);
+  };
   const dailyRecords = useMemo(() => {
     const list = [];
     let dayCount = 0;
@@ -428,6 +473,184 @@ ${dailyRecords.shift24Count > 0 ? `⏰ شیفت ۲۴ ساعته: ${toPersianDigi
           </div>
         </div>
 
+        {/* SECTION: INDIVIDUAL CHANGES AND OVERRIDES REPORT */}
+        <div className="bg-slate-50 dark:bg-slate-850/80 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 space-y-3 print:hidden">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="p-2 rounded-xl bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300">
+                <ArrowLeftRight className="w-4 h-4" />
+              </span>
+              <div>
+                <h4 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
+                  <span>گزارش تغییرات، مرخصی‌ها و تعمیرات انفرادی</span>
+                  <span className="px-2 py-0.5 rounded-full text-xs font-black bg-purple-100 dark:bg-purple-900/60 text-purple-700 dark:text-purple-300">
+                    {toPersianDigits(staffMonthOverrides.length)} مورد در این ماه
+                  </span>
+                </h4>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  با کلیک بر روی هر مورد، مستقیماً به منوی ثبت و ویرایش تغییرات همان روز هدایت می‌شوید
+                </p>
+              </div>
+            </div>
+
+            <button
+              onClick={() => handleOpenOverrideForDay(today.day || 1, 'swap')}
+              className="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-black text-xs transition flex items-center justify-center gap-1.5 shadow-xs cursor-pointer shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              <span>ثبت تغییر / مرخصی جدید</span>
+            </button>
+          </div>
+
+          {staffMonthOverrides.length === 0 ? (
+            <div className="p-4 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-white/50 dark:bg-slate-900/40 text-center space-y-2">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                در این ماه ({MONTH_NAMES_FA[month - 1]} {toPersianDigits(year)}) هیچ جابه‌جایی نوبت، مرخصی، اضافه‌کاری یا تعمیراتی برای {staff.name} ثبت نشده است.
+              </p>
+              <button
+                onClick={() => handleOpenOverrideForDay(1, 'swap')}
+                className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-purple-50 dark:hover:bg-purple-950 text-slate-700 dark:text-slate-300 hover:text-purple-600 font-bold text-xs transition cursor-pointer"
+              >
+                + ثبت مرخصی، تعمیرات یا تعویض نوبت
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {staffMonthOverrides.map((ov) => {
+                const dayNum = Number(ov.jalaliDay);
+                const weekday = WEEKDAY_NAMES_FA[getWeekdayIndex({ year, month, day: dayNum })];
+                const isRepair = ov.type === 'repair';
+                const isLeave = ov.type === 'leave';
+                const isOvertime = ov.type === 'overtime';
+                const isSwap = ov.type === 'swap';
+
+                const cardBadge = isRepair
+                  ? { bg: 'bg-teal-50 dark:bg-teal-950/60 border-teal-200 dark:border-teal-800 text-teal-800 dark:text-teal-300', label: 'تعمیرات و اورهال', icon: Wrench }
+                  : isLeave
+                  ? { bg: 'bg-amber-50 dark:bg-amber-950/60 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300', label: ov.leaveType === 'sick' ? 'مرخصی استعلاجی' : ov.leaveType === 'hourly' ? `مرخصی ساعتی (${ov.hourlyLeaveHours}س)` : 'مرخصی استحقاقی', icon: Coffee }
+                  : isOvertime
+                  ? { bg: 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300', label: `اضافه‌کار (${ov.overtimeHours || 0}س)`, icon: Clock }
+                  : { bg: 'bg-purple-50 dark:bg-purple-950/60 border-purple-200 dark:border-purple-800 text-purple-800 dark:text-purple-300', label: 'جابه‌جایی نوبت', icon: ArrowLeftRight };
+
+                const IconComponent = cardBadge.icon;
+
+                return (
+                  <div
+                    key={ov.id}
+                    onClick={() => handleOpenOverrideForDay(dayNum, ov.type)}
+                    className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-purple-400 dark:hover:border-purple-600 hover:shadow-md transition cursor-pointer space-y-2 group select-none"
+                    title="کلیک برای باز کردن منوی ثبت و ویرایش این تغییر"
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 font-black text-xs text-slate-800 dark:text-slate-200">
+                          {toPersianDigits(dayNum)} {MONTH_NAMES_FA[month - 1]}
+                        </span>
+                        <span className="text-[11px] text-slate-500">{weekday}</span>
+                      </div>
+
+                      <span className={`px-2 py-0.5 rounded-lg text-[10px] font-black border flex items-center gap-1 ${cardBadge.bg}`}>
+                        <IconComponent className="w-3 h-3 shrink-0" />
+                        <span>{cardBadge.label}</span>
+                      </span>
+                    </div>
+
+                    {/* Details content */}
+                    <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                      {isSwap && (
+                        <div>
+                          <span className="text-slate-400">جابه‌جایی با: </span>
+                          <span className="font-bold text-purple-700 dark:text-purple-300">
+                            {ov.swapWithStaffName || 'همکار دیگر'}
+                          </span>
+                        </div>
+                      )}
+                      {isRepair && (
+                        <div>
+                          <span className="text-slate-400">نوع عملیات: </span>
+                          <span className="font-bold text-teal-700 dark:text-teal-300">
+                            {ov.repairType === 'overhaul'
+                              ? 'اورهال اساسی و شات‌دان'
+                              : ov.repairType === 'emergency'
+                              ? 'تعمیرات اضطراری'
+                              : 'تعمیرات دوره‌ای و پیشگیرانه (PM)'}
+                          </span>
+                          <span className="text-[11px] text-slate-500 mr-1.5">
+                            ({toPersianDigits(ov.repairHours || 8)} ساعت)
+                          </span>
+                        </div>
+                      )}
+                      {isOvertime && (
+                        <div>
+                          <span className="text-slate-400">میزان اضافه: </span>
+                          <span className="font-bold text-emerald-700 dark:text-emerald-300">
+                            {toPersianDigits(ov.overtimeHours || 0)} ساعت
+                          </span>
+                        </div>
+                      )}
+                      {isLeave && (
+                        <div>
+                          <span className="text-slate-400">نوع مرخصی: </span>
+                          <span className="font-bold text-amber-700 dark:text-amber-300">
+                            {cardBadge.label}
+                          </span>
+                        </div>
+                      )}
+                      {ov.notes && (
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1 mt-0.5">
+                          توضیحات: {ov.notes}
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Action button */}
+                    <div className="pt-1 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px]">
+                      <span className="text-purple-600 dark:text-purple-400 font-black group-hover:underline flex items-center gap-1">
+                        <Edit3 className="w-3 h-3" />
+                        <span>ویرایش در منوی ثبت تغییرات</span>
+                      </span>
+                      <ChevronLeft className="w-3.5 h-3.5 text-purple-500 group-hover:-translate-x-0.5 transition-transform" />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Day-by-Day Table Filter Bar */}
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 pt-1 print:hidden">
+          <div className="flex items-center gap-2 text-xs">
+            <span className="font-bold text-slate-600 dark:text-slate-400">فیلتر جدول روزانه:</span>
+            <div className="inline-flex rounded-xl p-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+              <button
+                onClick={() => setFilterChangesOnly(false)}
+                className={`px-3 py-1 rounded-lg text-xs font-black transition cursor-pointer ${
+                  !filterChangesOnly
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                }`}
+              >
+                تمام روزهای ماه ({toPersianDigits(daysInMonth)})
+              </button>
+              <button
+                onClick={() => setFilterChangesOnly(true)}
+                className={`px-3 py-1 rounded-lg text-xs font-black transition cursor-pointer flex items-center gap-1 ${
+                  filterChangesOnly
+                    ? 'bg-purple-600 text-white shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                }`}
+              >
+                <ArrowLeftRight className="w-3 h-3" />
+                <span>فقط روزهای دارای تغییر ({toPersianDigits(staffMonthOverrides.length)})</span>
+              </button>
+            </div>
+          </div>
+          <span className="text-[11px] text-slate-400">
+            💡 با کلیک روی هر سطر جدول می‌توانید تغییرات یا مرخصی آن روز را مستقیماً ثبت یا ویرایش کنید.
+          </span>
+        </div>
+
         {/* Day-by-Day Table */}
         <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
           <table className="w-full text-right text-xs border-collapse">
@@ -435,18 +658,25 @@ ${dailyRecords.shift24Count > 0 ? `⏰ شیفت ۲۴ ساعته: ${toPersianDigi
               <tr className="bg-slate-100 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 font-black text-slate-700 dark:text-slate-300">
                 <th className="p-2.5 w-14 text-center">روز</th>
                 <th className="p-2.5 w-24">روز هفته</th>
-                <th className="p-2.5 w-32">نوبت برنامه‌ریزی</th>
-                <th className="p-2.5 w-32">نوبت اجرایی نهایی</th>
-                <th className="p-2.5">وضعیت و توضیحات (مرخصی / جابه‌جایی / اضافه)</th>
-                <th className="p-2.5 w-24 text-center">ساعت اضافه‌کار</th>
+                <th className="p-2.5 w-28">نوبت برنامه‌ریزی</th>
+                <th className="p-2.5 w-28">نوبت اجرایی نهایی</th>
+                <th className="p-2.5">وضعیت و توضیحات (مرخصی / جابه‌جایی / تعمیرات)</th>
+                <th className="p-2.5 w-20 text-center">ساعت اضافه</th>
+                <th className="p-2.5 w-24 text-center print:hidden">عملیات تغییر</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {dailyRecords.list.map((item) => (
+              {dailyRecords.list
+                .filter((item) => (filterChangesOnly ? item.override !== undefined : true))
+                .map((item) => (
                 <tr
                   key={item.day}
-                  className={`hover:bg-slate-50/70 dark:hover:bg-slate-850/50 ${
-                    item.isFriday ? 'bg-rose-50/20 dark:bg-rose-950/10' : ''
+                  className={`hover:bg-slate-50/70 dark:hover:bg-slate-850/50 group ${
+                    item.override
+                      ? 'bg-purple-50/30 dark:bg-purple-950/20'
+                      : item.isFriday
+                      ? 'bg-rose-50/20 dark:bg-rose-950/10'
+                      : ''
                   }`}
                 >
                   <td className="p-2 text-center font-black text-slate-900 dark:text-white">
@@ -501,14 +731,45 @@ ${dailyRecords.shift24Count > 0 ? `⏰ شیفت ۲۴ ساعته: ${toPersianDigi
                       </span>
                     )}
                   </td>
-                  <td className="p-2">
-                    <span className={item.statusColor}>{item.statusText}</span>
-                    {item.override?.notes && (
-                      <span className="text-slate-400 text-[11px] mr-2">({item.override.notes})</span>
-                    )}
+                  <td
+                    onClick={() => handleOpenOverrideForDay(item.day, item.override?.type)}
+                    className="p-2 cursor-pointer"
+                    title="کلیک برای ثبت یا تغییر وضعیت این روز در منوی تغییرات"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <span className={item.statusColor}>{item.statusText}</span>
+                      {item.override?.notes && (
+                        <span className="text-slate-400 text-[11px]">({item.override.notes})</span>
+                      )}
+                    </div>
                   </td>
                   <td className="p-2 text-center font-black text-emerald-700 dark:text-emerald-400">
                     {item.otHours > 0 ? `${toPersianDigits(item.otHours)} ساعت` : '-'}
+                  </td>
+
+                  {/* Quick Action Button to open override modal */}
+                  <td className="p-2 text-center print:hidden">
+                    {item.override ? (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenOverrideForDay(item.day, item.override?.type)}
+                        className="px-2 py-1 rounded-lg bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 font-black text-[11px] hover:bg-purple-200 transition cursor-pointer flex items-center justify-center gap-1 w-full"
+                        title="ویرایش در منوی ثبت تغییرات"
+                      >
+                        <Edit3 className="w-3 h-3" />
+                        <span>ویرایش</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenOverrideForDay(item.day, 'swap')}
+                        className="opacity-0 group-hover:opacity-100 hover:opacity-100 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-purple-300 text-[11px] font-bold text-slate-500 hover:text-purple-600 transition cursor-pointer flex items-center justify-center gap-1 w-full"
+                        title="ثبت مرخصی، جابه‌جایی یا تعمیرات"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>ثبت</span>
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -532,6 +793,26 @@ ${dailyRecords.shift24Count > 0 ? `⏰ شیفت ۲۴ ساعته: ${toPersianDigi
           </div>
         </div>
       </div>
+
+      {/* Sub-modal: Roster Override Modal directly accessible from individual report */}
+      {isOverrideModalOpen && onSaveOverride && onDeleteOverride && (
+        <RosterOverrideModal
+          isOpen={isOverrideModalOpen}
+          onClose={() => setIsOverrideModalOpen(false)}
+          staff={staff}
+          workshops={workshops}
+          allStaff={allStaff}
+          rosterConfig={rosterConfig}
+          year={year}
+          month={month}
+          day={modalTargetDay}
+          initialOverrideType={modalInitialType}
+          existingOverride={modalExistingOverride}
+          workshopOverrides={workshopOverrides}
+          onSaveOverride={onSaveOverride}
+          onDeleteOverride={onDeleteOverride}
+        />
+      )}
     </div>
   );
 };

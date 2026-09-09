@@ -87,6 +87,25 @@ const PRESET_SUGGESTIONS = [
   { title: 'مساعده دریافتی', type: 'deduction' as const, calcMode: 'fixed' as const, defaultValue: 2000000 },
 ];
 
+/**
+ * تبدیل رشته حاوی اعداد فارسی، عربی یا انگلیسی و کاما به عدد معتبر
+ * برای جلوگیری از باگ عدم امکان تایپ یا بازگشت مقدار پیش‌فرض هنگام پاک کردن اینپوت
+ */
+export function parseFlexibleNumber(value: string | number | undefined | null): number {
+  if (value === undefined || value === null) return 0;
+  if (typeof value === 'number') return isNaN(value) ? 0 : value;
+  const str = String(value).trim();
+  if (!str) return 0;
+  const persianDigits = [/۰/g, /۱/g, /۲/g, /۳/g, /۴/g, /۵/g, /۶/g, /۷/g, /۸/g, /۹/g];
+  const arabicDigits = [/٠/g, /١/g, /٢/g, /٣/g, /٤/g, /٥/g, /٦/g, /٧/g, /٨/g, /٩/g];
+  let clean = str.replace(/[,،]/g, '');
+  for (let i = 0; i < 10; i++) {
+    clean = clean.replace(persianDigits[i], String(i)).replace(arabicDigits[i], String(i));
+  }
+  const parsed = parseFloat(clean);
+  return isNaN(parsed) ? 0 : parsed;
+}
+
 export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
   isOpen,
   onClose,
@@ -99,49 +118,55 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
   const year = initialYear || today.year;
   const month = initialMonth || today.month;
 
-  // ۱. حقوق پایه
-  const [baseSalary, setBaseSalary] = useState<number>(12000000); // 12 million Tomans
-
-  // ۲. درصد حق شیفت نوبت‌کاری (پیش‌فرض ۲۲.۵٪ یا ۱۵٪)
+  // وضعیت‌های متنی برای اینپوت‌ها تا کاربر بتواند آزادانه عدد را پاک کرده، اعداد فارسی یا انگلیسی وارد کند
   const defaultInitialShiftPercent = initialPatternKind === 'two_shift_12' ? 22.5 : 15;
-  const [shiftPercent, setShiftPercent] = useState<number>(defaultInitialShiftPercent);
+  const [baseSalaryInput, setBaseSalaryInput] = useState<string>('12000000');
+  const [shiftPercentInput, setShiftPercentInput] = useState<string>(String(defaultInitialShiftPercent));
+  const [monthlyDutyHoursInput, setMonthlyDutyHoursInput] = useState<string>('220');
+  const [overtimeHoursInput, setOvertimeHoursInput] = useState<string>(String(initialOvertimeHours || 20));
+  const [overtimeMultiplierInput, setOvertimeMultiplierInput] = useState<string>('1.4');
+  const [overtimeBaseIncludeAdditions, setOvertimeBaseIncludeAdditions] = useState<boolean>(false);
 
-  // ۳. ساعات موظفی ماهانه برای به دست آوردن مزد هر ساعت
-  const [monthlyDutyHours, setMonthlyDutyHours] = useState<number>(220); // ۲۲۰ ساعت قانون کار
-
-  // ۴. تنظیمات پیشرفته اضافه‌کاری
-  const [overtimeHours, setOvertimeHours] = useState<number>(initialOvertimeHours || 20);
-  const [overtimeMultiplier, setOvertimeMultiplier] = useState<number>(1.4); // ۱.۴ برابر قانون کار
-  const [overtimeBaseIncludeAdditions, setOvertimeBaseIncludeAdditions] = useState<boolean>(false); // مبنا: پایه یا مزد مبنا
-
-  // ۵. تنظیمات پیشرفته جمعه‌کاری و تعطیل‌کاری
-  const [fridayWorkDays, setFridayWorkDays] = useState<number>(2);
+  const [fridayWorkDaysInput, setFridayWorkDaysInput] = useState<string>('2');
   const [fridayCalcMethod, setFridayCalcMethod] = useState<'statutory_percent' | 'overtime_multiplier' | 'fixed_amount'>(
     'statutory_percent'
   );
-  const [fridayStatutoryPercent, setFridayStatutoryPercent] = useState<number>(40); // ۴۰٪ مازاد ماده ۶۲
-  const [fridayHolidayMultiplier, setFridayHolidayMultiplier] = useState<number>(1.8); // ۱.۸ برابر مزد ساعت تعطیلات
-  const [fridayShiftHoursPerDay, setFridayShiftHoursPerDay] = useState<number>(12); // ساعات شیفت در روز جمعه
-  const [fridayFixedAmountPerDay, setFridayFixedAmountPerDay] = useState<number>(600000); // مبلغ ثابت روزمزدی
+  const [fridayStatutoryPercentInput, setFridayStatutoryPercentInput] = useState<string>('40');
+  const [fridayHolidayMultiplierInput, setFridayHolidayMultiplierInput] = useState<string>('1.8');
+  const [fridayShiftHoursPerDayInput, setFridayShiftHoursPerDayInput] = useState<string>('12');
+  const [fridayFixedAmountPerDayInput, setFridayFixedAmountPerDayInput] = useState<string>('600000');
 
-  // ۶. مزایای قانونی
-  const [housingAllowance, setHousingAllowance] = useState<number>(900000); // ۹۰۰ هزار تومان
-  const [groceryAllowance, setGroceryAllowance] = useState<number>(1400000); // ۱.۴ میلیون تومان
-  const [childrenCount, setChildrenCount] = useState<number>(1);
+  const [housingAllowanceInput, setHousingAllowanceInput] = useState<string>('900000');
+  const [groceryAllowanceInput, setGroceryAllowanceInput] = useState<string>('1400000');
+  const [childrenCountInput, setChildrenCountInput] = useState<string>('1');
   const [includeDeductions, setIncludeDeductions] = useState<boolean>(true);
   const [includeBenefits, setIncludeBenefits] = useState<boolean>(true);
 
-  // ۷. پنل تغییر ضرایب
   const [showFormulaCustomizer, setShowFormulaCustomizer] = useState<boolean>(false);
 
-  // ۸. آیتم‌های اختصاصی کاربر
   const [customItems, setCustomItems] = useState<CustomSalaryItem[]>(DEFAULT_CUSTOM_ITEMS);
   const [isAddingItem, setIsAddingItem] = useState(false);
   const [newItemTitle, setNewItemTitle] = useState('');
   const [newItemType, setNewItemType] = useState<'earning' | 'deduction'>('earning');
   const [newItemCalcMode, setNewItemCalcMode] = useState<'fixed' | 'percentage'>('fixed');
-  const [newItemValue, setNewItemValue] = useState<number>(1000000);
+  const [newItemValueInput, setNewItemValueInput] = useState<string>('1000000');
   const [savedSuccessToast, setSavedSuccessToast] = useState(false);
+
+  // مقادیر عددی محاسباتی مشتق‌شده
+  const baseSalary = parseFlexibleNumber(baseSalaryInput);
+  const shiftPercent = parseFlexibleNumber(shiftPercentInput);
+  const monthlyDutyHours = parseFlexibleNumber(monthlyDutyHoursInput) || 220;
+  const overtimeHours = parseFlexibleNumber(overtimeHoursInput);
+  const overtimeMultiplier = parseFlexibleNumber(overtimeMultiplierInput) || 1.4;
+  const fridayWorkDays = parseFlexibleNumber(fridayWorkDaysInput);
+  const fridayStatutoryPercent = parseFlexibleNumber(fridayStatutoryPercentInput) || 40;
+  const fridayHolidayMultiplier = parseFlexibleNumber(fridayHolidayMultiplierInput) || 1.8;
+  const fridayShiftHoursPerDay = parseFlexibleNumber(fridayShiftHoursPerDayInput) || 12;
+  const fridayFixedAmountPerDay = parseFlexibleNumber(fridayFixedAmountPerDayInput);
+  const housingAllowance = parseFlexibleNumber(housingAllowanceInput);
+  const groceryAllowance = parseFlexibleNumber(groceryAllowanceInput);
+  const childrenCount = parseFlexibleNumber(childrenCountInput);
+  const newItemValue = parseFlexibleNumber(newItemValueInput);
 
   // بازیابی تنظیمات از LocalStorage
   useEffect(() => {
@@ -149,21 +174,21 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
       const savedConfig = localStorage.getItem(STORAGE_SALARY_CONFIG_KEY);
       if (savedConfig) {
         const p = JSON.parse(savedConfig);
-        if (p.baseSalary) setBaseSalary(p.baseSalary);
-        if (p.shiftPercent !== undefined) setShiftPercent(p.shiftPercent);
-        if (p.monthlyDutyHours !== undefined) setMonthlyDutyHours(p.monthlyDutyHours);
-        if (p.overtimeHours !== undefined) setOvertimeHours(p.overtimeHours);
-        if (p.overtimeMultiplier !== undefined) setOvertimeMultiplier(p.overtimeMultiplier);
+        if (p.baseSalary !== undefined) setBaseSalaryInput(String(p.baseSalary));
+        if (p.shiftPercent !== undefined) setShiftPercentInput(String(p.shiftPercent));
+        if (p.monthlyDutyHours !== undefined) setMonthlyDutyHoursInput(String(p.monthlyDutyHours));
+        if (p.overtimeHours !== undefined) setOvertimeHoursInput(String(p.overtimeHours));
+        if (p.overtimeMultiplier !== undefined) setOvertimeMultiplierInput(String(p.overtimeMultiplier));
         if (p.overtimeBaseIncludeAdditions !== undefined) setOvertimeBaseIncludeAdditions(p.overtimeBaseIncludeAdditions);
-        if (p.fridayWorkDays !== undefined) setFridayWorkDays(p.fridayWorkDays);
+        if (p.fridayWorkDays !== undefined) setFridayWorkDaysInput(String(p.fridayWorkDays));
         if (p.fridayCalcMethod) setFridayCalcMethod(p.fridayCalcMethod);
-        if (p.fridayStatutoryPercent !== undefined) setFridayStatutoryPercent(p.fridayStatutoryPercent);
-        if (p.fridayHolidayMultiplier !== undefined) setFridayHolidayMultiplier(p.fridayHolidayMultiplier);
-        if (p.fridayShiftHoursPerDay !== undefined) setFridayShiftHoursPerDay(p.fridayShiftHoursPerDay);
-        if (p.fridayFixedAmountPerDay !== undefined) setFridayFixedAmountPerDay(p.fridayFixedAmountPerDay);
-        if (p.housingAllowance !== undefined) setHousingAllowance(p.housingAllowance);
-        if (p.groceryAllowance !== undefined) setGroceryAllowance(p.groceryAllowance);
-        if (p.childrenCount !== undefined) setChildrenCount(p.childrenCount);
+        if (p.fridayStatutoryPercent !== undefined) setFridayStatutoryPercentInput(String(p.fridayStatutoryPercent));
+        if (p.fridayHolidayMultiplier !== undefined) setFridayHolidayMultiplierInput(String(p.fridayHolidayMultiplier));
+        if (p.fridayShiftHoursPerDay !== undefined) setFridayShiftHoursPerDayInput(String(p.fridayShiftHoursPerDay));
+        if (p.fridayFixedAmountPerDay !== undefined) setFridayFixedAmountPerDayInput(String(p.fridayFixedAmountPerDay));
+        if (p.housingAllowance !== undefined) setHousingAllowanceInput(String(p.housingAllowance));
+        if (p.groceryAllowance !== undefined) setGroceryAllowanceInput(String(p.groceryAllowance));
+        if (p.childrenCount !== undefined) setChildrenCountInput(String(p.childrenCount));
       }
 
       const savedCustom = localStorage.getItem(STORAGE_CUSTOM_ITEMS_KEY);
@@ -211,15 +236,15 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
 
   // بازنشانی تمام ضرایب به استاندارد دقیق قانون کار
   const handleResetToLaborLaw = () => {
-    setShiftPercent(22.5);
-    setMonthlyDutyHours(220);
-    setOvertimeMultiplier(1.4);
+    setShiftPercentInput('22.5');
+    setMonthlyDutyHoursInput('220');
+    setOvertimeMultiplierInput('1.4');
     setOvertimeBaseIncludeAdditions(false);
     setFridayCalcMethod('statutory_percent');
-    setFridayStatutoryPercent(40);
-    setFridayHolidayMultiplier(1.8);
-    setFridayShiftHoursPerDay(12);
-    setFridayFixedAmountPerDay(600000);
+    setFridayStatutoryPercentInput('40');
+    setFridayHolidayMultiplierInput('1.8');
+    setFridayShiftHoursPerDayInput('12');
+    setFridayFixedAmountPerDayInput('600000');
   };
 
   const saveCustomItemsToStorage = (updated: CustomSalaryItem[]) => {
@@ -266,7 +291,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
     setNewItemTitle(preset.title);
     setNewItemType(preset.type);
     setNewItemCalcMode(preset.calcMode);
-    setNewItemValue(preset.defaultValue);
+    setNewItemValueInput(String(preset.defaultValue));
     setIsAddingItem(true);
   };
 
@@ -487,12 +512,13 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                   </label>
                   <div className="flex items-center gap-2">
                     <input
-                      type="number"
-                      step="0.5"
-                      min="0"
-                      max="100"
-                      value={shiftPercent}
-                      onChange={(e) => setShiftPercent(Number(e.target.value) || 0)}
+                      type="text"
+                      inputMode="decimal"
+                      value={shiftPercentInput}
+                      onChange={(e) => setShiftPercentInput(e.target.value)}
+                      onBlur={() => {
+                        if (!shiftPercentInput.trim()) setShiftPercentInput('0');
+                      }}
                       className="w-20 px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-amber-50/50 dark:bg-slate-800 font-mono font-black text-sm text-amber-700 dark:text-amber-400 text-center"
                     />
                     <span className="text-xs font-bold text-slate-500">درصد (٪)</span>
@@ -502,7 +528,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                       <button
                         key={pct}
                         type="button"
-                        onClick={() => setShiftPercent(pct)}
+                        onClick={() => setShiftPercentInput(String(pct))}
                         className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition cursor-pointer ${
                           shiftPercent === pct
                             ? 'bg-amber-600 text-white border-amber-600'
@@ -522,12 +548,15 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                   </label>
                   <div className="flex items-center gap-2">
                     <input
-                      type="number"
-                      step="1"
-                      min="50"
-                      max="300"
-                      value={monthlyDutyHours}
-                      onChange={(e) => setMonthlyDutyHours(Number(e.target.value) || 220)}
+                      type="text"
+                      inputMode="numeric"
+                      value={monthlyDutyHoursInput}
+                      onChange={(e) => setMonthlyDutyHoursInput(e.target.value)}
+                      onBlur={() => {
+                        if (!monthlyDutyHoursInput.trim() || parseFlexibleNumber(monthlyDutyHoursInput) <= 0) {
+                          setMonthlyDutyHoursInput('220');
+                        }
+                      }}
                       className="w-20 px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-amber-50/50 dark:bg-slate-800 font-mono font-black text-sm text-amber-700 dark:text-amber-400 text-center"
                     />
                     <span className="text-xs font-bold text-slate-500">ساعت در ماه</span>
@@ -541,7 +570,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                       <button
                         key={item.val}
                         type="button"
-                        onClick={() => setMonthlyDutyHours(item.val)}
+                        onClick={() => setMonthlyDutyHoursInput(String(item.val))}
                         className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition cursor-pointer ${
                           monthlyDutyHours === item.val
                             ? 'bg-amber-600 text-white border-amber-600'
@@ -561,12 +590,15 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                   </label>
                   <div className="flex items-center gap-2">
                     <input
-                      type="number"
-                      step="0.05"
-                      min="1"
-                      max="3"
-                      value={overtimeMultiplier}
-                      onChange={(e) => setOvertimeMultiplier(Number(e.target.value) || 1.4)}
+                      type="text"
+                      inputMode="decimal"
+                      value={overtimeMultiplierInput}
+                      onChange={(e) => setOvertimeMultiplierInput(e.target.value)}
+                      onBlur={() => {
+                        if (!overtimeMultiplierInput.trim() || parseFlexibleNumber(overtimeMultiplierInput) <= 0) {
+                          setOvertimeMultiplierInput('1.4');
+                        }
+                      }}
                       className="w-20 px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-amber-50/50 dark:bg-slate-800 font-mono font-black text-sm text-amber-700 dark:text-amber-400 text-center"
                     />
                     <span className="text-xs font-bold text-slate-500">برابر مزد عادی</span>
@@ -582,7 +614,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                       <button
                         key={item.val}
                         type="button"
-                        onClick={() => setOvertimeMultiplier(item.val)}
+                        onClick={() => setOvertimeMultiplierInput(String(item.val))}
                         className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition cursor-pointer ${
                           overtimeMultiplier === item.val
                             ? 'bg-amber-600 text-white border-amber-600'
@@ -639,12 +671,14 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                     </div>
                     <div className="mt-2 flex items-center gap-1">
                       <input
-                        type="number"
-                        min="10"
-                        max="100"
-                        value={fridayStatutoryPercent}
-                        onChange={(e) => setFridayStatutoryPercent(Number(e.target.value) || 40)}
-                        className="w-16 px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-600 text-center font-mono text-xs"
+                        type="text"
+                        inputMode="numeric"
+                        value={fridayStatutoryPercentInput}
+                        onChange={(e) => setFridayStatutoryPercentInput(e.target.value)}
+                        onBlur={() => {
+                          if (!fridayStatutoryPercentInput.trim()) setFridayStatutoryPercentInput('40');
+                        }}
+                        className="w-16 px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-600 text-center font-mono text-xs bg-white dark:bg-slate-800"
                       />
                       <span className="text-[10px] text-slate-500">٪ مازاد روزانه (قانون: ۴۰٪)</span>
                     </div>
@@ -670,22 +704,25 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                     <div className="mt-2 flex items-center gap-1.5 text-[10px]">
                       <span>ضریب:</span>
                       <input
-                        type="number"
-                        step="0.1"
-                        min="1"
-                        max="3"
-                        value={fridayHolidayMultiplier}
-                        onChange={(e) => setFridayHolidayMultiplier(Number(e.target.value) || 1.8)}
-                        className="w-14 px-1 py-0.5 rounded border border-slate-300 dark:border-slate-600 text-center font-mono text-xs"
+                        type="text"
+                        inputMode="decimal"
+                        value={fridayHolidayMultiplierInput}
+                        onChange={(e) => setFridayHolidayMultiplierInput(e.target.value)}
+                        onBlur={() => {
+                          if (!fridayHolidayMultiplierInput.trim()) setFridayHolidayMultiplierInput('1.8');
+                        }}
+                        className="w-14 px-1 py-0.5 rounded border border-slate-300 dark:border-slate-600 text-center font-mono text-xs bg-white dark:bg-slate-800"
                       />
                       <span>× ساعت:</span>
                       <input
-                        type="number"
-                        min="4"
-                        max="24"
-                        value={fridayShiftHoursPerDay}
-                        onChange={(e) => setFridayShiftHoursPerDay(Number(e.target.value) || 12)}
-                        className="w-12 px-1 py-0.5 rounded border border-slate-300 dark:border-slate-600 text-center font-mono text-xs"
+                        type="text"
+                        inputMode="numeric"
+                        value={fridayShiftHoursPerDayInput}
+                        onChange={(e) => setFridayShiftHoursPerDayInput(e.target.value)}
+                        onBlur={() => {
+                          if (!fridayShiftHoursPerDayInput.trim()) setFridayShiftHoursPerDayInput('12');
+                        }}
+                        className="w-12 px-1 py-0.5 rounded border border-slate-300 dark:border-slate-600 text-center font-mono text-xs bg-white dark:bg-slate-800"
                       />
                     </div>
                   </label>
@@ -709,12 +746,11 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                     </div>
                     <div className="mt-2 flex items-center gap-1">
                       <input
-                        type="number"
-                        step="50000"
-                        min="0"
-                        value={fridayFixedAmountPerDay}
-                        onChange={(e) => setFridayFixedAmountPerDay(Number(e.target.value) || 0)}
-                        className="w-24 px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-600 text-center font-mono text-xs"
+                        type="text"
+                        inputMode="numeric"
+                        value={fridayFixedAmountPerDayInput}
+                        onChange={(e) => setFridayFixedAmountPerDayInput(e.target.value)}
+                        className="w-24 px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-600 text-center font-mono text-xs bg-white dark:bg-slate-800"
                       />
                       <span className="text-[10px] text-slate-500">تومان در روز</span>
                     </div>
@@ -737,11 +773,11 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                 </span>
               </div>
               <input
-                type="number"
-                step="500000"
-                min="0"
-                value={baseSalary}
-                onChange={(e) => setBaseSalary(Number(e.target.value) || 0)}
+                type="text"
+                inputMode="numeric"
+                value={baseSalaryInput}
+                onChange={(e) => setBaseSalaryInput(e.target.value)}
+                placeholder="مثلاً: 12000000"
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono text-sm font-black text-emerald-700 dark:text-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
               <div className="flex items-center justify-between text-[10px] text-slate-500 pt-1">
@@ -765,12 +801,13 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
 
               <div className="flex items-center gap-2">
                 <input
-                  type="number"
-                  step="0.5"
-                  min="0"
-                  max="100"
-                  value={shiftPercent}
-                  onChange={(e) => setShiftPercent(Number(e.target.value) || 0)}
+                  type="text"
+                  inputMode="decimal"
+                  value={shiftPercentInput}
+                  onChange={(e) => setShiftPercentInput(e.target.value)}
+                  onBlur={() => {
+                    if (!shiftPercentInput.trim()) setShiftPercentInput('0');
+                  }}
                   className="w-20 px-2 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono text-xs font-black text-emerald-700 dark:text-emerald-400 text-center"
                 />
                 <div className="flex flex-wrap gap-1 flex-1">
@@ -783,7 +820,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                     <button
                       key={chip.val}
                       type="button"
-                      onClick={() => setShiftPercent(chip.val)}
+                      onClick={() => setShiftPercentInput(String(chip.val))}
                       className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
                         shiftPercent === chip.val
                           ? 'bg-emerald-600 text-white border-emerald-600'
@@ -826,15 +863,17 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                   max="120"
                   step="1"
                   value={overtimeHours}
-                  onChange={(e) => setOvertimeHours(Number(e.target.value))}
+                  onChange={(e) => setOvertimeHoursInput(e.target.value)}
                   className="flex-1 accent-emerald-600"
                 />
                 <input
-                  type="number"
-                  min="0"
-                  max="200"
-                  value={overtimeHours}
-                  onChange={(e) => setOvertimeHours(Number(e.target.value) || 0)}
+                  type="text"
+                  inputMode="numeric"
+                  value={overtimeHoursInput}
+                  onChange={(e) => setOvertimeHoursInput(e.target.value)}
+                  onBlur={() => {
+                    if (!overtimeHoursInput.trim()) setOvertimeHoursInput('0');
+                  }}
                   className="w-16 px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-center font-mono font-bold text-xs"
                 />
               </div>
@@ -863,15 +902,17 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                   max="5"
                   step="1"
                   value={fridayWorkDays}
-                  onChange={(e) => setFridayWorkDays(Number(e.target.value))}
+                  onChange={(e) => setFridayWorkDaysInput(e.target.value)}
                   className="flex-1 accent-purple-600"
                 />
                 <input
-                  type="number"
-                  min="0"
-                  max="6"
-                  value={fridayWorkDays}
-                  onChange={(e) => setFridayWorkDays(Number(e.target.value) || 0)}
+                  type="text"
+                  inputMode="numeric"
+                  value={fridayWorkDaysInput}
+                  onChange={(e) => setFridayWorkDaysInput(e.target.value)}
+                  onBlur={() => {
+                    if (!fridayWorkDaysInput.trim()) setFridayWorkDaysInput('0');
+                  }}
                   className="w-16 px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-center font-mono font-bold text-xs"
                 />
               </div>
@@ -919,31 +960,30 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                 <div>
                   <label className="text-[10px] text-slate-500 block mb-1">حق مسکن (تومان):</label>
                   <input
-                    type="number"
-                    step="100000"
-                    value={housingAllowance}
-                    onChange={(e) => setHousingAllowance(Number(e.target.value) || 0)}
+                    type="text"
+                    inputMode="numeric"
+                    value={housingAllowanceInput}
+                    onChange={(e) => setHousingAllowanceInput(e.target.value)}
                     className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-mono"
                   />
                 </div>
                 <div>
                   <label className="text-[10px] text-slate-500 block mb-1">بن خواروبار (تومان):</label>
                   <input
-                    type="number"
-                    step="100000"
-                    value={groceryAllowance}
-                    onChange={(e) => setGroceryAllowance(Number(e.target.value) || 0)}
+                    type="text"
+                    inputMode="numeric"
+                    value={groceryAllowanceInput}
+                    onChange={(e) => setGroceryAllowanceInput(e.target.value)}
                     className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-mono"
                   />
                 </div>
                 <div>
                   <label className="text-[10px] text-slate-500 block mb-1">تعداد فرزند (حق اولاد):</label>
                   <input
-                    type="number"
-                    min="0"
-                    max="6"
-                    value={childrenCount}
-                    onChange={(e) => setChildrenCount(Number(e.target.value) || 0)}
+                    type="text"
+                    inputMode="numeric"
+                    value={childrenCountInput}
+                    onChange={(e) => setChildrenCountInput(e.target.value)}
                     className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-mono"
                   />
                 </div>
@@ -1043,10 +1083,10 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                       onChange={(e) => {
                         const mode = e.target.value as 'fixed' | 'percentage';
                         setNewItemCalcMode(mode);
-                        if (mode === 'percentage' && newItemValue > 100) {
-                          setNewItemValue(10);
-                        } else if (mode === 'fixed' && newItemValue < 1000) {
-                          setNewItemValue(1000000);
+                        if (mode === 'percentage' && parseFlexibleNumber(newItemValueInput) > 100) {
+                          setNewItemValueInput('10');
+                        } else if (mode === 'fixed' && parseFlexibleNumber(newItemValueInput) < 1000) {
+                          setNewItemValueInput('1000000');
                         }
                       }}
                       className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-xs font-bold focus:outline-none"
@@ -1063,11 +1103,10 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                       {newItemCalcMode === 'percentage' ? 'درصد (٪):' : 'مبلغ (تومان):'}
                     </label>
                     <input
-                      type="number"
-                      min="0"
-                      step={newItemCalcMode === 'percentage' ? '0.5' : '100000'}
-                      value={newItemValue}
-                      onChange={(e) => setNewItemValue(Number(e.target.value) || 0)}
+                      type="text"
+                      inputMode={newItemCalcMode === 'percentage' ? 'decimal' : 'numeric'}
+                      value={newItemValueInput}
+                      onChange={(e) => setNewItemValueInput(e.target.value)}
                       className="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-xs font-mono font-bold w-40"
                     />
                     <span className="text-[11px] text-slate-400 font-mono">

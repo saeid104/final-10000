@@ -125,6 +125,7 @@ export interface DayOverride {
   neutralWorkHours?: number; // ساعت کاری دلخواه موظف طبق قانون کار (نه مرخصی و نه اضافه کار)
   hourlyWorkReason?: string; // دلیل کارکرد ساعتی (پاس اداری، ماموریت، کارگاه)
   noteText?: string;
+  dailyNoteText?: string; // یادداشت مستقل کاری یا شخصی این روز
   customColor?: string;
   createdAt: string;
 }

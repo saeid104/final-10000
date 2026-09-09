@@ -97,7 +97,13 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
   const [overtimeHours, setOvertimeHours] = useState<number>(4);
   const [neutralWorkHours, setNeutralWorkHours] = useState<number>(2);
   const [hourlyWorkReason, setHourlyWorkReason] = useState<string>('پاس ساعتی / ماموریت اداری');
-  const [noteText, setNoteText] = useState<string>('');
+
+  // Dedicated independent note states to prevent cross-contamination between tabs
+  const [dailyNoteText, setDailyNoteText] = useState<string>('');
+  const [swapNoteText, setSwapNoteText] = useState<string>('');
+  const [leaveNoteText, setLeaveNoteText] = useState<string>('');
+  const [overtimeNoteText, setOvertimeNoteText] = useState<string>('');
+  const [hourlyWorkNoteText, setHourlyWorkNoteText] = useState<string>('');
 
   // Synchronize state when modal opens or props change
   useEffect(() => {
@@ -166,7 +172,18 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
     setOvertimeHours(currentOverride?.overtimeHours || 4);
     setNeutralWorkHours(currentOverride?.neutralWorkHours || 2);
     setHourlyWorkReason(currentOverride?.hourlyWorkReason || 'پاس ساعتی / ماموریت اداری');
-    setNoteText(currentOverride?.noteText || '');
+
+    // Separate notes according to override type so daily notes do NOT bleed into leave/swap/overtime
+    const initialDaily = currentOverride?.type === 'note'
+      ? (currentOverride.noteText || '')
+      : (currentOverride?.dailyNoteText || '');
+    setDailyNoteText(initialDaily);
+
+    setSwapNoteText(currentOverride?.type === 'swap' ? currentOverride.noteText || '' : '');
+    setLeaveNoteText(currentOverride?.type === 'leave' ? currentOverride.noteText || '' : '');
+    setOvertimeNoteText(currentOverride?.type === 'overtime' ? currentOverride.noteText || '' : '');
+    setHourlyWorkNoteText(currentOverride?.type === 'hourly_work' ? currentOverride.noteText || '' : '');
+
     setColleagueSearchFilter('');
     setSubstituteSearchFilter('');
   }, [isOpen, currentOverride, initialAction, activeProfile.id, year, month, day]);
@@ -282,7 +299,8 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
           : substituteName.trim() || undefined
         : undefined,
       substituteProfileId: hasSubstitute ? substituteMatchedProfile?.id : undefined,
-      noteText,
+      noteText: leaveNoteText.trim() || undefined,
+      dailyNoteText: dailyNoteText.trim() || currentOverride?.dailyNoteText || undefined,
       createdAt: new Date().toISOString(),
     };
 
@@ -369,7 +387,8 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
       customColor: myTargetShiftColor,
       swapTargetShiftTitle: myTargetShiftTitle,
       swapOriginShiftTitle: myCurrentShift.step.title,
-      noteText: noteText || `جابجایی شیفت با ${matchedProfile?.personName || enteredName}`,
+      noteText: swapNoteText.trim() || undefined,
+      dailyNoteText: dailyNoteText.trim() || currentOverride?.dailyNoteText || undefined,
       createdAt: new Date().toISOString(),
     };
 
@@ -426,7 +445,8 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
       overtimeHours: Number(overtimeHours) || 4,
       startTime: swapStartTime,
       endTime: swapEndTime,
-      noteText,
+      noteText: overtimeNoteText.trim() || undefined,
+      dailyNoteText: dailyNoteText.trim() || currentOverride?.dailyNoteText || undefined,
       createdAt: new Date().toISOString(),
     };
     onSaveOverride(newOverride);
@@ -445,7 +465,8 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
       type: 'hourly_work',
       neutralWorkHours: Number(neutralWorkHours) || 2,
       hourlyWorkReason: hourlyWorkReason.trim() || 'پاس ساعتی / ماموریت',
-      noteText,
+      noteText: hourlyWorkNoteText.trim() || undefined,
+      dailyNoteText: dailyNoteText.trim() || currentOverride?.dailyNoteText || undefined,
       createdAt: new Date().toISOString(),
     };
     onSaveOverride(newOverride);
@@ -455,10 +476,33 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
   // --- SAVE NOTE HANDLER ---
   const handleSaveNote = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!noteText.trim()) {
-      handleClearOverride();
+    const cleanDailyNote = dailyNoteText.trim();
+    if (!cleanDailyNote) {
+      if (currentOverride?.type === 'note') {
+        handleClearOverride();
+      } else if (currentOverride) {
+        // Just clear dailyNoteText from existing override
+        const updated: DayOverride = {
+          ...currentOverride,
+          dailyNoteText: undefined,
+        };
+        onSaveOverride(updated);
+        onClose();
+      }
       return;
     }
+
+    if (currentOverride && currentOverride.type !== 'note') {
+      // Keep existing override (swap/leave/overtime) and attach this daily note to it!
+      const updated: DayOverride = {
+        ...currentOverride,
+        dailyNoteText: cleanDailyNote,
+      };
+      onSaveOverride(updated);
+      onClose();
+      return;
+    }
+
     const newOverride: DayOverride = {
       id: currentOverride?.id || `override-${targetProfile.id}-${year}-${month}-${day}`,
       profileId: targetProfile.id,
@@ -466,7 +510,8 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
       jalaliMonth: month,
       jalaliDay: day,
       type: 'note',
-      noteText: noteText.trim(),
+      noteText: cleanDailyNote,
+      dailyNoteText: cleanDailyNote,
       createdAt: new Date().toISOString(),
     };
     onSaveOverride(newOverride);
@@ -570,7 +615,12 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                 )}
                 {resolved.override.noteText && (
                   <p className="text-[10px] opacity-95">
-                    یادداشت: {resolved.override.noteText}
+                    {resolved.override.type === 'note' ? '📝 یادداشت:' : 'توضیحات:'} {resolved.override.noteText}
+                  </p>
+                )}
+                {resolved.override.dailyNoteText && resolved.override.dailyNoteText !== resolved.override.noteText && (
+                  <p className="text-[10px] opacity-95 text-amber-200">
+                    📝 یادداشت روزانه: {resolved.override.dailyNoteText}
                   </p>
                 )}
               </div>
@@ -871,12 +921,12 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
 
                 <div>
                   <span className="text-[11px] text-slate-500 block mb-1">
-                    توضیحات تکمیلی (اختیاری):
+                    توضیحات تکمیلی جابجایی (اختیاری):
                   </span>
                   <input
                     type="text"
-                    value={noteText}
-                    onChange={(e) => setNoteText(e.target.value)}
+                    value={swapNoteText}
+                    onChange={(e) => setSwapNoteText(e.target.value)}
                     placeholder="مثلاً: با هماهنگی سرپرست نوبت"
                     className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 rounded-xl"
                   />
@@ -1115,8 +1165,8 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                   </span>
                   <input
                     type="text"
-                    value={noteText}
-                    onChange={(e) => setNoteText(e.target.value)}
+                    value={leaveNoteText}
+                    onChange={(e) => setLeaveNoteText(e.target.value)}
                     placeholder="مثلاً: هماهنگ‌شده با سرپرست نوبت"
                     className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-pink-200 dark:border-pink-800 rounded-xl"
                   />
@@ -1186,8 +1236,8 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                   </span>
                   <input
                     type="text"
-                    value={noteText}
-                    onChange={(e) => setNoteText(e.target.value)}
+                    value={overtimeNoteText}
+                    onChange={(e) => setOvertimeNoteText(e.target.value)}
                     placeholder="توضیحات..."
                     className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-orange-200 dark:border-orange-800 rounded-xl"
                   />
@@ -1268,13 +1318,13 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                   </span>
                   <input
                     type="text"
-                    value={noteText}
-                    onChange={(e) => setNoteText(e.target.value)}
+                    value={hourlyWorkNoteText}
+                    onChange={(e) => setHourlyWorkNoteText(e.target.value)}
                     placeholder="توضیحات..."
                     className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-800 rounded-xl"
                   />
                 </div>
-
+              
                 <div className="flex items-center justify-between pt-1">
                   {existingOverride && existingOverride.type === 'hourly_work' ? (
                     <button
@@ -1311,8 +1361,8 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                   </span>
                   <textarea
                     rows={3}
-                    value={noteText}
-                    onChange={(e) => setNoteText(e.target.value)}
+                    value={dailyNoteText}
+                    onChange={(e) => setDailyNoteText(e.target.value)}
                     placeholder="نکات مهم، تغییرات شیفت یا گزارش کاری این روز..."
                     className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 rounded-xl"
                   />

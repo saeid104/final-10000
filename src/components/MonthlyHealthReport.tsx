@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   HeartPulse,
   Moon,
@@ -21,6 +21,14 @@ import {
   Award,
   ShieldCheck,
   TrendingUp,
+  X,
+  RotateCcw,
+  Copy,
+  Brain,
+  Smile,
+  Flame,
+  Check,
+  Filter,
 } from 'lucide-react';
 import { ShiftProfile, DayOverride, DailySleepLog } from '../types';
 import {
@@ -28,6 +36,7 @@ import {
   MONTH_NAMES_FA,
   WEEKDAY_NAMES_FA,
   getWeekdayIndex,
+  jalaliToGregorian,
 } from '../utils/jalali';
 import { resolveShiftForDate } from '../utils/patternEngine';
 
@@ -41,9 +50,26 @@ interface MonthlyHealthReportProps {
 const getDaysInMonth = (m: number, y: number) => {
   if (m <= 6) return 31;
   if (m <= 11) return 30;
-  // Esfand leap year check
   return (y % 33 === 1 || y % 33 === 5 || y % 33 === 9 || y % 33 === 13 || y % 33 === 17 || y % 33 === 22 || y % 33 === 26 || y % 33 === 30) ? 30 : 29;
 };
+
+// Calculate Biorhythm cycles (Physical: 23d, Emotional: 28d, Intellectual: 33d)
+function calculateBiorhythm(birthJalaliYear: number, birthJalaliMonth: number, birthJalaliDay: number, targetJalaliYear: number, targetJalaliMonth: number, targetJalaliDay: number) {
+  try {
+    const birthGreg = jalaliToGregorian(birthJalaliYear, birthJalaliMonth, birthJalaliDay);
+    const targetGreg = jalaliToGregorian(targetJalaliYear, targetJalaliMonth, targetJalaliDay);
+    const diffMs = targetGreg.getTime() - birthGreg.getTime();
+    const daysLived = Math.max(0, Math.floor(diffMs / (1000 * 60 * 60 * 24)));
+
+    const physical = Math.round(Math.sin((2 * Math.PI * daysLived) / 23) * 100);
+    const emotional = Math.round(Math.sin((2 * Math.PI * daysLived) / 28) * 100);
+    const intellectual = Math.round(Math.sin((2 * Math.PI * daysLived) / 33) * 100);
+
+    return { daysLived, physical, emotional, intellectual };
+  } catch (e) {
+    return { daysLived: 10000, physical: 50, emotional: 50, intellectual: 50 };
+  }
+}
 
 export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
   activeProfile,
@@ -53,14 +79,32 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
   const [selectedMonth, setSelectedMonth] = useState<number>(today.month);
   const [selectedYear, setSelectedYear] = useState<number>(today.year);
 
-  // Daily sleep logging modal / quick form
+  // Daily sleep logging modal states
   const [editingDay, setEditingDay] = useState<number | null>(null);
   const [editUsefulHours, setEditUsefulHours] = useState<number>(7);
   const [editUsefulMinutes, setEditUsefulMinutes] = useState<number>(0);
   const [editDisturbedHours, setEditDisturbedHours] = useState<number>(1);
   const [editDisturbedMinutes, setEditDisturbedMinutes] = useState<number>(0);
   const [editQuality, setEditQuality] = useState<number>(4);
-  const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
+  const [editWaterGlasses, setEditWaterGlasses] = useState<number>(8);
+  const [editCaffeineCups, setEditCaffeineCups] = useState<number>(2);
+  const [editNotes, setEditNotes] = useState<string>('');
+  const [saveToast, setSaveToast] = useState<string | null>(null);
+  const [copyToast, setCopyToast] = useState<boolean>(false);
+
+  // Daily filter state
+  const [dailyFilter, setDailyFilter] = useState<'all' | 'night' | 'day' | 'off' | 'logged'>('all');
+
+  // Biorhythm birth settings
+  const [birthYear, setBirthYear] = useState<number>(() => {
+    try {
+      const saved = localStorage.getItem('shiftyar_user_birth_year');
+      return saved ? parseInt(saved) || 1370 : 1370;
+    } catch {
+      return 1370;
+    }
+  });
+  const [biorhythmDay, setBiorhythmDay] = useState<number>(today.day);
 
   // Trigger re-render when local storage updates
   const [refreshKey, setRefreshKey] = useState<number>(0);
@@ -99,6 +143,7 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
       let dayDisturbedMin = 0;
       let dayQuality = 4;
       let isCustomLogged = false;
+      let dayNotes = '';
 
       if (savedSleepStr) {
         try {
@@ -106,6 +151,7 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
           dayUsefulMin = Math.round(parsed.usefulHours * 60);
           dayDisturbedMin = Math.round(parsed.disturbedHours * 60);
           dayQuality = parsed.qualityRating || 4;
+          dayNotes = parsed.notes || '';
           isCustomLogged = true;
           loggedDaysCount++;
         } catch (e) {}
@@ -176,10 +222,12 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
         shiftTitle: shift?.displayTitle || (isOff ? 'استراحت' : 'شیفت'),
         shiftColor: shift?.step?.color || '#94a3b8',
         isNight,
+        isDay,
         isOff,
         usefulHours: +(dayUsefulMin / 60).toFixed(1),
         disturbedHours: +(dayDisturbedMin / 60).toFixed(1),
         quality: dayQuality,
+        notes: dayNotes,
         waterGlasses: dayWater,
         caffeineCups: dayCaffCups,
         caffeineMg: dayCaffMg,
@@ -192,7 +240,7 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
     const totalSleepHours = +(totalUsefulHours + totalDisturbedHours).toFixed(1);
     const avgDailySleep = +(totalSleepHours / daysInMonth).toFixed(1);
     const avgUsefulDaily = +(totalUsefulHours / daysInMonth).toFixed(1);
-    const sleepEfficiency = Math.round((totalUsefulHours / totalSleepHours) * 100);
+    const sleepEfficiency = totalSleepHours > 0 ? Math.round((totalUsefulHours / totalSleepHours) * 100) : 0;
 
     const totalWaterLiters = +(totalWaterGlasses * 0.25).toFixed(1);
     const avgDailyWater = +(totalWaterGlasses / daysInMonth).toFixed(1);
@@ -201,20 +249,16 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
     const avgDailyCaffeineMg = Math.round(totalCaffeineMg / daysInMonth);
 
     // Overall Circadian Health Score (0 - 100)
-    // Sleep: 45 pts, Hydration: 30 pts, Caffeine moderation: 25 pts
     let healthScore = 0;
-    // Sleep score (target 7-8 hours useful)
     if (avgUsefulDaily >= 7) healthScore += 45;
     else if (avgUsefulDaily >= 6) healthScore += 38;
     else if (avgUsefulDaily >= 5) healthScore += 28;
     else healthScore += 18;
 
-    // Hydration score (target 7-10 glasses)
     if (avgDailyWater >= 8) healthScore += 30;
     else if (avgDailyWater >= 6) healthScore += 24;
     else healthScore += 15;
 
-    // Caffeine score (safe zone < 300mg)
     if (avgDailyCaffeineMg <= 250) healthScore += 25;
     else if (avgDailyCaffeineMg <= 400) healthScore += 18;
     else healthScore += 8;
@@ -242,25 +286,81 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
     };
   }, [selectedMonth, selectedYear, daysInMonth, activeProfile, dayOverrides, refreshKey]);
 
-  // Handle open day editor
-  const handleOpenEditDay = (dayNum: number) => {
-    const dayItem = monthlyData.daysList.find((d) => d.day === dayNum);
-    setEditingDay(dayNum);
-    if (dayItem) {
-      const uH = Math.floor(dayItem.usefulHours);
-      const uM = Math.round((dayItem.usefulHours - uH) * 60);
-      const dH = Math.floor(dayItem.disturbedHours);
-      const dM = Math.round((dayItem.disturbedHours - dH) * 60);
-      setEditUsefulHours(uH);
-      setEditUsefulMinutes(uM);
-      setEditDisturbedHours(dH);
-      setEditDisturbedMinutes(dM);
-      setEditQuality(dayItem.quality);
+  // Open day editor modal
+  const handleOpenEditDay = (dayNum: number, targetMonth = selectedMonth, targetYear = selectedYear) => {
+    if (targetMonth !== selectedMonth || targetYear !== selectedYear) {
+      setSelectedMonth(targetMonth);
+      setSelectedYear(targetYear);
     }
-    setSaveSuccessMsg(null);
+
+    const savedSleepKey = `shiftyar_sleep_log_${targetYear}_${targetMonth}_${dayNum}`;
+    const savedSleepStr = localStorage.getItem(savedSleepKey);
+    const savedWaterKey = `water_${targetYear}_${targetMonth}_${dayNum}`;
+    const savedWaterStr = localStorage.getItem(savedWaterKey);
+    const savedCaffKey = `caffeine_log_${targetYear}_${targetMonth}_${dayNum}`;
+    const savedCaffStr = localStorage.getItem(savedCaffKey);
+
+    let uH = 7;
+    let uM = 0;
+    let dH = 1;
+    let dM = 0;
+    let qual = 4;
+    let notes = '';
+
+    if (savedSleepStr) {
+      try {
+        const parsed: DailySleepLog = JSON.parse(savedSleepStr);
+        uH = Math.floor(parsed.usefulHours);
+        uM = Math.round((parsed.usefulHours - uH) * 60);
+        dH = Math.floor(parsed.disturbedHours);
+        dM = Math.round((parsed.disturbedHours - dH) * 60);
+        qual = parsed.qualityRating || 4;
+        notes = parsed.notes || '';
+      } catch (e) {}
+    } else {
+      const shift = resolveShiftForDate(activeProfile, { year: targetYear, month: targetMonth, day: dayNum }, dayOverrides);
+      if (shift?.step?.type === 'night') {
+        uH = 5;
+        uM = 30;
+        dH = 1;
+        dM = 30;
+        qual = 3;
+      } else if (shift?.step?.type === 'off' || !shift?.step) {
+        uH = 8;
+        uM = 0;
+        dH = 0;
+        dM = 30;
+        qual = 5;
+      }
+    }
+
+    setEditingDay(dayNum);
+    setEditUsefulHours(uH);
+    setEditUsefulMinutes(uM);
+    setEditDisturbedHours(dH);
+    setEditDisturbedMinutes(dM);
+    setEditQuality(qual);
+    setEditWaterGlasses(savedWaterStr ? Number(savedWaterStr) : 8);
+    setEditNotes(notes);
+
+    let caffCount = 2;
+    if (savedCaffStr) {
+      try {
+        const arr = JSON.parse(savedCaffStr);
+        if (Array.isArray(arr)) caffCount = arr.length;
+      } catch (e) {}
+    }
+    setEditCaffeineCups(caffCount);
   };
 
-  // Save day sleep log
+  // Quick helper to directly open today
+  const handleOpenEditToday = () => {
+    setSelectedMonth(today.month);
+    setSelectedYear(today.year);
+    handleOpenEditDay(today.day, today.month, today.year);
+  };
+
+  // Save day sleep & health log
   const handleSaveDayLog = () => {
     if (editingDay === null) return;
     const usefulHours = +(editUsefulHours + editUsefulMinutes / 60).toFixed(2);
@@ -273,16 +373,55 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
       usefulHours,
       disturbedHours,
       qualityRating: editQuality,
+      notes: editNotes.trim(),
       updatedAt: new Date().toISOString(),
     };
 
     localStorage.setItem(`shiftyar_sleep_log_${selectedYear}_${selectedMonth}_${editingDay}`, JSON.stringify(log));
+    localStorage.setItem(`water_${selectedYear}_${selectedMonth}_${editingDay}`, String(editWaterGlasses));
+
+    // Save caffeine cups baseline
+    const caffLogs = Array.from({ length: editCaffeineCups }).map((_, i) => ({
+      id: `caff_${Date.now()}_${i}`,
+      name: 'چای یا قهوه روزانه',
+      mg: 80,
+      time: '12:00',
+    }));
+    localStorage.setItem(`caffeine_log_${selectedYear}_${selectedMonth}_${editingDay}`, JSON.stringify(caffLogs));
+
     setRefreshKey((k) => k + 1);
-    setSaveSuccessMsg(`اطلاعات خواب روز ${toPersianDigits(editingDay)} ${MONTH_NAMES_FA[selectedMonth - 1]} با موفقیت ثبت شد.`);
+    setSaveToast(`اطلاعات روز ${toPersianDigits(editingDay)} ${MONTH_NAMES_FA[selectedMonth - 1]} با موفقیت ذخیره شد.`);
     setTimeout(() => {
+      setSaveToast(null);
       setEditingDay(null);
-      setSaveSuccessMsg(null);
     }, 1200);
+  };
+
+  // Reset custom log for day
+  const handleResetDayLog = () => {
+    if (editingDay === null) return;
+    localStorage.removeItem(`shiftyar_sleep_log_${selectedYear}_${selectedMonth}_${editingDay}`);
+    setRefreshKey((k) => k + 1);
+    setSaveToast(`اطلاعات به وضعیت پیش‌فرض شیفت بازگشت.`);
+    setTimeout(() => {
+      setSaveToast(null);
+      setEditingDay(null);
+    }, 1000);
+  };
+
+  // Copy monthly summary text
+  const handleCopySummary = () => {
+    const text = `📊 گزارش کارنامه سلامت و خواب شیفت‌کاران - ماه ${MONTH_NAMES_FA[selectedMonth - 1]} ${selectedYear}
+▫️ میانگین خواب مفید روزانه: ${monthlyData.avgUsefulDaily} ساعت
+▫️ راندمان کلی خواب: ${monthlyData.sleepEfficiency}٪
+▫️ کل ساعات خواب مؤثر: ${monthlyData.totalUsefulHours} ساعت
+▫️ مجموع مصرف آب: ${monthlyData.totalWaterGlasses} لیوان (${monthlyData.totalWaterLiters} لیتر)
+▫️ شاخص بیولوژیک سلامت: ${monthlyData.healthScore} از ۱۰۰
+ثبت‌شده با دستیار هوشمند شیفت‌یار`;
+
+    navigator.clipboard.writeText(text);
+    setCopyToast(true);
+    setTimeout(() => setCopyToast(false), 2500);
   };
 
   // Navigate months
@@ -309,6 +448,26 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
     setSelectedYear(today.year);
   };
 
+  // Biorhythm calculations for selected day
+  const biorhythm = useMemo(() => {
+    return calculateBiorhythm(birthYear, 1, 1, selectedYear, selectedMonth, biorhythmDay);
+  }, [birthYear, selectedYear, selectedMonth, biorhythmDay]);
+
+  const biorhythmShift = useMemo(() => {
+    return resolveShiftForDate(activeProfile, { year: selectedYear, month: selectedMonth, day: biorhythmDay }, dayOverrides);
+  }, [activeProfile, selectedYear, selectedMonth, biorhythmDay, dayOverrides]);
+
+  // Filtered daily list
+  const filteredDays = useMemo(() => {
+    return monthlyData.daysList.filter((d) => {
+      if (dailyFilter === 'night') return d.isNight;
+      if (dailyFilter === 'day') return d.isDay;
+      if (dailyFilter === 'off') return d.isOff;
+      if (dailyFilter === 'logged') return d.isCustomLogged;
+      return true;
+    });
+  }, [monthlyData.daysList, dailyFilter]);
+
   return (
     <div className="space-y-6 text-right animate-in fade-in duration-200">
       {/* 1. Header & Month Navigator */}
@@ -322,11 +481,11 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
             <span>گزارش وضعیت سلامتی و خواب در ماه {MONTH_NAMES_FA[selectedMonth - 1]} {toPersianDigits(selectedYear)}</span>
           </h2>
           <p className="text-xs text-slate-300 mt-1">
-            تحلیل تخصصی ساعات خواب مفید و غیرمفید، ردیابی هیدراتاسیون و مدیریت کافئین شیفت
+            تحلیل تخصصی خواب، ردیابی هیدراتاسیون، مصرف کافئین و محاسبه علمی چرخه‌های بیوریتم زیستی
           </p>
         </div>
 
-        <div className="flex items-center gap-2 bg-white/10 backdrop-blur-md p-1.5 rounded-2xl border border-white/15">
+        <div className="flex items-center gap-2 bg-white/10 backdrop-blur-md p-1.5 rounded-2xl border border-white/15 flex-wrap">
           <button
             onClick={handlePrevMonth}
             className="p-1.5 hover:bg-white/20 rounded-xl transition cursor-pointer text-white"
@@ -334,7 +493,7 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
           >
             <ChevronRight className="w-4 h-4" />
           </button>
-          <span className="text-xs font-black px-2 py-1 text-sky-100 min-w-[110px] text-center">
+          <span className="text-xs font-black px-2 py-1 text-sky-100 min-w-[110px] text-center font-mono">
             {MONTH_NAMES_FA[selectedMonth - 1]} {toPersianDigits(selectedYear)}
           </span>
           <button
@@ -347,34 +506,31 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
           {(selectedMonth !== today.month || selectedYear !== today.year) && (
             <button
               onClick={handleResetToCurrent}
-              className="px-2.5 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-[11px] font-bold cursor-pointer transition shadow-sm"
+              className="px-2.5 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-[11px] font-bold cursor-pointer transition shadow-xs"
             >
-              ماه جاری
+              بازگشت به ماه جاری
             </button>
           )}
+          <button
+            onClick={handleCopySummary}
+            className="p-1.5 hover:bg-white/20 rounded-xl transition cursor-pointer text-sky-200 flex items-center gap-1 text-xs"
+            title="کپی خلاصه گزارش ماهانه"
+          >
+            {copyToast ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+          </button>
         </div>
       </div>
 
-      {/* 2. Overall Health Score Banner */}
+      {/* 2. Overall Circadian Health Score & Quick Action Button */}
       <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <div
-              className={`w-14 h-14 rounded-2xl flex items-center justify-center font-black text-xl shadow-lg ${
-                monthlyData.healthScore >= 85
-                  ? 'bg-emerald-600 text-white shadow-emerald-600/30'
-                  : monthlyData.healthScore >= 70
-                  ? 'bg-blue-600 text-white shadow-blue-600/30'
-                  : 'bg-amber-500 text-white shadow-amber-500/30'
-              }`}
-            >
-              {toPersianDigits(monthlyData.healthScore)}٪
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-mono font-black text-xl border border-indigo-200 dark:border-indigo-800 shadow-xs">
+              {toPersianDigits(monthlyData.healthScore)}
             </div>
             <div>
-              <div className="text-xs text-slate-500 dark:text-slate-400 font-bold">
-                شاخص کل سلامت و تعادل بیوریتم ماهانه
-              </div>
-              <div className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
+              <div className="text-xs text-slate-500 dark:text-slate-400">شاخص سلامت و پایداری بیوریتم ماهانه</div>
+              <div className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2 mt-0.5">
                 {monthlyData.healthScore >= 85 ? (
                   <>
                     <span className="text-emerald-600 dark:text-emerald-400">وضعیت عالی و باانرژی</span>
@@ -401,12 +557,14 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
             </div>
           </div>
 
+          {/* Prominent Action Button: Click opens the popup immediately */}
           <button
-            onClick={() => handleOpenEditDay(today.day)}
-            className="px-4 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-2 transition cursor-pointer shadow-md shadow-indigo-600/20"
+            type="button"
+            onClick={handleOpenEditToday}
+            className="w-full sm:w-auto px-5 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-black flex items-center justify-center gap-2 transition cursor-pointer shadow-lg shadow-indigo-600/30 active:scale-95 ring-2 ring-indigo-500/40"
           >
-            <Edit3 className="w-4 h-4" />
-            <span>ثبت / ویرایش خواب امروز (روز {toPersianDigits(today.day)})</span>
+            <Edit3 className="w-4 h-4 animate-bounce" />
+            <span>ثبت / ویرایش خواب امروز (روز {toPersianDigits(today.day)} {MONTH_NAMES_FA[today.month - 1]})</span>
           </button>
         </div>
 
@@ -513,62 +671,165 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
         </div>
       </div>
 
-      {/* 4. Shift Type Breakdown (Night vs Day vs Off) */}
-      <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
-        <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
-          <Activity className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-          <span>مقایسه کیفیت و میانگین خواب بر اساس شیفت‌های کاری این ماه:</span>
-        </h3>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div className="p-4 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-900/60 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-black text-indigo-900 dark:text-indigo-200 flex items-center gap-1.5">
-                <Moon className="w-4 h-4 text-indigo-500" />
-                <span>شیفت‌های شب (خواب روز)</span>
-              </span>
-              <span className="text-xs font-bold font-mono px-2 py-0.5 rounded-lg bg-indigo-200/70 dark:bg-indigo-900 text-indigo-800 dark:text-indigo-200">
-                {toPersianDigits(monthlyData.nightShiftUsefulAvg)} ساعت
-              </span>
-            </div>
-            <p className="text-[11px] text-indigo-800/80 dark:text-indigo-300/80 leading-relaxed">
-              خواب در روشنایی روز به دلیل مهار ملاتونین سبک‌تر است؛ حتماً از چشم‌بند و خنک نگه داشتن اتاق (۱۹ درجه) استفاده کنید.
+      {/* 4. Interactive Biorhythm Section (تحلیل تخصصی چرخه‌های بیوریتم زیستی) */}
+      <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+          <div>
+            <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-indigo-600 animate-spin" />
+              <span>تحلیل علمی چرخه‌های بیوریتم (Biorhythm Analysis)</span>
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              محاسبه چرخه فیزیکی (۲۳ روزه)، احساسی (۲۸ روزه) و ذهنی (۳۳ روزه) برای افزایش ایمنی و کارایی در شیفت
             </p>
           </div>
 
-          <div className="p-4 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/60 space-y-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex items-center gap-1.5 text-xs">
+              <span className="text-slate-500">سال تولد:</span>
+              <select
+                value={birthYear}
+                onChange={(e) => {
+                  const y = Number(e.target.value);
+                  setBirthYear(y);
+                  try {
+                    localStorage.setItem('shiftyar_user_birth_year', String(y));
+                  } catch {}
+                }}
+                className="px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono font-bold text-xs"
+              >
+                {Array.from({ length: 45 }).map((_, i) => {
+                  const y = 1345 + i;
+                  return (
+                    <option key={y} value={y}>
+                      {toPersianDigits(y)}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+
+            <div className="flex items-center gap-1.5 text-xs">
+              <span className="text-slate-500">روز انتخابی:</span>
+              <select
+                value={biorhythmDay}
+                onChange={(e) => setBiorhythmDay(Number(e.target.value))}
+                className="px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono font-bold text-xs"
+              >
+                {Array.from({ length: daysInMonth }).map((_, i) => (
+                  <option key={i + 1} value={i + 1}>
+                    روز {toPersianDigits(i + 1)} {MONTH_NAMES_FA[selectedMonth - 1]}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
+
+        {/* 3 Biorhythm Pillars */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+          {/* 1. Physical Cycle */}
+          <div className="p-4 rounded-2xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-black text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
-                <Sun className="w-4 h-4 text-amber-500" />
-                <span>شیفت‌های روز و عصر</span>
+              <span className="text-xs font-bold text-rose-800 dark:text-rose-300 flex items-center gap-1.5">
+                <Flame className="w-4 h-4 text-rose-600" />
+                <span>چرخه فیزیکی (۲۳ روزه)</span>
               </span>
-              <span className="text-xs font-bold font-mono px-2 py-0.5 rounded-lg bg-amber-200/70 dark:bg-amber-900 text-amber-800 dark:text-amber-200">
-                {toPersianDigits(monthlyData.dayShiftUsefulAvg)} ساعت
+              <span className="font-mono text-sm font-black text-rose-700 dark:text-rose-400">
+                {biorhythm.physical >= 0 ? `+${toPersianDigits(biorhythm.physical)}٪` : `${toPersianDigits(biorhythm.physical)}٪`}
               </span>
             </div>
-            <p className="text-[11px] text-amber-800/80 dark:text-amber-300/80 leading-relaxed">
-              خواب شبانه طبیعی؛ حفظ ساعت خواب ثابت در ساعت ۲۳:۰۰ تا ۰۶:۳۰ بالاترین ترشح هورمون رشد و ریکاوری بافت‌ها را رقم می‌زند.
-            </p>
+            <div className="w-full bg-rose-200 dark:bg-rose-900/60 rounded-full h-2 overflow-hidden">
+              <div
+                className="bg-rose-600 h-full rounded-full transition-all duration-300"
+                style={{ width: `${Math.max(5, (biorhythm.physical + 100) / 2)}%` }}
+              />
+            </div>
+            <div className="text-[11px] text-slate-600 dark:text-slate-300">
+              {biorhythm.physical >= 20 ? (
+                <span className="text-emerald-700 dark:text-emerald-400 font-bold">💪 اوج توان عضلانی، استقامت فیزیکی و سرعت واکنش بالا</span>
+              ) : biorhythm.physical >= -20 ? (
+                <span className="text-amber-700 dark:text-amber-400 font-bold">⚠️ مرحله گذر بحرانی: احتیاط در کارهای سنگین و جابه‌جایی بار</span>
+              ) : (
+                <span className="text-rose-700 dark:text-rose-400 font-bold">🛌 فاز ریکاوری بدنی: نیاز به استراحت و خواب ترمیم بافت‌ها</span>
+              )}
+            </div>
           </div>
 
-          <div className="p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/60 space-y-2">
+          {/* 2. Emotional Cycle */}
+          <div className="p-4 rounded-2xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900/50 space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-black text-emerald-900 dark:text-emerald-200 flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-emerald-500" />
-                <span>روزهای آف و استراحت (خواب جبرانی)</span>
+              <span className="text-xs font-bold text-blue-800 dark:text-blue-300 flex items-center gap-1.5">
+                <Smile className="w-4 h-4 text-blue-600" />
+                <span>چرخه احساسی / روانی (۲۸ روزه)</span>
               </span>
-              <span className="text-xs font-bold font-mono px-2 py-0.5 rounded-lg bg-emerald-200/70 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-200">
-                {toPersianDigits(monthlyData.offDaysUsefulAvg)} ساعت
+              <span className="font-mono text-sm font-black text-blue-700 dark:text-blue-400">
+                {biorhythm.emotional >= 0 ? `+${toPersianDigits(biorhythm.emotional)}٪` : `${toPersianDigits(biorhythm.emotional)}٪`}
               </span>
             </div>
-            <p className="text-[11px] text-emerald-800/80 dark:text-emerald-300/80 leading-relaxed">
-              خواب بازسازی عمیق؛ از خوابیدن بیش از ۹.۵ ساعت خودداری کنید تا چرخه زیستی برای شیفت کاری بعد بهم نریزد.
-            </p>
+            <div className="w-full bg-blue-200 dark:bg-blue-900/60 rounded-full h-2 overflow-hidden">
+              <div
+                className="bg-blue-600 h-full rounded-full transition-all duration-300"
+                style={{ width: `${Math.max(5, (biorhythm.emotional + 100) / 2)}%` }}
+              />
+            </div>
+            <div className="text-[11px] text-slate-600 dark:text-slate-300">
+              {biorhythm.emotional >= 20 ? (
+                <span className="text-emerald-700 dark:text-emerald-400 font-bold">😊 خلق‌وخوی عالی، انگیزه کاری بالا و تعامل مثبت با همکاران</span>
+              ) : biorhythm.emotional >= -20 ? (
+                <span className="text-amber-700 dark:text-amber-400 font-bold">⚠️ حساسیت عصبی: اجتناب از تنش و استرس در پایان شیفت</span>
+              ) : (
+                <span className="text-blue-700 dark:text-blue-400 font-bold">🧘 نیاز به آرامش: اختصاص وقت به خانواده و تفریح آرام</span>
+              )}
+            </div>
+          </div>
+
+          {/* 3. Intellectual Cycle */}
+          <div className="p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/50 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                <Brain className="w-4 h-4 text-emerald-600" />
+                <span>چرخه فکری و تمرکز (۳۳ روزه)</span>
+              </span>
+              <span className="font-mono text-sm font-black text-emerald-700 dark:text-emerald-400">
+                {biorhythm.intellectual >= 0 ? `+${toPersianDigits(biorhythm.intellectual)}٪` : `${toPersianDigits(biorhythm.intellectual)}٪`}
+              </span>
+            </div>
+            <div className="w-full bg-emerald-200 dark:bg-emerald-900/60 rounded-full h-2 overflow-hidden">
+              <div
+                className="bg-emerald-600 h-full rounded-full transition-all duration-300"
+                style={{ width: `${Math.max(5, (biorhythm.intellectual + 100) / 2)}%` }}
+              />
+            </div>
+            <div className="text-[11px] text-slate-600 dark:text-slate-300">
+              {biorhythm.intellectual >= 20 ? (
+                <span className="text-emerald-700 dark:text-emerald-400 font-bold">🎯 تمرکز ذهنی حداکثری، دقت محاسباتی و تصمیم‌گیری سریع</span>
+              ) : biorhythm.intellectual >= -20 ? (
+                <span className="text-amber-700 dark:text-amber-400 font-bold">⚠️ افت نسبی تمرکز: بازبینی دوباره فرم‌ها و دستورالعمل‌های شیفت</span>
+              ) : (
+                <span className="text-indigo-700 dark:text-indigo-400 font-bold">💡 انجام کارهای روتین؛ پرهیز از تصمیم‌گیری‌های شتاب‌زده</span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Circadian Sync Insight for Selected Day */}
+        <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center gap-3">
+          <Info className="w-5 h-5 text-indigo-600 shrink-0" />
+          <div className="text-xs text-slate-700 dark:text-slate-300">
+            <strong>تطابق شیفت با بیوریتم در روز {toPersianDigits(biorhythmDay)} {MONTH_NAMES_FA[selectedMonth - 1]}: </strong>
+            {biorhythmShift?.step?.type === 'night' ? (
+              <span>این روز دارای شیفت شب است. با توجه به بیوریتم شما، توصیه می‌شود حتماً ۹۰ دقیقه قبل از شروع شیفت چرت بزنید و پس از پایان کار با عینک آفتابی به منزل بروید.</span>
+            ) : biorhythmShift?.step?.type === 'off' || !biorhythmShift?.step ? (
+              <span>این روز استراحت است. زمان طلایی برای بازگرداندن انرژی فیزیکی و جبران کمبود خواب با خواب باکیفیت و استراحت کامل.</span>
+            ) : (
+              <span>این روز شیفت روزانه است. مصرف منظم آب و صبحانه غنی از پروتئین ریتم هوشیاری شما را تا پایان ساعت کاری پایدار نگه می‌دارد.</span>
+            )}
           </div>
         </div>
       </div>
 
-      {/* 5. Daily Table & Quick Edit Modal */}
+      {/* 5. Daily Table & Filterable Cards */}
       <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
         <div className="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
           <div>
@@ -577,86 +838,172 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
               <span>ریزکارنامه روزهای ماه {MONTH_NAMES_FA[selectedMonth - 1]} {toPersianDigits(selectedYear)}</span>
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              برای ویرایش ساعات خواب مفید و غیرمفید هر روز، روی دکمه ویرایش همان روز کلیک کنید.
+              برای ثبت یا تغییر ساعات خواب، آب و کافئین، کافیست روی کارت هر روز کلیک کنید.
             </p>
           </div>
 
-          <span className="text-xs font-bold px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-            {toPersianDigits(monthlyData.loggedDaysCount)} روز اختصاصی ثبت‌شده
-          </span>
+          <div className="flex items-center gap-2 flex-wrap">
+            {/* Filter buttons */}
+            <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl text-xs">
+              <button
+                onClick={() => setDailyFilter('all')}
+                className={`px-2 py-1 rounded-lg font-bold transition cursor-pointer ${dailyFilter === 'all' ? 'bg-white dark:bg-slate-900 text-blue-600 shadow-xs' : 'text-slate-500'}`}
+              >
+                همه ({toPersianDigits(monthlyData.daysList.length)})
+              </button>
+              <button
+                onClick={() => setDailyFilter('night')}
+                className={`px-2 py-1 rounded-lg font-bold transition cursor-pointer ${dailyFilter === 'night' ? 'bg-white dark:bg-slate-900 text-indigo-600 shadow-xs' : 'text-slate-500'}`}
+              >
+                شیفت شب
+              </button>
+              <button
+                onClick={() => setDailyFilter('day')}
+                className={`px-2 py-1 rounded-lg font-bold transition cursor-pointer ${dailyFilter === 'day' ? 'bg-white dark:bg-slate-900 text-amber-600 shadow-xs' : 'text-slate-500'}`}
+              >
+                شیفت روز
+              </button>
+              <button
+                onClick={() => setDailyFilter('off')}
+                className={`px-2 py-1 rounded-lg font-bold transition cursor-pointer ${dailyFilter === 'off' ? 'bg-white dark:bg-slate-900 text-emerald-600 shadow-xs' : 'text-slate-500'}`}
+              >
+                استراحت
+              </button>
+              <button
+                onClick={() => setDailyFilter('logged')}
+                className={`px-2 py-1 rounded-lg font-bold transition cursor-pointer ${dailyFilter === 'logged' ? 'bg-white dark:bg-slate-900 text-teal-600 shadow-xs' : 'text-slate-500'}`}
+              >
+                ثبت اختصاصی ({toPersianDigits(monthlyData.loggedDaysCount)})
+              </button>
+            </div>
+          </div>
         </div>
 
         {/* Daily Roster Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-80 overflow-y-auto pr-1">
-          {monthlyData.daysList.map((d) => (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-96 overflow-y-auto pr-1">
+          {filteredDays.map((d) => (
             <div
               key={d.day}
-              className={`p-3 rounded-2xl border transition flex items-center justify-between gap-2 ${
+              onClick={() => handleOpenEditDay(d.day)}
+              className={`p-3 rounded-2xl border transition-all flex items-center justify-between gap-2 cursor-pointer hover:shadow-md hover:border-indigo-400 dark:hover:border-indigo-600 active:scale-[0.98] ${
                 d.day === today.day && selectedMonth === today.month && selectedYear === today.year
-                  ? 'bg-blue-50/80 dark:bg-blue-950/40 border-blue-300 dark:border-blue-700 ring-2 ring-blue-500/20'
+                  ? 'bg-blue-50/80 dark:bg-blue-950/40 border-blue-300 dark:border-blue-700 ring-2 ring-blue-500/30'
                   : 'bg-slate-50/70 dark:bg-slate-800/40 border-slate-200/80 dark:border-slate-800'
               }`}
             >
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
                 <div
-                  className="w-8 h-8 rounded-xl flex items-center justify-center font-mono font-black text-xs shrink-0 text-white shadow-xs"
+                  className="w-9 h-9 rounded-xl flex items-center justify-center font-mono font-black text-xs shrink-0 text-white shadow-xs"
                   style={{ backgroundColor: d.shiftColor }}
                 >
                   {toPersianDigits(d.day)}
                 </div>
-                <div>
-                  <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                    <span>{d.shiftTitle}</span>
-                    {d.isCustomLogged && (
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5 flex-wrap">
+                    <span className="truncate">{d.shiftTitle}</span>
+                    {d.isCustomLogged ? (
                       <span className="text-[9px] px-1.5 py-0.2 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 font-bold">
                         ثبت دستی
+                      </span>
+                    ) : (
+                      <span className="text-[9px] px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-500">
+                        تخمین شیفت
                       </span>
                     )}
                   </div>
                   <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2 mt-0.5">
-                    <span className="text-blue-600 dark:text-blue-400 font-mono">
+                    <span className="text-blue-600 dark:text-blue-400 font-mono font-bold">
                       خواب مفید: {toPersianDigits(d.usefulHours)}h
                     </span>
                     <span>•</span>
                     <span className="text-sky-600 font-mono">{toPersianDigits(d.waterGlasses)} لیوان آب</span>
                   </div>
+                  {d.notes && (
+                    <div className="text-[10px] text-slate-400 truncate mt-0.5 max-w-[170px]">
+                      📝 {d.notes}
+                    </div>
+                  )}
                 </div>
               </div>
 
-              <button
-                onClick={() => handleOpenEditDay(d.day)}
-                className="p-1.5 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-slate-700 rounded-xl transition cursor-pointer"
-                title="ویرایش اطلاعات خواب این روز"
-              >
+              <div className="p-2 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 rounded-xl transition">
                 <Edit3 className="w-4 h-4" />
-              </button>
+              </div>
             </div>
           ))}
         </div>
       </div>
 
-      {/* Quick Edit Day Dialog */}
+      {/* 6. Centered Modal for Editing Day Sleep & Health Log */}
       {editingDay !== null && (
-        <div className="p-5 rounded-3xl bg-indigo-50/90 dark:bg-indigo-950/60 border border-indigo-300 dark:border-indigo-700 space-y-4 animate-in fade-in duration-150">
-          <div className="flex items-center justify-between">
-            <h4 className="text-xs sm:text-sm font-black text-indigo-950 dark:text-indigo-100 flex items-center gap-2">
-              <Edit3 className="w-4 h-4 text-indigo-600" />
-              <span>ثبت و تنظیم خواب روز {toPersianDigits(editingDay)} {MONTH_NAMES_FA[selectedMonth - 1]}:</span>
-            </h4>
-            <button
-              onClick={() => setEditingDay(null)}
-              className="text-xs text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer"
-            >
-              انصراف ✕
-            </button>
-          </div>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-200">
+          <div className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-right space-y-4 p-5 sm:p-6 my-auto">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-mono font-black text-base border border-indigo-200 dark:border-indigo-800">
+                  {toPersianDigits(editingDay)}
+                </div>
+                <div>
+                  <h4 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
+                    ثبت و ویرایش کارنامه خواب و سلامت
+                  </h4>
+                  <div className="text-xs text-slate-500 dark:text-slate-400">
+                    روز {toPersianDigits(editingDay)} {MONTH_NAMES_FA[selectedMonth - 1]} {toPersianDigits(selectedYear)}
+                  </div>
+                </div>
+              </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-            {/* Useful Sleep Input */}
-            <div className="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-1.5">
+              <button
+                type="button"
+                onClick={() => setEditingDay(null)}
+                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Quick Sleep Quality Stars */}
+            <div className="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-1.5">
               <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                خواب مفید و عمیق (ساعت و دقیقه):
+                کیفیت و سرزندگی پس از بیداری:
               </label>
+              <div className="flex items-center justify-between gap-1 pt-1">
+                {[
+                  { star: 5, label: 'عالی و سرحال' },
+                  { star: 4, label: 'خوب' },
+                  { star: 3, label: 'متوسط' },
+                  { star: 2, label: 'کسل' },
+                  { star: 1, label: 'بی‌خوابی' },
+                ].map((item) => (
+                  <button
+                    key={item.star}
+                    type="button"
+                    onClick={() => setEditQuality(item.star)}
+                    className={`flex-1 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex flex-col items-center gap-0.5 ${
+                      editQuality === item.star
+                        ? 'bg-amber-500 text-white shadow-md shadow-amber-500/20 ring-2 ring-amber-400'
+                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    <span>★ {toPersianDigits(item.star)}</span>
+                    <span className="text-[10px] font-normal">{item.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Useful Sleep Inputs & Presets */}
+            <div className="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
+                  خواب مفید و عمیق (ساعت و دقیقه):
+                </label>
+                <span className="text-xs font-bold text-blue-600 dark:text-blue-400 font-mono">
+                  {toPersianDigits(editUsefulHours)} ساعت و {toPersianDigits(editUsefulMinutes)} دقیقه
+                </span>
+              </div>
+
               <div className="flex items-center gap-2">
                 <input
                   type="number"
@@ -664,7 +1011,7 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
                   max="16"
                   value={editUsefulHours}
                   onChange={(e) => setEditUsefulHours(Math.max(0, parseInt(e.target.value) || 0))}
-                  className="w-16 px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono font-bold text-center text-sm"
+                  className="w-20 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono font-bold text-center text-sm"
                 />
                 <span className="text-xs text-slate-500">ساعت</span>
                 <input
@@ -674,17 +1021,45 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
                   step="15"
                   value={editUsefulMinutes}
                   onChange={(e) => setEditUsefulMinutes(Math.max(0, Math.min(59, parseInt(e.target.value) || 0)))}
-                  className="w-16 px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono font-bold text-center text-sm"
+                  className="w-20 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono font-bold text-center text-sm"
                 />
                 <span className="text-xs text-slate-500">دقیقه</span>
               </div>
+
+              {/* Useful Sleep Quick Presets */}
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {[
+                  { label: '۴.۵ ساعت (۳ چرخه)', h: 4, m: 30 },
+                  { label: '۶ ساعت (۴ چرخه)', h: 6, m: 0 },
+                  { label: '۷.۵ ساعت (۵ چرخه)', h: 7, m: 30 },
+                  { label: '۹ ساعت (۶ چرخه)', h: 9, m: 0 },
+                ].map((preset, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => {
+                      setEditUsefulHours(preset.h);
+                      setEditUsefulMinutes(preset.m);
+                    }}
+                    className="px-2 py-1 rounded-lg text-[10px] font-bold bg-white dark:bg-slate-900 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 transition cursor-pointer"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            {/* Disturbed Sleep Input */}
-            <div className="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-1.5">
-              <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                خواب مقطع یا بی‌کیفیت (ساعت و دقیقه):
-              </label>
+            {/* Disturbed Sleep Inputs */}
+            <div className="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
+                  خواب مقطع یا بی‌کیفیت (ساعت و دقیقه):
+                </label>
+                <span className="text-xs font-bold text-amber-600 dark:text-amber-400 font-mono">
+                  {toPersianDigits(editDisturbedHours)} ساعت و {toPersianDigits(editDisturbedMinutes)} دقیقه
+                </span>
+              </div>
+
               <div className="flex items-center gap-2">
                 <input
                   type="number"
@@ -692,7 +1067,7 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
                   max="10"
                   value={editDisturbedHours}
                   onChange={(e) => setEditDisturbedHours(Math.max(0, parseInt(e.target.value) || 0))}
-                  className="w-16 px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono font-bold text-center text-sm"
+                  className="w-20 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono font-bold text-center text-sm"
                 />
                 <span className="text-xs text-slate-500">ساعت</span>
                 <input
@@ -702,56 +1077,146 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
                   step="15"
                   value={editDisturbedMinutes}
                   onChange={(e) => setEditDisturbedMinutes(Math.max(0, Math.min(59, parseInt(e.target.value) || 0)))}
-                  className="w-16 px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono font-bold text-center text-sm"
+                  className="w-20 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono font-bold text-center text-sm"
                 />
                 <span className="text-xs text-slate-500">دقیقه</span>
               </div>
-            </div>
 
-            {/* Quality Rating */}
-            <div className="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-1.5">
-              <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                کیفیت و سرزندگی بعد از بیداری:
-              </label>
-              <div className="flex items-center gap-1 pt-1">
-                {[1, 2, 3, 4, 5].map((star) => (
+              {/* Presets */}
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {[
+                  { label: 'بدون بیداری (۰)', h: 0, m: 0 },
+                  { label: '۳۰ دقیقه', h: 0, m: 30 },
+                  { label: '۱ ساعت', h: 1, m: 0 },
+                  { label: '۱.۵ ساعت', h: 1, m: 30 },
+                ].map((preset, idx) => (
                   <button
-                    key={star}
+                    key={idx}
                     type="button"
-                    onClick={() => setEditQuality(star)}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
-                      editQuality >= star
-                        ? 'bg-amber-500 text-white shadow-xs'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
-                    }`}
+                    onClick={() => {
+                      setEditDisturbedHours(preset.h);
+                      setEditDisturbedMinutes(preset.m);
+                    }}
+                    className="px-2 py-1 rounded-lg text-[10px] font-bold bg-white dark:bg-slate-900 hover:bg-amber-50 dark:hover:bg-amber-950/50 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 transition cursor-pointer"
                   >
-                    ★ {toPersianDigits(star)}
+                    {preset.label}
                   </button>
                 ))}
               </div>
             </div>
-          </div>
 
-          <div className="flex items-center justify-between pt-1">
-            {saveSuccessMsg ? (
-              <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                <CheckCircle2 className="w-4 h-4" />
-                <span>{saveSuccessMsg}</span>
-              </span>
-            ) : <div />}
+            {/* Hydration & Caffeine for that day */}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="bg-slate-50 dark:bg-slate-800/60 p-3 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-1.5">
+                <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1">
+                  <Droplets className="w-3.5 h-3.5 text-sky-500" />
+                  <span>آب مصرفی این روز:</span>
+                </label>
+                <div className="flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => setEditWaterGlasses(Math.max(0, editWaterGlasses - 1))}
+                    className="w-7 h-7 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 font-bold cursor-pointer"
+                  >
+                    -
+                  </button>
+                  <span className="font-mono font-bold text-sm text-sky-600">
+                    {toPersianDigits(editWaterGlasses)} لیوان
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setEditWaterGlasses(editWaterGlasses + 1)}
+                    className="w-7 h-7 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 font-bold cursor-pointer"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
 
-            <button
-              onClick={handleSaveDayLog}
-              className="px-6 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shadow-md shadow-indigo-600/20"
-            >
-              <Save className="w-4 h-4" />
-              <span>ذخیره در کارنامه سلامت</span>
-            </button>
+              <div className="bg-slate-50 dark:bg-slate-800/60 p-3 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-1.5">
+                <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1">
+                  <Coffee className="w-3.5 h-3.5 text-amber-600" />
+                  <span>چای یا قهوه:</span>
+                </label>
+                <div className="flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => setEditCaffeineCups(Math.max(0, editCaffeineCups - 1))}
+                    className="w-7 h-7 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 font-bold cursor-pointer"
+                  >
+                    -
+                  </button>
+                  <span className="font-mono font-bold text-sm text-amber-700 dark:text-amber-400">
+                    {toPersianDigits(editCaffeineCups)} فنجان
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setEditCaffeineCups(editCaffeineCups + 1)}
+                    className="w-7 h-7 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 font-bold cursor-pointer"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Note Input */}
+            <div className="space-y-1">
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
+                یادداشت یا احساس بعد از شیفت:
+              </label>
+              <input
+                type="text"
+                value={editNotes}
+                onChange={(e) => setEditNotes(e.target.value)}
+                placeholder="مثلاً: شیفت شب سنگین بود، بعد از ظهر ۱ ساعت چرت زدم..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+              />
+            </div>
+
+            {/* Success Toast / Feedback */}
+            {saveToast && (
+              <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-xs font-bold flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{saveToast}</span>
+              </div>
+            )}
+
+            {/* Modal Actions */}
+            <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={handleResetDayLog}
+                className="px-3 py-2 rounded-xl text-xs font-bold text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition cursor-pointer flex items-center gap-1"
+                title="حذف ثبت دستی و بازگشت به مقدار پیش‌فرض شیفت"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>بازنشانی به پیش‌فرض</span>
+              </button>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingDay(null)}
+                  className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                >
+                  انصراف
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveDayLog}
+                  className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shadow-md shadow-indigo-600/20 active:scale-95"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>ذخیره در کارنامه سلامت</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
 
-      {/* 6. Medical & Biological Tips for Shift Workers */}
+      {/* 7. Medical & Biological Tips for Shift Workers */}
       <div className="p-4 sm:p-5 rounded-3xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-2.5">
         <h4 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
           <Sparkles className="w-4 h-4 text-amber-500" />

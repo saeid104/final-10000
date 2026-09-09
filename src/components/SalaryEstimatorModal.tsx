@@ -94,14 +94,20 @@ const PRESET_SUGGESTIONS = [
 export function parseFlexibleNumber(value: string | number | undefined | null): number {
   if (value === undefined || value === null) return 0;
   if (typeof value === 'number') return isNaN(value) ? 0 : value;
-  const str = String(value).trim();
+  let str = String(value).trim();
   if (!str) return 0;
   const persianDigits = [/۰/g, /۱/g, /۲/g, /۳/g, /۴/g, /۵/g, /۶/g, /۷/g, /۸/g, /۹/g];
   const arabicDigits = [/٠/g, /١/g, /٢/g, /٣/g, /٤/g, /٥/g, /٦/g, /٧/g, /٨/g, /٩/g];
-  let clean = str.replace(/[,،]/g, '');
   for (let i = 0; i < 10; i++) {
-    clean = clean.replace(persianDigits[i], String(i)).replace(arabicDigits[i], String(i));
+    str = str.replace(persianDigits[i], String(i)).replace(arabicDigits[i], String(i));
   }
+  let clean = str.replace(/[,،٬]/g, '');
+  // اگر کاربر از نقطه به عنوان جداکننده سه‌رقمی استفاده کرده بود (مثلاً 12.000.000)
+  if ((clean.match(/\./g) || []).length > 1) {
+    clean = clean.replace(/\./g, '');
+  }
+  // پاکسازی هرگونه نقطه تنها یا در ابتدا و انتهای ورودی
+  clean = clean.replace(/^\.+|\.+$/g, '');
   const parsed = parseFloat(clean);
   return isNaN(parsed) ? 0 : parsed;
 }
@@ -768,22 +774,46 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                 <label className="font-black text-slate-800 dark:text-slate-200 text-xs">
                   حقوق پایه ماهانه (تومان):
                 </label>
-                <span className="text-[10px] text-slate-400 font-mono">
-                  {toPersianDigits(baseSalary.toLocaleString('fa-IR'))} تومان
-                </span>
+                {baseSalary > 0 ? (
+                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold font-mono">
+                    {toPersianDigits(baseSalary.toLocaleString('fa-IR'))} تومان
+                  </span>
+                ) : (
+                  <span className="text-[10px] text-slate-400 font-sans">
+                    (مبلغ را وارد کنید)
+                  </span>
+                )}
               </div>
-              <input
-                type="text"
-                inputMode="numeric"
-                value={baseSalaryInput}
-                onChange={(e) => setBaseSalaryInput(e.target.value)}
-                placeholder="مثلاً: 12000000"
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono text-sm font-black text-emerald-700 dark:text-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              />
+              <div className="relative flex items-center">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  dir="ltr"
+                  value={baseSalaryInput}
+                  onChange={(e) => {
+                    const cleaned = e.target.value.replace(/^\./, '');
+                    setBaseSalaryInput(cleaned);
+                  }}
+                  placeholder="مثلاً: 12000000"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono text-sm font-black text-emerald-700 dark:text-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 pl-8"
+                />
+                {baseSalaryInput && (
+                  <button
+                    type="button"
+                    onClick={() => setBaseSalaryInput('')}
+                    className="absolute left-2.5 text-xs text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-full cursor-pointer transition hover:bg-slate-100 dark:hover:bg-slate-800"
+                    title="پاک کردن کامل مبلغ"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
               <div className="flex items-center justify-between text-[10px] text-slate-500 pt-1">
                 <span>مزد هر ساعت عادی (÷ {toPersianDigits(monthlyDutyHours)} ساعت):</span>
                 <span className="font-bold text-slate-700 dark:text-slate-300 font-mono">
-                  {toPersianDigits(calculations.hourlyBaseRate.toLocaleString('fa-IR'))} تومان
+                  {baseSalary > 0
+                    ? `${toPersianDigits(calculations.hourlyBaseRate.toLocaleString('fa-IR'))} تومان`
+                    : '۰ تومان'}
                 </span>
               </div>
             </div>

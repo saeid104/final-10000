@@ -26,11 +26,13 @@ import {
   getTodayJalali,
 } from '../utils/jalali';
 import { exportElementToPdf } from '../utils/pdfGenerator';
+import { resolveSwapPersonName, resolveSubstituteName } from '../utils/profileNameResolver';
 
 interface LeaveBalanceTrackerProps {
   activeProfile: ShiftProfile;
   dayOverrides: DayOverride[];
   currentYear: number;
+  allProfiles?: ShiftProfile[];
   onSelectEvent?: (override: DayOverride) => void;
   onOpenFullReport?: () => void;
 }
@@ -39,6 +41,7 @@ export const LeaveBalanceTracker: React.FC<LeaveBalanceTrackerProps> = ({
   activeProfile,
   dayOverrides,
   currentYear,
+  allProfiles,
   onSelectEvent,
   onOpenFullReport,
 }) => {
@@ -423,13 +426,13 @@ export const LeaveBalanceTracker: React.FC<LeaveBalanceTrackerProps> = ({
                               {item.type === 'leave' && (
                                 <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-pink-100 dark:bg-pink-900/40 text-pink-700 dark:text-pink-300">
                                   ✈️ مرخصی {item.leaveType === 'sick' ? 'استعلاجی' : item.leaveType === 'hourly' ? `ساعتی (${toPersianDigits(item.hourlyLeaveHours || 2)} س)` : 'استحقاقی'}
-                                  {item.hasSubstitute && item.substituteName && ` (جانشین: ${item.substituteName})`}
+                                  {item.hasSubstitute && ` (جانشین: ${resolveSubstituteName(item, allProfiles)})`}
                                   {!item.hasSubstitute && item.leaveType !== 'hourly' && ' (بدون جانشین)'}
                                 </span>
                               )}
                               {item.type === 'swap' && (
                                 <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300">
-                                  🔄 جابجایی با {item.swapPerson || 'همکار'}
+                                  🔄 جابجایی با {resolveSwapPersonName(item, allProfiles)}
                                 </span>
                               )}
                               {item.type === 'overtime' && (

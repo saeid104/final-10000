@@ -59,6 +59,7 @@ import { SupervisorPlanningCalendar } from './components/SupervisorPlanningCalen
 import { VipUpgradeModal } from './components/VipUpgradeModal';
 import { SalaryEstimatorModal } from './components/SalaryEstimatorModal';
 import { initGlobalBackButtonManager } from './utils/backButtonManager';
+import { reconcileOverridesWithProfiles, cascadeProfileRename } from './utils/profileNameResolver';
 import shiftyarAppIcon from './assets/images/shiftyar_app_icon_1787826513661.jpg';
 
 const STORAGE_SHIFTS_KEY = 'shiftyar_shifts_v1';
@@ -181,17 +182,28 @@ export default function App() {
         loadInitialSampleData();
       }
 
+      let loadedProfiles = DEFAULT_PROFILES;
       const savedProfiles = localStorage.getItem(STORAGE_PROFILES_KEY);
       if (savedProfiles) {
         const parsedProfiles = JSON.parse(savedProfiles);
         if (Array.isArray(parsedProfiles) && parsedProfiles.length > 0) {
+          loadedProfiles = parsedProfiles;
           setProfiles(parsedProfiles);
         }
       }
 
       const savedOverrides = localStorage.getItem(STORAGE_OVERRIDES_KEY);
       if (savedOverrides) {
-        setDayOverrides(JSON.parse(savedOverrides));
+        const parsedOverrides = JSON.parse(savedOverrides);
+        if (Array.isArray(parsedOverrides)) {
+          const reconciled = reconcileOverridesWithProfiles(parsedOverrides, loadedProfiles);
+          setDayOverrides(reconciled);
+          if (reconciled !== parsedOverrides) {
+            try {
+              localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(reconciled));
+            } catch {}
+          }
+        }
       }
 
       const savedTransitExpenses = localStorage.getItem(STORAGE_TRANSIT_EXPENSES_KEY);
@@ -242,7 +254,8 @@ export default function App() {
 
   // Sync profiles
   const handleSaveProfile = (profile: ShiftProfile) => {
-    const exists = profiles.some((p) => p.id === profile.id);
+    const oldProfile = profiles.find((p) => p.id === profile.id);
+    const exists = !!oldProfile;
     let updated: ShiftProfile[];
     if (exists) {
       updated = profiles.map((p) => (p.id === profile.id ? profile : p));
@@ -251,12 +264,30 @@ export default function App() {
     }
     setProfiles(updated);
     setActiveProfileId(profile.id);
+    handleUpdateSettings({ activeProfileId: profile.id });
     try {
       localStorage.setItem(STORAGE_PROFILES_KEY, JSON.stringify(updated));
     } catch (e) {
       console.error('Failed to save profiles:', e);
     }
-    showToast(`الگوی «${profile.name}» با موفقیت ذخیره شد.`);
+
+    // Cascade name changes across all registered day overrides (swaps, substitutes, overtime)
+    if (oldProfile) {
+      setDayOverrides((prevOverrides) => {
+        const cascaded = cascadeProfileRename(oldProfile, profile, prevOverrides);
+        if (cascaded !== prevOverrides) {
+          try {
+            localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(cascaded));
+          } catch (e) {
+            console.error('Failed to save cascaded overrides:', e);
+          }
+          return cascaded;
+        }
+        return prevOverrides;
+      });
+    }
+
+    showToast(`الگوی «${profile.personName || profile.name}» با موفقیت ذخیره شد.`);
   };
 
   const handleDeleteProfile = (profileId: string) => {

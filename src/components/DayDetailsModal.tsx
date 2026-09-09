@@ -36,6 +36,7 @@ import {
   getPatternSummaryLabel,
 } from '../utils/patternEngine';
 import { useModalBackButton } from '../utils/backButtonManager';
+import { resolveSwapPersonName, resolveSubstituteName } from '../utils/profileNameResolver';
 
 interface DayDetailsModalProps {
   isOpen: boolean;
@@ -116,12 +117,48 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
     setLeaveType(currentOverride?.leaveType || 'annual');
     setHourlyLeaveHours(currentOverride?.hourlyLeaveHours || 2);
     setHasSubstitute(currentOverride?.hasSubstitute ?? false);
-    setSubstituteName(currentOverride?.substituteName || '');
-    setSelectedSubstituteProfileId(currentOverride?.substituteProfileId || null);
 
-    // Swap values
-    setSwapPerson(currentOverride?.swapPerson || '');
-    setSelectedColleagueProfileId(currentOverride?.swapPartnerProfileId || null);
+    // Dynamically resolve substitute name and profile ID from allProfiles
+    let initialSubName = currentOverride?.substituteName || '';
+    let initialSubProfileId = currentOverride?.substituteProfileId || null;
+    if (initialSubProfileId) {
+      const p = allProfiles.find((x) => x.id === initialSubProfileId);
+      if (p) initialSubName = p.personName?.trim() || p.name?.trim() || '';
+    } else if (initialSubName) {
+      const p = allProfiles.find(
+        (x) =>
+          x.id === initialSubName ||
+          (x.personName && x.personName.trim() === initialSubName.trim()) ||
+          (x.name && x.name.trim() === initialSubName.trim())
+      );
+      if (p) {
+        initialSubProfileId = p.id;
+        initialSubName = p.personName?.trim() || p.name?.trim() || initialSubName;
+      }
+    }
+    setSubstituteName(initialSubName);
+    setSelectedSubstituteProfileId(initialSubProfileId);
+
+    // Swap values - Dynamically resolve partner colleague name and profile ID
+    let initialSwapName = currentOverride?.swapPerson || '';
+    let initialSwapProfileId = currentOverride?.swapPartnerProfileId || null;
+    if (initialSwapProfileId) {
+      const p = allProfiles.find((x) => x.id === initialSwapProfileId);
+      if (p) initialSwapName = p.personName?.trim() || p.name?.trim() || '';
+    } else if (initialSwapName) {
+      const p = allProfiles.find(
+        (x) =>
+          x.id === initialSwapName ||
+          (x.personName && x.personName.trim() === initialSwapName.trim()) ||
+          (x.name && x.name.trim() === initialSwapName.trim())
+      );
+      if (p) {
+        initialSwapProfileId = p.id;
+        initialSwapName = p.personName?.trim() || p.name?.trim() || initialSwapName;
+      }
+    }
+    setSwapPerson(initialSwapName);
+    setSelectedColleagueProfileId(initialSwapProfileId);
     setSwapStartTime(currentOverride?.startTime || '07:00');
     setSwapEndTime(currentOverride?.endTime || '19:00');
 
@@ -516,16 +553,16 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                 {resolved.override.type === 'leave' && (
                   <div>
                     ✈️ مرخصی {resolved.override.leaveType === 'sick' ? 'استعلاجی' : 'استحقاقی'} ثبت شده است.
-                    {resolved.override.hasSubstitute && resolved.override.substituteName && (
+                    {resolved.override.hasSubstitute && (
                       <span className="block text-[10px] opacity-95">
-                        جانشین: {resolved.override.substituteName}
+                        جانشین: {resolveSubstituteName(resolved.override, allProfiles)}
                       </span>
                     )}
                   </div>
                 )}
                 {resolved.override.type === 'swap' && (
                   <div>
-                    🔄 جابجایی شیفت با <strong>{resolved.override.swapPerson || 'همکار'}</strong> ثبت شده است.
+                    🔄 جابجایی شیفت با <strong>{resolveSwapPersonName(resolved.override, allProfiles)}</strong> ثبت شده است.
                   </div>
                 )}
                 {resolved.override.type === 'overtime' && (

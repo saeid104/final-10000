@@ -573,6 +573,7 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
       {/* Modals */}
       {isPatternModalOpen && (
         <PatternEditorModal
+          key={editingProfile ? editingProfile.id : 'new-profile'}
           isOpen={isPatternModalOpen}
           onClose={() => {
             setIsPatternModalOpen(false);

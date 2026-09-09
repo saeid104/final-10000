@@ -26,6 +26,7 @@ import {
 import { shareOrDownloadFile, downloadImageFile } from '../utils/fileDownloader';
 import { exportElementToPdf } from '../utils/pdfGenerator';
 import html2canvas from 'html2canvas';
+import { resolveSwapPersonName, resolveSubstituteName } from '../utils/profileNameResolver';
 
 interface SwapsReportModalProps {
   isOpen: boolean;
@@ -34,6 +35,7 @@ interface SwapsReportModalProps {
   dayOverrides: DayOverride[];
   currentYear: number;
   currentMonth: number;
+  allProfiles?: ShiftProfile[];
 }
 
 export const SwapsReportModal: React.FC<SwapsReportModalProps> = ({
@@ -43,6 +45,7 @@ export const SwapsReportModal: React.FC<SwapsReportModalProps> = ({
   dayOverrides,
   currentYear,
   currentMonth,
+  allProfiles,
 }) => {
   const [reportScope, setReportScope] = useState<'month' | 'year'>('month');
   const [filterType, setFilterType] = useState<'all' | 'swap' | 'leave' | 'overtime' | 'hourly_work'>('all');
@@ -148,7 +151,7 @@ export const SwapsReportModal: React.FC<SwapsReportModalProps> = ({
               : item.swapDirection === 'take_shift'
               ? 'من بجای همکار رفتم'
               : 'همکار بجای من آمد';
-          text += `   🔄 جابجایی: ${item.swapPerson || 'همکار'} (${dir})\n`;
+          text += `   🔄 جابجایی: ${resolveSwapPersonName(item, allProfiles)} (${dir})\n`;
           if (item.shiftTitle) text += `   شیفت: ${item.shiftTitle}\n`;
         } else if (item.type === 'leave') {
           const lType =
@@ -452,7 +455,7 @@ export const SwapsReportModal: React.FC<SwapsReportModalProps> = ({
                             <td className="p-2.5">
                               {item.type === 'swap' && (
                                 <span className="font-bold text-slate-800">
-                                  {item.swapPerson || 'همکار'} ({item.swapDirection === 'take_shift' ? 'من بجای همکار' : item.swapDirection === 'give_shift' ? 'همکار بجای من' : 'متقابل'})
+                                  {resolveSwapPersonName(item, allProfiles)} ({item.swapDirection === 'take_shift' ? 'من بجای همکار' : item.swapDirection === 'give_shift' ? 'همکار بجای من' : 'متقابل'})
                                 </span>
                               )}
                               {item.type === 'leave' && (

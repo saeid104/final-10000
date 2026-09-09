@@ -33,6 +33,7 @@ import { DayDetailsModal } from './DayDetailsModal';
 import { LeaveBalanceTracker } from './LeaveBalanceTracker';
 import { SwapsReportModal } from './SwapsReportModal';
 import { getPatternSummaryLabel, arePatternsEqual, resolveShiftForDate } from '../utils/patternEngine';
+import { resolveSwapPersonName, resolveSubstituteName } from '../utils/profileNameResolver';
 
 interface SwapsAndLeavesTabProps {
   profiles: ShiftProfile[];
@@ -509,13 +510,13 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
                         }`}
                       >
                         {dayOverride.type === 'leave'
-                          ? `✈️ مرخصی ${dayOverride.hasSubstitute ? '(با جانشین)' : '(بدون جانشین)'}`
+                          ? `✈️ مرخصی ${dayOverride.hasSubstitute ? `(جانشین: ${resolveSubstituteName(dayOverride, profiles)})` : '(بدون جانشین)'}`
                           : isOvertimeTake
-                          ? `⚡ اضافه‌کار (بجای ${dayOverride.swapPerson || 'همکار'})`
+                          ? `⚡ اضافه‌کار (بجای ${resolveSwapPersonName(dayOverride, profiles)})`
                           : isGiveShiftOff
-                          ? `🏖️ آف جابجایی (${dayOverride.swapPerson ? `بجای من: ${dayOverride.swapPerson}` : 'استراحت'})`
+                          ? `🏖️ آف جابجایی (بجای من: ${resolveSwapPersonName(dayOverride, profiles)})`
                           : dayOverride.type === 'swap'
-                          ? `🔄 جابجایی: ${dayOverride.swapPerson || 'همکار'}`
+                          ? `🔄 جابجایی: ${resolveSwapPersonName(dayOverride, profiles)}`
                           : '📝 یادداشت'}
                       </div>
 
@@ -631,24 +632,25 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
                         {item.type === 'leave' && (
                           <span className="px-2.5 py-0.5 rounded-xl bg-pink-100 dark:bg-pink-950/60 text-pink-700 dark:text-pink-300 font-bold text-[11px] border border-pink-200 dark:border-pink-800">
                             مرخصی {item.leaveType === 'sick' ? 'استعلاجی' : item.leaveType === 'unpaid' ? 'بدون حقوق' : 'استحقاقی'}
+                            {item.hasSubstitute && ` (جانشین: ${resolveSubstituteName(item, profiles)})`}
                           </span>
                         )}
 
                         {isOvertimeTake && (
                           <span className="px-2.5 py-0.5 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 font-black text-[11px] border border-amber-300 dark:border-amber-700">
-                            ⚡ اضافه‌کار بجای {item.swapPerson || 'همکار'} ({toPersianDigits(item.overtimeHours || 12)} ساعت)
+                            ⚡ اضافه‌کار بجای {resolveSwapPersonName(item, profiles)} ({toPersianDigits(item.overtimeHours || 12)} ساعت)
                           </span>
                         )}
 
                         {isGiveShiftOff && (
                           <span className="px-2.5 py-0.5 rounded-xl bg-sky-100 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 font-bold text-[11px] border border-sky-200 dark:border-sky-800">
-                            🏖️ آف جابجایی (حضور همکار: {item.swapPerson || 'همکار'})
+                            🏖️ آف جابجایی (حضور همکار: {resolveSwapPersonName(item, profiles)})
                           </span>
                         )}
 
                         {!isOvertimeTake && !isGiveShiftOff && item.type === 'swap' && (
                           <span className="px-2.5 py-0.5 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 font-bold text-[11px] border border-amber-200 dark:border-amber-800">
-                            🔄 جابجایی با {item.swapPerson || 'همکار'}
+                            🔄 جابجایی با {resolveSwapPersonName(item, profiles)}
                           </span>
                         )}
                       </div>
@@ -714,6 +716,7 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
         activeProfile={activeProfile}
         dayOverrides={dayOverrides}
         currentYear={today.year}
+        allProfiles={profiles}
         onSelectEvent={(override) => handleEdit(override)}
         onOpenFullReport={() => setIsReportModalOpen(true)}
       />
@@ -727,6 +730,7 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
           dayOverrides={dayOverrides}
           currentYear={selectedYear}
           currentMonth={selectedMonth}
+          allProfiles={profiles}
         />
       )}
 

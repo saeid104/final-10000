@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   Save,
@@ -128,6 +128,81 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
           },
         ]
   );
+
+  // Synchronize state whenever initialProfile changes or modal opens
+  useEffect(() => {
+    if (initialProfile) {
+      setPersonName(initialProfile.personName || '');
+      setProfileName(initialProfile.name || (initialProfile.personName ? `شیفت ${initialProfile.personName}` : 'الگوی شیفت من'));
+      setCompanyName(initialProfile.companyName || '');
+      setProfileColor(initialProfile.color || '#10b981');
+      setStartYear(initialProfile.startYear || today.year);
+      setStartMonth(initialProfile.startMonth || today.month);
+      setStartDay(initialProfile.startDay || today.day);
+      setCalNavYear(initialProfile.startYear || today.year);
+      setCalNavMonth(initialProfile.startMonth || today.month);
+      if (initialProfile.patternSteps && initialProfile.patternSteps.length > 0) {
+        setSteps(initialProfile.patternSteps);
+      }
+    } else {
+      setPersonName('');
+      setProfileName('الگوی شیفت من');
+      setCompanyName('');
+      setProfileColor('#10b981');
+      setStartYear(today.year);
+      setStartMonth(today.month);
+      setStartDay(today.day);
+      setCalNavYear(today.year);
+      setCalNavMonth(today.month);
+      setSteps([
+        {
+          id: 's1',
+          title: 'روزکار (۱۲س)',
+          type: 'day',
+          durationDays: 2,
+          startTime: '07:00',
+          endTime: '19:00',
+          color: '#10b981',
+        },
+        {
+          id: 's2',
+          title: 'شب‌کار (۱۲س)',
+          type: 'night',
+          durationDays: 2,
+          startTime: '19:00',
+          endTime: '07:00',
+          color: '#4f46e5',
+        },
+        {
+          id: 's3',
+          title: 'استراحت (آف)',
+          type: 'off',
+          durationDays: 4,
+          startTime: '',
+          endTime: '',
+          color: '#06b6d4',
+        },
+      ]);
+    }
+  }, [initialProfile, isOpen]);
+
+  // Synchronizes profile title when user edits person name
+  const handlePersonNameChange = (val: string) => {
+    setPersonName(val);
+    const oldPName = initialProfile?.personName?.trim() || '';
+    if (
+      !profileName.trim() ||
+      profileName === 'الگوی شیفت من' ||
+      profileName.startsWith('شیفت ') ||
+      (oldPName && profileName.includes(oldPName))
+    ) {
+      if (oldPName && profileName.includes(oldPName)) {
+        setProfileName(profileName.replaceAll(oldPName, val.trim()));
+      } else {
+        setProfileName(val.trim() ? `شیفت ${val.trim()}` : 'الگوی شیفت من');
+      }
+    }
+  };
 
   const [saveAsQuickPreset, setSaveAsQuickPreset] = useState(true);
   const [presetList, setPresetList] = useState(getAllPresetTemplates());
@@ -364,7 +439,8 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!personName.trim()) {
+    const finalPersonName = personName.trim();
+    if (!finalPersonName) {
       alert('لطفاً نام شخص یا دارنده الگو را وارد کنید.');
       return;
     }
@@ -375,13 +451,20 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
 
     // Automatically check if pattern is unique and add it to quick presets list
     if (saveAsQuickPreset) {
-      autoRegisterPatternIfNew(personName || profileName, steps);
+      autoRegisterPatternIfNew(finalPersonName || profileName, steps);
+    }
+
+    let finalProfileName = profileName.trim();
+    if (!finalProfileName || finalProfileName === 'الگوی شیفت من') {
+      finalProfileName = `شیفت ${finalPersonName}`;
+    } else if (initialProfile?.personName && finalProfileName.includes(initialProfile.personName)) {
+      finalProfileName = finalProfileName.replaceAll(initialProfile.personName, finalPersonName);
     }
 
     const savedProfile: ShiftProfile = {
       id: initialProfile?.id || `profile-${Date.now()}`,
-      name: profileName || `شیفت ${personName.trim()}`,
-      personName: personName.trim(),
+      name: finalProfileName,
+      personName: finalPersonName,
       companyName: companyName.trim(),
       isSelf: initialProfile?.isSelf ?? false,
       color: profileColor,
@@ -668,7 +751,7 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
                 type="text"
                 required
                 value={personName}
-                onChange={(e) => setPersonName(e.target.value)}
+                onChange={(e) => handlePersonNameChange(e.target.value)}
                 placeholder="مثلاً: سعید اسکندری / علی"
                 className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold"
               />

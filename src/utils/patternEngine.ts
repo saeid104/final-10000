@@ -480,19 +480,21 @@ export function resolveShiftForDate(
   targetDate: JalaliDateObj,
   overrides: DayOverride[] = []
 ): ResolvedDayShift {
-  const gStart = jalaliToGregorian(
-    profile.startYear,
-    profile.startMonth,
-    profile.startDay
-  );
-  const gTarget = jalaliToGregorian(
-    targetDate.year,
-    targetDate.month,
-    targetDate.day
-  );
+  const startY = Number(profile?.startYear) || 1404;
+  const startM = Number(profile?.startMonth) || 1;
+  const startD = Number(profile?.startDay) || 1;
 
-  const diffTime = gTarget.getTime() - gStart.getTime();
-  const daysDiff = Math.round(diffTime / (1000 * 60 * 60 * 24));
+  const targetY = Number(targetDate?.year) || startY;
+  const targetM = Number(targetDate?.month) || 1;
+  const targetD = Number(targetDate?.day) || 1;
+
+  const gStart = jalaliToGregorian(startY, startM, startD);
+  const gTarget = jalaliToGregorian(targetY, targetM, targetD);
+
+  // Use UTC to completely eliminate Daylight Saving Time and timezone offset discrepancies
+  const gStartUtc = Date.UTC(gStart.getFullYear(), gStart.getMonth(), gStart.getDate());
+  const gTargetUtc = Date.UTC(gTarget.getFullYear(), gTarget.getMonth(), gTarget.getDate());
+  const daysDiff = Math.round((gTargetUtc - gStartUtc) / (1000 * 60 * 60 * 24));
 
   const flatSteps = flattenPatternSteps(profile.patternSteps);
   const cycleLength = flatSteps.length || 1;
@@ -500,15 +502,23 @@ export function resolveShiftForDate(
   // Normalized modulo supporting past and future dates
   const rawIdx = daysDiff % cycleLength;
   const normalizedIdx = (rawIdx + cycleLength) % cycleLength;
-  const baseStep = flatSteps[normalizedIdx] || profile.patternSteps[0];
+  const baseStep = flatSteps[normalizedIdx] || profile.patternSteps[0] || {
+    id: 'fallback',
+    title: 'روزکار',
+    type: 'day',
+    durationDays: 1,
+    startTime: '07:00',
+    endTime: '19:00',
+    color: '#10b981',
+  };
 
   // Find any specific DayOverride
   const override = overrides.find(
     (o) =>
       o.profileId === profile.id &&
-      o.jalaliYear === targetDate.year &&
-      o.jalaliMonth === targetDate.month &&
-      o.jalaliDay === targetDate.day
+      Number(o.jalaliYear) === targetY &&
+      Number(o.jalaliMonth) === targetM &&
+      Number(o.jalaliDay) === targetD
   );
 
   let displayTitle = baseStep.title;

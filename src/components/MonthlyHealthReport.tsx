@@ -104,7 +104,34 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
       return 1370;
     }
   });
+  const [birthMonth, setBirthMonth] = useState<number>(() => {
+    try {
+      const saved = localStorage.getItem('shiftyar_user_birth_month');
+      return saved ? parseInt(saved) || 1 : 1;
+    } catch {
+      return 1;
+    }
+  });
+  const [birthDay, setBirthDay] = useState<number>(() => {
+    try {
+      const saved = localStorage.getItem('shiftyar_user_birth_day');
+      return saved ? parseInt(saved) || 1 : 1;
+    } catch {
+      return 1;
+    }
+  });
   const [biorhythmDay, setBiorhythmDay] = useState<number>(today.day);
+
+  const daysInBirthMonth = useMemo(
+    () => getDaysInMonth(birthMonth, birthYear),
+    [birthMonth, birthYear]
+  );
+
+  useEffect(() => {
+    if (birthDay > daysInBirthMonth) {
+      setBirthDay(daysInBirthMonth);
+    }
+  }, [daysInBirthMonth, birthDay]);
 
   // Trigger re-render when local storage updates
   const [refreshKey, setRefreshKey] = useState<number>(0);
@@ -450,8 +477,8 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
 
   // Biorhythm calculations for selected day
   const biorhythm = useMemo(() => {
-    return calculateBiorhythm(birthYear, 1, 1, selectedYear, selectedMonth, biorhythmDay);
-  }, [birthYear, selectedYear, selectedMonth, biorhythmDay]);
+    return calculateBiorhythm(birthYear, birthMonth, birthDay, selectedYear, selectedMonth, biorhythmDay);
+  }, [birthYear, birthMonth, birthDay, selectedYear, selectedMonth, biorhythmDay]);
 
   const biorhythmShift = useMemo(() => {
     return resolveShiftForDate(activeProfile, { year: selectedYear, month: selectedMonth, day: biorhythmDay }, dayOverrides);
@@ -685,8 +712,51 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            <div className="flex items-center gap-1.5 text-xs">
-              <span className="text-slate-500">سال تولد:</span>
+            {/* Birth Date Selectors: Day, Month, Year */}
+            <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800/80 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-700 flex-wrap">
+              <span className="text-[11px] font-bold text-indigo-900 dark:text-indigo-300 px-1">
+                🎂 تاریخ تولد شما:
+              </span>
+
+              {/* Day */}
+              <select
+                value={birthDay}
+                onChange={(e) => {
+                  const d = Number(e.target.value);
+                  setBirthDay(d);
+                  try {
+                    localStorage.setItem('shiftyar_user_birth_day', String(d));
+                  } catch {}
+                }}
+                className="px-2 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-bold font-mono"
+              >
+                {Array.from({ length: daysInBirthMonth }).map((_, i) => (
+                  <option key={i + 1} value={i + 1}>
+                    {toPersianDigits(i + 1)}
+                  </option>
+                ))}
+              </select>
+
+              {/* Month (All 12 Months) */}
+              <select
+                value={birthMonth}
+                onChange={(e) => {
+                  const m = Number(e.target.value);
+                  setBirthMonth(m);
+                  try {
+                    localStorage.setItem('shiftyar_user_birth_month', String(m));
+                  } catch {}
+                }}
+                className="px-2 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-bold"
+              >
+                {MONTH_NAMES_FA.map((mName, i) => (
+                  <option key={i + 1} value={i + 1}>
+                    {mName}
+                  </option>
+                ))}
+              </select>
+
+              {/* Year (1300 to 1450) */}
               <select
                 value={birthYear}
                 onChange={(e) => {
@@ -696,10 +766,10 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
                     localStorage.setItem('shiftyar_user_birth_year', String(y));
                   } catch {}
                 }}
-                className="px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono font-bold text-xs"
+                className="px-2 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-bold font-mono"
               >
-                {Array.from({ length: 45 }).map((_, i) => {
-                  const y = 1345 + i;
+                {Array.from({ length: 151 }).map((_, i) => {
+                  const y = 1300 + i;
                   return (
                     <option key={y} value={y}>
                       {toPersianDigits(y)}
@@ -709,21 +779,36 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
               </select>
             </div>
 
-            <div className="flex items-center gap-1.5 text-xs">
-              <span className="text-slate-500">روز انتخابی:</span>
+            {/* Target Day for Biorhythm */}
+            <div className="flex items-center gap-1.5 text-xs bg-indigo-50 dark:bg-indigo-950/50 p-1.5 rounded-2xl border border-indigo-200 dark:border-indigo-900">
+              <span className="text-indigo-900 dark:text-indigo-300 font-bold px-1">روز بررسی:</span>
               <select
                 value={biorhythmDay}
                 onChange={(e) => setBiorhythmDay(Number(e.target.value))}
-                className="px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono font-bold text-xs"
+                className="px-2 py-1 rounded-xl bg-white dark:bg-slate-900 border border-indigo-300 dark:border-indigo-700 font-bold text-xs"
               >
-                {Array.from({ length: daysInMonth }).map((_, i) => (
-                  <option key={i + 1} value={i + 1}>
-                    روز {toPersianDigits(i + 1)} {MONTH_NAMES_FA[selectedMonth - 1]}
-                  </option>
-                ))}
+                {Array.from({ length: daysInMonth }).map((_, i) => {
+                  const dNum = i + 1;
+                  const shift = resolveShiftForDate(activeProfile, { year: selectedYear, month: selectedMonth, day: dNum }, dayOverrides);
+                  return (
+                    <option key={dNum} value={dNum}>
+                      روز {toPersianDigits(dNum)} {MONTH_NAMES_FA[selectedMonth - 1]} {shift ? `(${shift.displayTitle})` : ''}
+                    </option>
+                  );
+                })}
               </select>
             </div>
           </div>
+        </div>
+
+        {/* Days lived & birthdate summary */}
+        <div className="flex items-center justify-between flex-wrap gap-2 text-[11px] bg-slate-50 dark:bg-slate-800/50 p-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
+          <span>
+            تاریخ تولد ثبت‌شده: <strong>{toPersianDigits(birthDay)} {MONTH_NAMES_FA[birthMonth - 1]} {toPersianDigits(birthYear)}</strong>
+          </span>
+          <span className="text-indigo-600 dark:text-indigo-400 font-bold">
+            🌱 تعداد روزهای سپری‌شده از تولد: {toPersianDigits(biorhythm.daysLived.toLocaleString('fa-IR'))} روز
+          </span>
         </div>
 
         {/* 3 Biorhythm Pillars */}

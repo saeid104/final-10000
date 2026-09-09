@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   X,
   Save,
@@ -21,6 +21,8 @@ import {
   RotateCcw,
   ChevronDown,
   Repeat,
+  Undo2,
+  Palette,
 } from 'lucide-react';
 import { ShiftPatternStep, ShiftProfile } from '../types';
 import {
@@ -37,6 +39,7 @@ import {
   deleteCustomPresetTemplate,
   autoRegisterPatternIfNew,
   getPatternSummaryLabel,
+  resolveShiftForDate,
 } from '../utils/patternEngine';
 import { useModalBackButton } from '../utils/backButtonManager';
 
@@ -136,11 +139,14 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
       setProfileName(initialProfile.name || (initialProfile.personName ? `شیفت ${initialProfile.personName}` : 'الگوی شیفت من'));
       setCompanyName(initialProfile.companyName || '');
       setProfileColor(initialProfile.color || '#10b981');
-      setStartYear(initialProfile.startYear || today.year);
-      setStartMonth(initialProfile.startMonth || today.month);
-      setStartDay(initialProfile.startDay || today.day);
-      setCalNavYear(initialProfile.startYear || today.year);
-      setCalNavMonth(initialProfile.startMonth || today.month);
+      const sy = Number(initialProfile.startYear) || today.year;
+      const sm = Number(initialProfile.startMonth) || today.month;
+      const sd = Number(initialProfile.startDay) || today.day;
+      setStartYear(sy);
+      setStartMonth(sm);
+      setStartDay(sd);
+      setCalNavYear(sy);
+      setCalNavMonth(sm);
       if (initialProfile.patternSteps && initialProfile.patternSteps.length > 0) {
         setSteps(initialProfile.patternSteps);
       }
@@ -185,6 +191,37 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
       ]);
     }
   }, [initialProfile, isOpen]);
+
+  const daysInStartMonth = useMemo(
+    () => getDaysInJalaliMonth(startYear, startMonth),
+    [startYear, startMonth]
+  );
+
+  // Clamp startDay if month length changes
+  useEffect(() => {
+    if (startDay > daysInStartMonth) {
+      setStartDay(daysInStartMonth);
+    }
+  }, [daysInStartMonth, startDay]);
+
+  // Live preview of what shift is scheduled for today with the chosen pattern and start date
+  const previewShiftToday = useMemo(() => {
+    if (steps.length === 0) return null;
+    const tempProfile: ShiftProfile = {
+      id: 'temp-preview',
+      name: profileName,
+      personName: personName,
+      companyName: companyName,
+      isSelf: false,
+      color: profileColor,
+      startYear: Number(startYear),
+      startMonth: Number(startMonth),
+      startDay: Number(startDay),
+      patternSteps: steps,
+      updatedAt: '',
+    };
+    return resolveShiftForDate(tempProfile, today, []);
+  }, [steps, startYear, startMonth, startDay, today, profileName, personName, companyName, profileColor]);
 
   // Synchronizes profile title when user edits person name
   const handlePersonNameChange = (val: string) => {
@@ -377,7 +414,10 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
 
   // Remove a specific day by flat index
   const handleRemoveFlatDay = (flatIndex: number) => {
-    if (flatDays.length <= 1) return;
+    if (flatDays.length <= 1) {
+      setSteps([]);
+      return;
+    }
     const remaining = flatDays.filter((_, idx) => idx !== flatIndex);
     const compacted: ShiftPatternStep[] = [];
     remaining.forEach((item) => {
@@ -396,6 +436,12 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
       }
     });
     setSteps(compacted);
+  };
+
+  // Remove the very last day added (Undo last tap)
+  const handleRemoveLastFlatDay = () => {
+    if (flatDays.length === 0) return;
+    handleRemoveFlatDay(flatDays.length - 1);
   };
 
   const handleClearSteps = () => {
@@ -784,22 +830,40 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
                 className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs"
               />
             </div>
+
+            {/* Profile color picker */}
+            <div className="sm:col-span-3 flex items-center justify-between flex-wrap gap-2 pt-2 border-t border-slate-200/60 dark:border-slate-700/50">
+              <span className="text-xs font-bold text-slate-600 dark:text-slate-400 flex items-center gap-1.5">
+                <Palette className="w-3.5 h-3.5 text-blue-900 dark:text-sky-400" />
+                <span>رنگ اختصاصی الگو و نشانگر در تقویم:</span>
+              </span>
+              <div className="flex items-center gap-2 flex-wrap">
+                {['#10b981', '#3b82f6', '#8b5cf6', '#f59e0b', '#ec4899', '#06b6d4', '#4f46e5', '#ef4444'].map((col) => (
+                  <button
+                    key={col}
+                    type="button"
+                    onClick={() => setProfileColor(col)}
+                    className={`w-6 h-6 rounded-full transition-transform cursor-pointer shadow-xs ${
+                      profileColor === col ? 'ring-2 ring-offset-2 ring-blue-900 dark:ring-sky-400 scale-110' : 'hover:scale-105 opacity-80'
+                    }`}
+                    style={{ backgroundColor: col }}
+                  />
+                ))}
+              </div>
+            </div>
           </div>
 
-          {/* 3. Interactive Graphical Start Date Picker */}
-          <div className="p-4 rounded-2xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/40 space-y-3">
+          {/* 3. Interactive Direct & Graphical Start Date Picker */}
+          <div className="p-4 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border-2 border-amber-300 dark:border-amber-900/60 space-y-3.5 shadow-xs">
             <div className="flex items-center justify-between flex-wrap gap-2">
               <div className="flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                <Calendar className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
                 <div>
                   <span className="text-xs font-black text-amber-950 dark:text-amber-200 block">
                     تاریخ آغاز چرخه و تکرار الگو در تقویم:
                   </span>
-                  <span className="text-[11px] text-amber-800 dark:text-amber-400">
-                    انتخاب‌شده:{' '}
-                    <strong className="font-bold">
-                      {toPersianDigits(startDay)} {MONTH_NAMES_FA[startMonth - 1]} {toPersianDigits(startYear)}
-                    </strong>
+                  <span className="text-[11px] text-amber-800 dark:text-amber-300 font-medium">
+                    چرخه کاری دقیقاً از این روز شروع شده و در تقویم به صورت خودکار تکرار می‌شود.
                   </span>
                 </div>
               </div>
@@ -807,16 +871,146 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
               <button
                 type="button"
                 onClick={() => setShowDatePicker(!showDatePicker)}
-                className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs rounded-xl transition shadow-xs cursor-pointer"
+                className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs rounded-xl transition shadow-xs cursor-pointer flex items-center gap-1"
               >
-                {showDatePicker ? 'بستن تقویم انتخاب' : '📅 انتخاب گرافیکی از روی تقویم'}
+                <Calendar className="w-3.5 h-3.5" />
+                <span>{showDatePicker ? 'بستن تقویم ماهانه' : '📅 تقویم گرافیکی ماهانه'}</span>
               </button>
+            </div>
+
+            {/* Direct Select Inputs for Day, Month, Year */}
+            <div className="grid grid-cols-3 gap-2.5 bg-white dark:bg-slate-900 p-3 rounded-2xl border border-amber-200 dark:border-amber-800/80 shadow-xs">
+              <div>
+                <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                  روز شروع:
+                </label>
+                <select
+                  value={startDay}
+                  onChange={(e) => {
+                    const d = Number(e.target.value);
+                    setStartDay(d);
+                  }}
+                  className="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-white"
+                >
+                  {Array.from({ length: daysInStartMonth }).map((_, idx) => (
+                    <option key={idx + 1} value={idx + 1}>
+                      {toPersianDigits(idx + 1)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                  ماه شروع:
+                </label>
+                <select
+                  value={startMonth}
+                  onChange={(e) => {
+                    const m = Number(e.target.value);
+                    setStartMonth(m);
+                    setCalNavMonth(m);
+                  }}
+                  className="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-white"
+                >
+                  {MONTH_NAMES_FA.map((name, idx) => (
+                    <option key={idx + 1} value={idx + 1}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                  سال شروع:
+                </label>
+                <select
+                  value={startYear}
+                  onChange={(e) => {
+                    const y = Number(e.target.value);
+                    setStartYear(y);
+                    setCalNavYear(y);
+                  }}
+                  className="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-white"
+                >
+                  {Array.from({ length: 51 }).map((_, idx) => {
+                    const y = 1380 + idx;
+                    return (
+                      <option key={y} value={y}>
+                        {toPersianDigits(y)}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+            </div>
+
+            {/* Quick date shortcuts & Live feedback preview */}
+            <div className="flex items-center justify-between flex-wrap gap-2 pt-0.5">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 font-bold">میانبرها:</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStartYear(today.year);
+                    setStartMonth(today.month);
+                    setStartDay(today.day);
+                    setCalNavYear(today.year);
+                    setCalNavMonth(today.month);
+                  }}
+                  className="px-2 py-1 rounded-lg bg-amber-200/70 hover:bg-amber-300 dark:bg-amber-900/40 text-amber-950 dark:text-amber-200 text-[10px] font-bold transition cursor-pointer"
+                >
+                  امروز ({toPersianDigits(today.day)} {MONTH_NAMES_FA[today.month - 1]})
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStartYear(today.year);
+                    setStartMonth(today.month);
+                    setStartDay(1);
+                    setCalNavYear(today.year);
+                    setCalNavMonth(today.month);
+                  }}
+                  className="px-2 py-1 rounded-lg bg-slate-200/70 hover:bg-slate-300 dark:bg-slate-800 text-slate-800 dark:text-slate-300 text-[10px] font-bold transition cursor-pointer"
+                >
+                  اول ماه جاری
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStartYear(today.year);
+                    setStartMonth(1);
+                    setStartDay(1);
+                    setCalNavYear(today.year);
+                    setCalNavMonth(1);
+                  }}
+                  className="px-2 py-1 rounded-lg bg-slate-200/70 hover:bg-slate-300 dark:bg-slate-800 text-slate-800 dark:text-slate-300 text-[10px] font-bold transition cursor-pointer"
+                >
+                  اول فروردین {toPersianDigits(today.year)}
+                </button>
+              </div>
+
+              {/* Real-time shift outcome badge */}
+              {previewShiftToday && (
+                <div className="flex items-center gap-1.5 text-xs bg-white dark:bg-slate-900 px-3 py-1 rounded-xl border border-amber-300 dark:border-amber-800/80 shadow-xs">
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">نوبت امروز با این شروع:</span>
+                  <span
+                    className="px-2 py-0.5 rounded-lg text-white font-black text-[11px]"
+                    style={{ backgroundColor: previewShiftToday.color || '#10b981' }}
+                  >
+                    {previewShiftToday.displayTitle}
+                  </span>
+                </div>
+              )}
             </div>
 
             {/* Interactive Mini Calendar Picker */}
             {showDatePicker && (
               <div className="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-amber-300 dark:border-amber-800 shadow-md space-y-3 animate-in fade-in duration-150">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between flex-wrap gap-2">
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
@@ -832,9 +1026,34 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
                     >
                       <ChevronRight className="w-3.5 h-3.5" />
                     </button>
-                    <span className="text-xs font-black text-slate-800 dark:text-slate-200 px-2">
-                      {MONTH_NAMES_FA[calNavMonth - 1]} {toPersianDigits(calNavYear)}
-                    </span>
+
+                    <select
+                      value={calNavMonth}
+                      onChange={(e) => setCalNavMonth(Number(e.target.value))}
+                      className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-bold"
+                    >
+                      {MONTH_NAMES_FA.map((m, idx) => (
+                        <option key={idx + 1} value={idx + 1}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
+
+                    <select
+                      value={calNavYear}
+                      onChange={(e) => setCalNavYear(Number(e.target.value))}
+                      className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-bold"
+                    >
+                      {Array.from({ length: 51 }).map((_, idx) => {
+                        const y = 1380 + idx;
+                        return (
+                          <option key={y} value={y}>
+                            {toPersianDigits(y)}
+                          </option>
+                        );
+                      })}
+                    </select>
+
                     <button
                       type="button"
                       onClick={() => {
@@ -931,7 +1150,18 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
                 </span>
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={handleRemoveLastFlatDay}
+                  disabled={flatDays.length === 0}
+                  className="px-2.5 py-1 text-[11px] font-bold text-amber-800 dark:text-amber-300 bg-amber-100 dark:bg-amber-950/60 hover:bg-amber-200 rounded-lg transition flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                  title="حذف آخرین نوبت اضافه شده"
+                >
+                  <Undo2 className="w-3.5 h-3.5" />
+                  <span>حذف آخرین نوبت</span>
+                </button>
+
                 <button
                   type="button"
                   onClick={handleDuplicateCycle}
@@ -949,7 +1179,7 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
                   className="px-2.5 py-1 text-[11px] font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 rounded-lg transition flex items-center gap-1 cursor-pointer"
                 >
                   <RotateCcw className="w-3 h-3" />
-                  <span>پاکسازی و شروع مجدد</span>
+                  <span>پاکسازی</span>
                 </button>
               </div>
             </div>
@@ -1007,6 +1237,23 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
               </button>
             </div>
 
+            {/* Quick Undo & Status Bar */}
+            {flatDays.length > 0 && (
+              <div className="flex items-center justify-between bg-amber-50 dark:bg-amber-950/40 px-3 py-2 rounded-xl border border-amber-200 dark:border-amber-900/50 text-xs">
+                <span className="text-amber-900 dark:text-amber-200 font-bold flex items-center gap-1.5">
+                  <span>تعداد کل روزهای ثبت‌شده: <strong>{toPersianDigits(flatDays.length)} روز</strong></span>
+                </span>
+                <button
+                  type="button"
+                  onClick={handleRemoveLastFlatDay}
+                  className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black rounded-lg shadow-xs transition flex items-center gap-1.5 cursor-pointer active:scale-95"
+                >
+                  <Undo2 className="w-4 h-4" />
+                  <span>↶ پاک کردن روز آخر ({flatDays[flatDays.length - 1]?.title})</span>
+                </button>
+              </div>
+            )}
+
             {/* Interactive Day-by-Day Ribbon (نوار روزهای چرخه) */}
             <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
               <div className="flex items-center justify-between flex-wrap gap-1">
@@ -1014,7 +1261,7 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
                   <span>نوار توالی روزهای چرخه ({toPersianDigits(flatDays.length)} روز):</span>
                 </span>
                 <span className="text-[10px] text-blue-600 dark:text-sky-400 font-bold">
-                  💡 برای تغییر نوع نوبت، روی هر روز کلیک کنید
+                  💡 برای تغییر نوبت روی هر کارت کلیک کنید، یا دکمه قرمز × را برای حذف بزنید
                 </span>
               </div>
 
@@ -1028,7 +1275,7 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
                   </p>
                 </div>
               ) : (
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-2 pt-1">
+                <div className="flex items-center gap-2 overflow-x-auto pb-3 pt-2 px-1">
                   {flatDays.map((fd, idx) => {
                     const isDay = fd.type === 'day';
                     const isEve = fd.type === 'evening';
@@ -1040,7 +1287,7 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
                       <div
                         key={`flat-${idx}`}
                         onClick={() => handleCycleFlatDay(idx)}
-                        className={`relative group shrink-0 p-2 rounded-2xl border-2 transition-all cursor-pointer select-none text-center min-w-[76px] hover:scale-105 shadow-xs ${
+                        className={`relative group shrink-0 p-2.5 rounded-2xl border-2 transition-all cursor-pointer select-none text-center min-w-[80px] hover:scale-105 shadow-xs ${
                           isDay
                             ? 'bg-emerald-50 dark:bg-emerald-950/80 border-emerald-400 text-emerald-900 dark:text-emerald-200'
                             : isEve
@@ -1051,7 +1298,7 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
                             ? 'bg-purple-50 dark:bg-purple-950/80 border-purple-400 text-purple-900 dark:text-purple-200'
                             : 'bg-cyan-50 dark:bg-cyan-950/80 border-cyan-400 text-cyan-900 dark:text-cyan-200'
                         }`}
-                        title="برای تغییر نوع شیفت کلیک کنید"
+                        title="برای تغییر نوع شیفت کلیک کنید یا دکمه × را بزنید"
                       >
                         <span className="block text-[10px] font-bold opacity-75">
                           روز {toPersianDigits(fd.dayIndex)}
@@ -1071,15 +1318,15 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
                           {fd.startTime && fd.endTime ? `${fd.startTime}` : 'آف'}
                         </span>
 
-                        {/* Quick Delete Day Button */}
+                        {/* Always Visible Delete Day Button (×) */}
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             handleRemoveFlatDay(idx);
                           }}
-                          className="absolute -top-1.5 -left-1.5 w-4 h-4 bg-rose-500 hover:bg-rose-600 text-white rounded-full flex items-center justify-center text-[10px] font-black shadow-xs opacity-0 group-hover:opacity-100 transition"
-                          title="حذف این روز"
+                          className="absolute -top-2 -left-2 w-5 h-5 bg-rose-500 hover:bg-rose-600 text-white rounded-full flex items-center justify-center text-xs font-black shadow-md transition z-10 cursor-pointer active:scale-90"
+                          title={`حذف روز ${toPersianDigits(fd.dayIndex)} (${fd.title}) از چرخه`}
                         >
                           ×
                         </button>
@@ -1101,7 +1348,7 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
               <button
                 type="button"
                 onClick={handleAddStep}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950 text-blue-900 dark:text-sky-300 font-bold text-xs hover:bg-blue-100 transition-colors"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950 text-blue-900 dark:text-sky-300 font-bold text-xs hover:bg-blue-100 transition-colors cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>افزودن گام سفارشی</span>
@@ -1130,30 +1377,51 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
                       />
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] text-slate-500 font-bold">تعداد روز متوالی:</span>
-                      <select
-                        value={step.durationDays}
-                        onChange={(e) =>
-                          handleUpdateStep(step.id, {
-                            durationDays: Number(e.target.value),
-                          })
-                        }
-                        className="px-2.5 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold"
+                    <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl">
+                      <span className="text-[11px] text-slate-500 font-bold px-1">مدت:</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (step.durationDays > 1) {
+                            handleUpdateStep(step.id, { durationDays: step.durationDays - 1 });
+                          } else if (steps.length > 1) {
+                            handleRemoveStep(step.id);
+                          }
+                        }}
+                        className="w-7 h-7 rounded-lg bg-white dark:bg-slate-700 hover:bg-rose-100 hover:text-rose-600 text-slate-700 dark:text-slate-200 flex items-center justify-center font-black text-sm shadow-xs transition cursor-pointer"
+                        title="کاهش ۱ روز"
                       >
-                        {[1, 2, 3, 4, 5, 6, 7, 8, 10, 14, 21, 30].map((d) => (
-                          <option key={d} value={d}>
-                            {toPersianDigits(d)} روز
-                          </option>
-                        ))}
-                      </select>
+                        -
+                      </button>
+                      <input
+                        type="number"
+                        min="1"
+                        max="90"
+                        value={step.durationDays}
+                        onChange={(e) => {
+                          const val = Math.max(1, parseInt(e.target.value, 10) || 1);
+                          handleUpdateStep(step.id, { durationDays: val });
+                        }}
+                        className="w-12 py-1 text-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-black"
+                      />
+                      <span className="text-[11px] font-bold text-slate-600 dark:text-slate-400">روز</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleUpdateStep(step.id, { durationDays: (step.durationDays || 1) + 1 });
+                        }}
+                        className="w-7 h-7 rounded-lg bg-white dark:bg-slate-700 hover:bg-emerald-100 hover:text-emerald-600 text-slate-700 dark:text-slate-200 flex items-center justify-center font-black text-sm shadow-xs transition cursor-pointer"
+                        title="افزایش ۱ روز"
+                      >
+                        +
+                      </button>
 
                       {steps.length > 1 && (
                         <button
                           type="button"
                           onClick={() => handleRemoveStep(step.id)}
-                          className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition"
-                          title="حذف این گام"
+                          className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 transition mr-1 cursor-pointer"
+                          title="حذف کامل این گام"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>

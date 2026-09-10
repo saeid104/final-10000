@@ -456,6 +456,8 @@ export interface ResolvedDayShift {
   isLeave: boolean;
   isSwap: boolean;
   hasNote: boolean;
+  shortCode: string;
+  codeDescription: string;
 }
 
 /**
@@ -553,34 +555,49 @@ export function resolveShiftForDate(
       displayTime = 'مرخصی ثبت‌شده';
     } else if (override.type === 'swap') {
       isSwap = true;
-      const hasExplicitTitle = Boolean(override.shiftTitle);
+      const titleLower = (override.shiftTitle || '').toLowerCase();
       const isOffShift =
-        override.shiftTitle?.includes('استراحت') ||
-        override.shiftTitle?.includes('آف') ||
-        override.swapDirection === 'give_shift';
+        override.swapDirection === 'give_shift' ||
+        titleLower.includes('استراحت') ||
+        titleLower.includes('آف');
       isOff = isOffShift;
       isWorkDay = !isOffShift;
 
-      if (override.swapDirection === 'give_and_take') {
-        displayTitle = override.shiftTitle
-          ? `${override.shiftTitle} (تبادل با ${override.swapPerson || 'همکار'})`
-          : `تبادل متقابل (با ${override.swapPerson || 'همکار'})`;
-      } else if (hasExplicitTitle) {
-        displayTitle = `${override.shiftTitle} (بجای ${override.swapPerson || 'همکار'})`;
-      } else {
-        displayTitle =
-          override.swapDirection === 'take_shift'
-            ? `شیفت جابجایی (بجای ${override.swapPerson || 'همکار'})`
-            : `جابجایی و آف (توسط ${override.swapPerson || 'همکار'})`;
+      // Smart color detection based on final shift nature
+      let defaultShiftColor = '#10b981'; // Day (default)
+      if (isOffShift) {
+        defaultShiftColor = '#06b6d4'; // Cyan (Off / Rest)
+      } else if (titleLower.includes('شب') || titleLower.includes('night')) {
+        defaultShiftColor = '#4f46e5'; // Indigo (Night)
+      } else if (titleLower.includes('عصر') || titleLower.includes('evening')) {
+        defaultShiftColor = '#f59e0b'; // Amber (Evening)
+      } else if (titleLower.includes('۲۴') || titleLower.includes('24')) {
+        defaultShiftColor = '#8b5cf6'; // Violet (24h)
       }
 
-      displayColor = override.customColor || (isOff ? '#06b6d4' : '#eab308');
-      displayTime =
-        override.startTime && override.endTime
-          ? `${override.startTime} تا ${override.endTime}`
-          : isOff
-          ? 'استراحت / آف (جابجاشده)'
-          : 'جابجایی شیفت';
+      displayColor = override.customColor || defaultShiftColor;
+
+      if (override.swapDirection === 'give_shift' || isOffShift) {
+        displayTitle = `استراحت (واگذاری به ${override.swapPerson || 'همکار'})`;
+        displayTime = 'استراحت / آف (جابجاشده)';
+      } else if (override.swapDirection === 'take_shift') {
+        displayTitle = override.shiftTitle
+          ? `${override.shiftTitle} (بجای ${override.swapPerson || 'همکار'})`
+          : `پوشش شیفت (بجای ${override.swapPerson || 'همکار'})`;
+        displayTime =
+          override.startTime && override.endTime
+            ? `${override.startTime} تا ${override.endTime}`
+            : 'پوشش شیفت همکار';
+      } else {
+        // give_and_take (default)
+        displayTitle = override.shiftTitle
+          ? `${override.shiftTitle} (با ${override.swapPerson || 'همکار'})`
+          : `تبادل نوبت (با ${override.swapPerson || 'همکار'})`;
+        displayTime =
+          override.startTime && override.endTime
+            ? `${override.startTime} تا ${override.endTime}`
+            : 'جابجایی متقابل';
+      }
     } else if (override.type === 'overtime') {
       isWorkDay = true;
       isOff = false;
@@ -599,6 +616,19 @@ export function resolveShiftForDate(
         : 'کارکرد ساعتی';
       displayColor = '#0284c7'; // Sky/Blue
       displayTime = override.hourlyWorkReason || `${override.neutralWorkHours || 0} ساعت کارکرد قانون کار`;
+    } else if (override.type === 'mission') {
+      isWorkDay = true;
+      isOff = false;
+      const isHourly = override.missionType === 'hourly';
+      displayTitle = isHourly
+        ? `مأموریت ساعتی (${toPersianDigits(override.missionHours || 2)} س)`
+        : `مأموریت روزانه${override.missionDestination ? ` (${override.missionDestination})` : ''}`;
+      displayColor = '#8b5cf6'; // Violet / Royal Purple
+      displayTime = override.missionDestination
+        ? `مقصد: ${override.missionDestination}`
+        : isHourly
+        ? `${toPersianDigits(override.missionHours || 2)} ساعت مأموریت اداری`
+        : 'مأموریت کامل روزانه';
     } else if (override.type === 'custom_shift') {
       if (override.shiftTitle) displayTitle = override.shiftTitle;
       if (override.startTime && override.endTime)
@@ -610,6 +640,82 @@ export function resolveShiftForDate(
 
     if (override.noteText) {
       hasNote = true;
+    }
+  }
+
+  // Calculate short shift abbreviation code and label
+  // «ر» برای روزکاری، «ش» برای شبکاری، «ع» برای عصرکاری، «ا» برای استراحت/آف، «۲۴» برای شیفت ۲۴ ساعته
+  let shortCode = 'ر';
+  let codeDescription = 'روزکار';
+
+  if (override) {
+    if (override.type === 'leave') {
+      shortCode = 'م';
+      codeDescription = 'مرخصی';
+    } else if (override.type === 'swap') {
+      const t = (override.shiftTitle || '').toLowerCase();
+      if (isOff || t.includes('استراحت') || t.includes('آف')) {
+        shortCode = 'ا';
+        codeDescription = 'استراحت (واگذاری به همکار)';
+      } else if (t.includes('شب') || t.includes('night')) {
+        shortCode = 'ش';
+        codeDescription = 'شب‌کار (جابجایی)';
+      } else if (t.includes('عصر') || t.includes('evening')) {
+        shortCode = 'ع';
+        codeDescription = 'عصرکار (جابجایی)';
+      } else if (t.includes('۲۴') || t.includes('24')) {
+        shortCode = '۲۴';
+        codeDescription = 'شیفت ۲۴س (جابجایی)';
+      } else {
+        shortCode = 'ر';
+        codeDescription = 'روزکار (جابجایی)';
+      }
+    } else if (override.type === 'overtime') {
+      shortCode = 'اض';
+      codeDescription = 'اضافه‌کاری';
+    } else if (override.type === 'hourly_work') {
+      shortCode = 'س';
+      codeDescription = 'کارکرد ساعتی';
+    } else if (override.type === 'mission') {
+      shortCode = 'ما';
+      codeDescription = 'مأموریت کاری';
+    } else if (override.type === 'custom_shift') {
+      const t = (override.shiftTitle || '').trim();
+      if (t.includes('۲۴') || t.includes('24')) {
+        shortCode = '۲۴';
+        codeDescription = 'شیفت ۲۴ ساعته';
+      } else if (t.includes('شب')) {
+        shortCode = 'ش';
+        codeDescription = 'شب‌کار';
+      } else if (t.includes('عصر')) {
+        shortCode = 'ع';
+        codeDescription = 'عصرکار';
+      } else if (t.includes('استراحت') || t.includes('آف')) {
+        shortCode = 'ا';
+        codeDescription = 'استراحت / آف';
+      } else {
+        shortCode = 'ر';
+        codeDescription = t || 'روزکار';
+      }
+    }
+  } else {
+    const title = (baseStep.title || '').trim();
+    const type = baseStep.type;
+    if (type === '24h' || title.includes('۲۴') || title.includes('24')) {
+      shortCode = '۲۴';
+      codeDescription = 'شیفت ۲۴ ساعته';
+    } else if (type === 'night' || title.includes('شب')) {
+      shortCode = 'ش';
+      codeDescription = 'شب‌کار';
+    } else if (type === 'evening' || title.includes('عصر')) {
+      shortCode = 'ع';
+      codeDescription = 'عصرکار';
+    } else if (type === 'off' || title.includes('استراحت') || title.includes('آف')) {
+      shortCode = 'ا';
+      codeDescription = 'استراحت / آف';
+    } else {
+      shortCode = 'ر';
+      codeDescription = 'روزکار';
     }
   }
 
@@ -626,6 +732,8 @@ export function resolveShiftForDate(
     isLeave,
     isSwap,
     hasNote,
+    shortCode,
+    codeDescription,
   };
 }
 

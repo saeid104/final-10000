@@ -121,6 +121,9 @@ export default function App() {
   const [isVipUpgradeOpen, setIsVipUpgradeOpen] = useState(false);
   const [isSalaryEstimatorOpen, setIsSalaryEstimatorOpen] = useState(false);
   const [licenseInfo, setLicenseInfo] = useState<LicenseInfo>(getLicenseInfo());
+  const today = getTodayJalali();
+  const [sharedYear, setSharedYear] = useState<number>(today.year);
+  const [sharedMonth, setSharedMonth] = useState<number>(today.month);
   const [swapsInitialTarget, setSwapsInitialTarget] = useState<{
     profileId?: string;
     year?: number;
@@ -978,17 +981,27 @@ export default function App() {
               onSaveOverride={handleSaveOverride}
               onSaveMultipleOverrides={handleSaveMultipleOverrides}
               onDeleteOverride={handleDeleteOverride}
+              currentYear={sharedYear}
+              currentMonth={sharedMonth}
+              onMonthChange={(y, m) => {
+                setSharedYear(y);
+                setSharedMonth(m);
+              }}
               onNavigateToRosterTab={() => navigateToTab('roster')}
               onNavigateToSwapsTab={(pId, targetDay, targetMonth, targetYear, targetAction) => {
                 if (pId) {
                   setActiveProfileId(pId);
                   handleUpdateSettings({ activeProfileId: pId });
                 }
+                if (targetYear && targetMonth) {
+                  setSharedYear(targetYear);
+                  setSharedMonth(targetMonth);
+                }
                 setSwapsInitialTarget({
                   profileId: pId,
                   day: targetDay,
-                  month: targetMonth,
-                  year: targetYear,
+                  month: targetMonth || sharedMonth,
+                  year: targetYear || sharedYear,
                   action: targetAction || 'swap',
                 });
                 navigateToTab('swaps_leaves');
@@ -1003,6 +1016,12 @@ export default function App() {
               dayOverrides={dayOverrides}
               initialTarget={swapsInitialTarget}
               initialTargetDay={swapsInitialTarget?.day || null}
+              currentYear={sharedYear}
+              currentMonth={sharedMonth}
+              onMonthChange={(y, m) => {
+                setSharedYear(y);
+                setSharedMonth(m);
+              }}
               onClearInitialTarget={() => setSwapsInitialTarget(null)}
               onSaveOverride={handleSaveOverride}
               onSaveMultipleOverrides={handleSaveMultipleOverrides}

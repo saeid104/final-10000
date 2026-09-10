@@ -12,7 +12,6 @@ import {
   List,
   LayoutGrid,
   Check,
-  Maximize2,
   X,
 } from 'lucide-react';
 import { ShiftProfile, DayOverride } from '../types';
@@ -49,6 +48,9 @@ interface GraphicCalendarTabProps {
     targetYear?: number,
     targetAction?: 'swap' | 'leave'
   ) => void;
+  currentYear?: number;
+  currentMonth?: number;
+  onMonthChange?: (year: number, month: number) => void;
 }
 
 export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
@@ -58,18 +60,35 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
   onSaveProfile,
   onDeleteProfile,
   dayOverrides,
+  onDeleteOverride,
   onNavigateToRosterTab,
+  onNavigateToSwapsTab,
+  currentYear: propYear,
+  currentMonth: propMonth,
+  onMonthChange,
 }) => {
   const today = getTodayJalali();
-  const [currentYear, setCurrentYear] = useState(today.year);
-  const [currentMonth, setCurrentMonth] = useState(today.month);
+  const [localYear, setLocalYear] = useState(today.year);
+  const [localMonth, setLocalMonth] = useState(today.month);
+
+  const currentYear = propYear !== undefined ? propYear : localYear;
+  const currentMonth = propMonth !== undefined ? propMonth : localMonth;
+
+  const setYearAndMonth = (y: number, m: number) => {
+    if (onMonthChange) {
+      onMonthChange(y, m);
+    } else {
+      setLocalYear(y);
+      setLocalMonth(m);
+    }
+  };
+
   const [profileViewFormat, setProfileViewFormat] = useState<'list' | 'chips'>('list');
 
   // Modals state
   const [isPatternModalOpen, setIsPatternModalOpen] = useState(false);
   const [editingProfile, setEditingProfile] = useState<ShiftProfile | null>(null);
   const [selectedDayDetails, setSelectedDayDetails] = useState<number | null>(null);
-  const [isEventsFullscreenModalOpen, setIsEventsFullscreenModalOpen] = useState(false);
 
   const activeProfile =
     profiles.find((p) => p.id === activeProfileId) || profiles[0];
@@ -77,25 +96,22 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
   // Month navigation
   const handlePrevMonth = () => {
     if (currentMonth === 1) {
-      setCurrentYear((y) => y - 1);
-      setCurrentMonth(12);
+      setYearAndMonth(currentYear - 1, 12);
     } else {
-      setCurrentMonth((m) => m - 1);
+      setYearAndMonth(currentYear, currentMonth - 1);
     }
   };
 
   const handleNextMonth = () => {
     if (currentMonth === 12) {
-      setCurrentYear((y) => y + 1);
-      setCurrentMonth(1);
+      setYearAndMonth(currentYear + 1, 1);
     } else {
-      setCurrentMonth((m) => m + 1);
+      setYearAndMonth(currentYear, currentMonth + 1);
     }
   };
 
   const handleGoToToday = () => {
-    setCurrentYear(today.year);
-    setCurrentMonth(today.month);
+    setYearAndMonth(today.year, today.month);
   };
 
   const daysInMonth = getDaysInJalaliMonth(currentYear, currentMonth);
@@ -388,21 +404,60 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
         </div>
 
         {/* Calendar Guide / Legend */}
-        <div className="flex items-center justify-between gap-2 flex-wrap text-[11px] bg-slate-50 dark:bg-slate-800/50 p-2.5 rounded-2xl border border-slate-200/80 dark:border-slate-800">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-bold text-slate-500 dark:text-slate-400">راهنمای نوبت‌کاری:</span>
-            <span className="inline-flex items-center gap-1.5 bg-white dark:bg-slate-800 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium">
-              <span className="w-2 h-2 rounded-full bg-blue-600" />
-              <span>نوبت بر اساس الگو</span>
+        <div className="space-y-2 bg-slate-50 dark:bg-slate-800/50 p-2.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 text-[11px]">
+          {/* Row 1: Short Symbols Guide */}
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="font-bold text-slate-600 dark:text-slate-300 ml-1">علائم اختصاری نوبت‌ها:</span>
+            <span className="inline-flex items-center gap-1 bg-emerald-100 dark:bg-emerald-950/80 text-emerald-900 dark:text-emerald-200 px-2 py-0.5 rounded-lg font-black" title="شیفت روزکار">
+              <span className="w-4 h-4 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px] font-black">ر</span>
+              <span>روزکار</span>
             </span>
-            <span className="inline-flex items-center gap-1.5 bg-amber-100 dark:bg-amber-950/80 px-2.5 py-1 rounded-xl border border-amber-300 dark:border-amber-700/80 text-amber-900 dark:text-amber-200 font-black shadow-2xs">
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse" />
-              <span>تغییر یافته (جابجایی / مرخصی)</span>
+            <span className="inline-flex items-center gap-1 bg-indigo-100 dark:bg-indigo-950/80 text-indigo-900 dark:text-indigo-200 px-2 py-0.5 rounded-lg font-black" title="شیفت شب‌کار">
+              <span className="w-4 h-4 rounded-full bg-indigo-600 text-white flex items-center justify-center text-[10px] font-black">ش</span>
+              <span>شب‌کار</span>
+            </span>
+            <span className="inline-flex items-center gap-1 bg-amber-100 dark:bg-amber-950/80 text-amber-900 dark:text-amber-200 px-2 py-0.5 rounded-lg font-black" title="شیفت عصرکار">
+              <span className="w-4 h-4 rounded-full bg-amber-600 text-white flex items-center justify-center text-[10px] font-black">ع</span>
+              <span>عصرکار</span>
+            </span>
+            <span className="inline-flex items-center gap-1 bg-cyan-100 dark:bg-cyan-950/80 text-cyan-900 dark:text-cyan-200 px-2 py-0.5 rounded-lg font-black" title="استراحت و آف">
+              <span className="w-4 h-4 rounded-full bg-cyan-600 text-white flex items-center justify-center text-[10px] font-black">ا</span>
+              <span>استراحت</span>
+            </span>
+            <span className="inline-flex items-center gap-1 bg-purple-100 dark:bg-purple-950/80 text-purple-900 dark:text-purple-200 px-2 py-0.5 rounded-lg font-black" title="شیفت ۲۴ ساعته">
+              <span className="px-1.5 h-4 rounded-full bg-purple-600 text-white flex items-center justify-center text-[9px] font-black font-mono">۲۴</span>
+              <span>۲۴ ساعته</span>
+            </span>
+            <span className="inline-flex items-center gap-1 bg-pink-100 dark:bg-pink-950/80 text-pink-900 dark:text-pink-200 px-2 py-0.5 rounded-lg font-black" title="مرخصی">
+              <span className="w-4 h-4 rounded-full bg-pink-600 text-white flex items-center justify-center text-[10px] font-black">م</span>
+              <span>مرخصی</span>
+            </span>
+            <span className="inline-flex items-center gap-1 bg-yellow-100 dark:bg-yellow-950/80 text-yellow-900 dark:text-yellow-200 px-2 py-0.5 rounded-lg font-black" title="جابجایی شیفت">
+              <span className="w-4 h-4 rounded-full bg-yellow-600 text-white flex items-center justify-center text-[10px] font-black">ج</span>
+              <span>جابجایی</span>
+            </span>
+            <span className="inline-flex items-center gap-1 bg-orange-100 dark:bg-orange-950/80 text-orange-900 dark:text-orange-200 px-2 py-0.5 rounded-lg font-black" title="اضافه‌کاری">
+              <span className="px-1 h-4 rounded-full bg-orange-600 text-white flex items-center justify-center text-[9px] font-black">اض</span>
+              <span>اضافه‌کاری</span>
             </span>
           </div>
-          <span className="text-[10px] text-slate-500 dark:text-slate-400 hidden md:inline">
-            🔒 حالت فقط استعلام و مشاهده (بدون امکان تغییر)
-          </span>
+
+          {/* Row 2: Status distinction */}
+          <div className="flex items-center justify-between gap-2 flex-wrap pt-1 border-t border-slate-200/60 dark:border-slate-700/60 text-[10px]">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="inline-flex items-center gap-1.5 bg-white dark:bg-slate-800 px-2 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium">
+                <span className="w-2 h-2 rounded-full bg-blue-600" />
+                <span>رنگ اختصاصی هر نوبت طبق الگو</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 bg-amber-100 dark:bg-amber-950/80 px-2 py-0.5 rounded-lg border border-amber-300 dark:border-amber-700/80 text-amber-900 dark:text-amber-200 font-black shadow-2xs">
+                <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+                <span>کادر طلایی = تغییرات (جابجایی / مرخصی)</span>
+              </span>
+            </div>
+            <span className="text-[10px] text-slate-500 dark:text-slate-400 hidden md:inline">
+              💡 روی هر روز کلیک کنید تا مشخصات کامل نمایش داده شود
+            </span>
+          </div>
         </div>
 
         {/* 3. Monthly Days Grid */}
@@ -442,17 +497,15 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
               <button
                 key={`day-${day}`}
                 onClick={() => setSelectedDayDetails(day)}
-                className={`relative min-h-[86px] sm:min-h-[106px] p-2 sm:p-2.5 rounded-2xl text-right transition-all flex flex-col justify-between border cursor-pointer group hover:scale-[1.02] hover:shadow-md ${
+                className={`relative min-h-[86px] sm:min-h-[106px] p-1.5 sm:p-2.5 rounded-2xl text-right transition-all flex flex-col justify-between border cursor-pointer group hover:scale-[1.02] hover:shadow-md ${
                   hasOverride
-                    ? 'ring-2 ring-amber-500 dark:ring-amber-400 shadow-md border-amber-400 dark:border-amber-500 bg-amber-50/50 dark:bg-amber-950/30'
+                    ? 'ring-2 ring-amber-500/90 dark:ring-amber-400/90 shadow-md border-amber-400 dark:border-amber-500'
                     : isToday
                     ? 'ring-2 ring-blue-500 shadow-md'
                     : ''
                 }`}
                 style={{
-                  backgroundColor: hasOverride
-                    ? undefined
-                    : `${resolved.displayColor}18`, // 10% opacity background
+                  backgroundColor: `${resolved.displayColor}18`, // Opacity matching real resulting shift
                   borderColor: hasOverride
                     ? '#f59e0b'
                     : isToday
@@ -462,29 +515,42 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
                     : `${resolved.displayColor}55`,
                 }}
               >
-                {/* Day Header: Number + Badges */}
+                {/* Day Header: Number + Shift Short Code Badge + Holiday */}
                 <div className="flex items-center justify-between w-full">
-                  <span
-                    className={`text-xs sm:text-sm font-black font-mono ${
-                      isRedDay
-                        ? 'text-rose-600 dark:text-rose-400 font-black'
-                        : 'text-slate-800 dark:text-slate-200'
-                    }`}
-                  >
-                    {toPersianDigits(day)}
-                  </span>
+                  <div className="flex items-center gap-1">
+                    <span
+                      className={`text-xs sm:text-sm font-black font-mono ${
+                        isRedDay
+                          ? 'text-rose-600 dark:text-rose-400 font-black'
+                          : 'text-slate-800 dark:text-slate-200'
+                      }`}
+                    >
+                      {toPersianDigits(day)}
+                    </span>
+
+                    {/* Shift Letter / Number Symbol Badge («ر»، «ش»، «ع»، «ا»، «۲۴»، «م») */}
+                    <span
+                      className="min-w-[18px] h-[18px] sm:min-w-[20px] sm:h-[20px] px-1 rounded-full flex items-center justify-center text-[10px] sm:text-[11px] font-black text-white shadow-2xs transition-transform group-hover:scale-110 select-none"
+                      style={{
+                        backgroundColor: resolved.displayColor,
+                      }}
+                      title={`${resolved.codeDescription}: ${resolved.displayTitle}`}
+                    >
+                      {resolved.shortCode}
+                    </span>
+                  </div>
 
                   {/* Holiday / Event Indicator */}
                   {holiday ? (
                     <span
-                      className="px-1.5 py-0.5 rounded text-[8px] sm:text-[9px] font-black bg-rose-600 text-white shadow-2xs truncate max-w-[65px]"
+                      className="px-1.5 py-0.5 rounded text-[8px] sm:text-[9px] font-black bg-rose-600 text-white shadow-2xs truncate max-w-[55px] sm:max-w-[70px]"
                       title={holiday.title}
                     >
                       {holiday.title}
                     </span>
                   ) : event ? (
                     <span
-                      className="px-1.5 py-0.5 rounded text-[8px] sm:text-[9px] font-bold bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 truncate max-w-[65px]"
+                      className="px-1.5 py-0.5 rounded text-[8px] sm:text-[9px] font-bold bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 truncate max-w-[55px] sm:max-w-[70px]"
                       title={event.title}
                     >
                       {event.title}
@@ -495,14 +561,15 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
                 {/* Shift Pill / Content */}
                 <div className="space-y-1 w-full my-auto">
                   <div
-                    className={`text-[10px] sm:text-[11px] font-black px-1.5 py-0.5 rounded-lg text-white truncate shadow-2xs ${
-                      hasOverride ? 'bg-amber-600' : ''
-                    }`}
+                    className="text-[10px] sm:text-[11px] font-black px-1.5 py-0.5 rounded-lg text-white truncate shadow-2xs flex items-center gap-1"
                     style={{
-                      backgroundColor: hasOverride ? '#d97706' : resolved.displayColor,
+                      backgroundColor: resolved.displayColor,
                     }}
                   >
-                    {resolved.displayTitle}
+                    <span className="w-3.5 h-3.5 rounded bg-black/25 flex items-center justify-center text-[9px] font-black shrink-0">
+                      {resolved.shortCode}
+                    </span>
+                    <span className="truncate">{resolved.displayTitle}</span>
                   </div>
 
                   {resolved.displayTime && !resolved.isOff && (
@@ -512,10 +579,22 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
                   )}
 
                   {resolved.override && (
-                    <div className="text-[9px] font-black text-white px-1.5 py-0.5 rounded-md truncate bg-amber-500 dark:bg-amber-600 shadow-2xs flex items-center justify-center gap-1">
-                      {resolved.override.type === 'leave' && '✈️ مرخصی'}
-                      {resolved.override.type === 'swap' && '🔄 جابجایی'}
-                      {resolved.override.type === 'note' && '📝 تغییر نوبت'}
+                    <div className="text-[8.5px] sm:text-[9px] font-black text-amber-900 dark:text-amber-200 bg-amber-100 dark:bg-amber-950/80 px-1 py-0.5 rounded-md truncate border border-amber-300 dark:border-amber-700 shadow-2xs flex items-center justify-center gap-0.5">
+                      {resolved.override.type === 'leave' && (
+                        <span>✈️ مرخصی {resolved.override.leaveType === 'hourly' ? '(ساعتی)' : ''}</span>
+                      )}
+                      {resolved.override.type === 'swap' && (
+                        <span>
+                          {resolved.isOff
+                            ? `🏖️ آف (${resolved.override.swapPerson || 'همکار'})`
+                            : `🔄 با ${resolved.override.swapPerson || 'همکار'}`}
+                        </span>
+                      )}
+                      {resolved.override.type === 'overtime' && (
+                        <span>⚡ اضافه‌کار {resolved.override.overtimeHours ? `(${toPersianDigits(resolved.override.overtimeHours)}س)` : ''}</span>
+                      )}
+                      {resolved.override.type === 'hourly_work' && <span>⏱️ ساعتی</span>}
+                      {resolved.override.type === 'note' && <span>📝 تغییر نوبت</span>}
                     </div>
                   )}
                 </div>
@@ -553,16 +632,6 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
                     </span>
                   </div>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => setIsEventsFullscreenModalOpen(true)}
-                  className="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 hover:text-blue-800 dark:hover:text-sky-400 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer border border-slate-200 dark:border-slate-700"
-                  title="مشاهده تمام‌صفحه مناسبت‌ها"
-                >
-                  <Maximize2 className="w-3.5 h-3.5" />
-                  <span>نمایش تمام‌صفحه</span>
-                </button>
               </div>
 
               {/* Grid Layout - No cramped max-h-28 box, standard readable layout for mobile and desktop */}
@@ -604,89 +673,6 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
         })()}
       </div>
 
-      {/* Fullscreen Month Events Modal */}
-      {isEventsFullscreenModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/60 backdrop-blur-xs animate-in fade-in"
-          onClick={() => setIsEventsFullscreenModalOpen(false)}
-        >
-          <div
-            className="bg-white dark:bg-slate-900 rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col text-slate-800 dark:text-slate-100"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Modal Header */}
-            <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/80 dark:bg-slate-900/80">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-rose-500 text-white flex items-center justify-center font-bold shadow-xs">
-                  <CalendarCheck2 className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-black text-slate-900 dark:text-white">
-                    تمام مناسبت‌ها و تعطیلات رسمی {MONTH_NAMES_FA[currentMonth - 1]} {toPersianDigits(currentYear)}
-                  </h3>
-                  <span className="text-xs text-slate-500 dark:text-slate-400">
-                    نمایش کامل روزها و تعطیلات تقویم رسمی
-                  </span>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsEventsFullscreenModalOpen(false)}
-                className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Modal Content */}
-            <div className="p-4 sm:p-6 overflow-y-auto space-y-3 flex-1">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {getEventsForMonth(currentMonth, currentYear).map((ev, idx) => (
-                  <div
-                    key={idx}
-                    className={`p-3 rounded-2xl flex items-center justify-between gap-3 border ${
-                      ev.isHoliday
-                        ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-900 dark:text-rose-200 border-rose-200 dark:border-rose-900/80 font-black'
-                        : 'bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 font-medium'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span
-                        className={`text-xs font-mono font-black px-2.5 py-1 rounded-xl shrink-0 ${
-                          ev.isHoliday
-                            ? 'bg-rose-600 text-white shadow-2xs'
-                            : 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-600'
-                        }`}
-                      >
-                        {toPersianDigits(ev.day)} {MONTH_NAMES_FA[currentMonth - 1]}
-                      </span>
-                      <span className="text-xs sm:text-sm leading-relaxed">{ev.title}</span>
-                    </div>
-
-                    {ev.isHoliday && (
-                      <span className="text-[11px] bg-rose-600 text-white px-2.5 py-0.5 rounded-lg font-black shrink-0 shadow-2xs">
-                        تعطیل رسمی
-                      </span>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Modal Footer */}
-            <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex items-center justify-end">
-              <button
-                type="button"
-                onClick={() => setIsEventsFullscreenModalOpen(false)}
-                className="px-5 py-2.5 bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-bold text-xs rounded-xl hover:opacity-90 transition cursor-pointer"
-              >
-                بستن پنجره
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Modals */}
       {isPatternModalOpen && (
         <PatternEditorModal
@@ -719,6 +705,8 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
             setSelectedDayDetails(null);
             if (onNavigateToRosterTab) onNavigateToRosterTab();
           }}
+          onNavigateToSwaps={onNavigateToSwapsTab}
+          onDeleteOverride={onDeleteOverride}
         />
       )}
     </div>

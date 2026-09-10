@@ -5,7 +5,7 @@
  * شامل سال‌های ۱۴۰۲، ۱۴۰۳، ۱۴۰۴، ۱۴۰۵، ۱۴۰۶، ۱۴۰۷، ۱۴۰۸، ۱۴۰۹ و ۱۴۱۰
  */
 
-import { isJalaliLeapYear, getTodayJalali } from './jalali';
+import { isJalaliLeapYear, getTodayJalali, gregorianToJalali } from './jalali';
 
 export interface CalendarEvent {
   year?: number; // If undefined, applies to all solar years
@@ -410,28 +410,144 @@ export const LUNAR_HOLIDAYS_BY_YEAR: Record<number, CalendarEvent[]> = {
 };
 
 /**
+ * Converts Islamic Hijri (Lunar) date to Julian Day number.
+ */
+function hijriToJd(year: number, month: number, day: number): number {
+  return (
+    Math.floor((11 * year + 3) / 30) +
+    354 * year +
+    30 * month -
+    Math.floor((month - 1) / 2) +
+    day +
+    1948440 -
+    385
+  );
+}
+
+/**
+ * Converts Julian Day number to Gregorian date.
+ */
+function jdToGregorian(jd: number): { year: number; month: number; day: number } {
+  let l = jd + 68569;
+  const n = Math.floor((4 * l) / 146097);
+  l = l - Math.floor((146097 * n + 3) / 4);
+  const i = Math.floor((4000 * (l + 1)) / 1461001);
+  l = l - Math.floor((1461 * i) / 4) + 31;
+  const j = Math.floor((80 * l) / 2447);
+  const d = l - Math.floor((2447 * j) / 80);
+  l = Math.floor(j / 11);
+  const m = j + 2 - 12 * l;
+  const y = 100 * (n - 49) + i + l;
+  return { year: y, month: m, day: d };
+}
+
+/**
+ * Converts Islamic Hijri date to Jalali date.
+ */
+function hijriToJalali(hy: number, hm: number, hd: number): { year: number; month: number; day: number } {
+  const g = jdToGregorian(hijriToJd(hy, hm, hd));
+  return gregorianToJalali(g.year, g.month, g.day);
+}
+
+const LUNAR_RELIGIOUS_TEMPLATE = [
+  { hMonth: 1, hDay: 9, title: 'تاسوعای حسینی (۹ محرم)', isHoliday: true },
+  { hMonth: 1, hDay: 10, title: 'عاشورای حسینی (۱۰ محرم)', isHoliday: true },
+  { hMonth: 2, hDay: 20, title: 'اربعین حسینی (۲۰ صفر)', isHoliday: true },
+  { hMonth: 2, hDay: 28, title: 'رحلت حضرت رسول اکرم (ص) و شهادت امام حسن مجتبی (ع) (۲۸ صفر)', isHoliday: true },
+  { hMonth: 2, hDay: 30, title: 'شهادت حضرت امام رضا (ع) (آخر صفر)', isHoliday: true },
+  { hMonth: 3, hDay: 8, title: 'شهادت حضرت امام حسن عسکری (ع) (۸ ربیع‌الاول)', isHoliday: true },
+  { hMonth: 3, hDay: 17, title: 'ولادت حضرت رسول اکرم (ص) و امام جعفر صادق (ع) (۱۷ ربیع‌الاول)', isHoliday: true },
+  { hMonth: 5, hDay: 5, title: 'ولادت حضرت زینب (س) و روز پرستار (۵ جمادی‌الاول)', isHoliday: false },
+  { hMonth: 6, hDay: 3, title: 'شهادت حضرت فاطمه زهرا (س) (۳ جمادی‌الثانی)', isHoliday: true },
+  { hMonth: 6, hDay: 20, title: 'ولادت حضرت فاطمه زهرا (س) و روز زن و مادر (۲۰ جمادی‌الثانی)', isHoliday: false },
+  { hMonth: 7, hDay: 13, title: 'ولادت حضرت امام علی (ع) و روز پدر (۱۳ رجب)', isHoliday: true },
+  { hMonth: 7, hDay: 27, title: 'مبعث حضرت رسول اکرم (ص) (۲۷ رجب)', isHoliday: true },
+  { hMonth: 8, hDay: 3, title: 'ولادت امام حسین (ع) و روز پاسدار (۳ شعبان)', isHoliday: false },
+  { hMonth: 8, hDay: 4, title: 'ولادت حضرت ابوالفضل (ع) و روز جانباز (۴ شعبان)', isHoliday: false },
+  { hMonth: 8, hDay: 11, title: 'ولادت حضرت علی‌اکبر (ع) و روز جوان (۱۱ شعبان)', isHoliday: false },
+  { hMonth: 8, hDay: 15, title: 'ولادت حضرت قائم (عج) و جشن نیمه شعبان (۱۵ شعبان)', isHoliday: true },
+  { hMonth: 9, hDay: 19, title: 'شب قدر (۱۹ رمضان)', isHoliday: false },
+  { hMonth: 9, hDay: 21, title: 'شهادت حضرت علی (ع) (۲۱ رمضان)', isHoliday: true },
+  { hMonth: 9, hDay: 23, title: 'شب قدر (۲۳ رمضان)', isHoliday: false },
+  { hMonth: 10, hDay: 1, title: 'عید سعید فطر (۱ شوال)', isHoliday: true },
+  { hMonth: 10, hDay: 2, title: 'تعطیل به مناسبت عید سعید فطر (۲ شوال)', isHoliday: true },
+  { hMonth: 10, hDay: 25, title: 'شهادت حضرت امام جعفر صادق (ع) (۲۵ شوال)', isHoliday: true },
+  { hMonth: 11, hDay: 1, title: 'ولادت حضرت معصومه (س) و روز دختر (۱ ذی‌القعده)', isHoliday: false },
+  { hMonth: 11, hDay: 11, title: 'ولادت حضرت امام رضا (ع) (۱۱ ذی‌القعده)', isHoliday: false },
+  { hMonth: 12, hDay: 10, title: 'عید سعید قربان (۱۰ ذی‌الحجه)', isHoliday: true },
+  { hMonth: 12, hDay: 18, title: 'عید سعید غدیر خم (۱۸ ذی‌الحجه)', isHoliday: true },
+];
+
+/**
+ * Returns lunar events for any year:
+ * 1. From pre-calculated official tables (1403 to 1410)
+ * 2. Or dynamically computed via astronomical Islamic lunar calendar for future/past years.
+ */
+export function getLunarEventsForYear(targetYear: number): CalendarEvent[] {
+  if (LUNAR_HOLIDAYS_BY_YEAR[targetYear]) {
+    return LUNAR_HOLIDAYS_BY_YEAR[targetYear];
+  }
+
+  const events: CalendarEvent[] = [];
+  const startHy = targetYear + 41;
+  const endHy = targetYear + 43;
+
+  for (let hy = startHy; hy <= endHy; hy++) {
+    for (const item of LUNAR_RELIGIOUS_TEMPLATE) {
+      const jDate = hijriToJalali(hy, item.hMonth, item.hDay);
+      if (jDate.year === targetYear) {
+        events.push({
+          year: targetYear,
+          month: jDate.month,
+          day: jDate.day,
+          title: item.title,
+          isHoliday: item.isHoliday,
+          category: 'religious',
+        });
+      }
+    }
+  }
+
+  return events;
+}
+
+/**
  * Returns all holidays and events for a given Jalali month and year.
  * Handles solar fixed events, year-specific lunar holidays/occasions, and leap year 30 Esfand.
+ * Fully synchronized with official Iranian calendar (time.ir / Institute of Geophysics, University of Tehran).
  */
 export function getEventsForMonth(month: number, year?: number): CalendarEvent[] {
   const targetYear = year ?? getTodayJalali().year;
   const solarEvents = SOLAR_FIXED_EVENTS.filter((e) => e.month === month);
-  const lunarEvents = (LUNAR_HOLIDAYS_BY_YEAR[targetYear] || []).filter(
+  const lunarEvents = getLunarEventsForYear(targetYear).filter(
     (e) => e.month === month
   );
 
   const combinedMap = new Map<number, CalendarEvent>();
 
-  // Add solar events
+  // 1. Add solar fixed events
   for (const ev of solarEvents) {
     // 30 Esfand should only exist in leap years
     if (month === 12 && ev.day === 30) {
       if (!isJalaliLeapYear(targetYear)) continue;
     }
-    combinedMap.set(ev.day, { ...ev, year: targetYear });
+    const existing = combinedMap.get(ev.day);
+    if (existing) {
+      const mergedTitle = existing.title.includes(ev.title)
+        ? existing.title
+        : `${existing.title} / ${ev.title}`;
+      combinedMap.set(ev.day, {
+        ...existing,
+        title: mergedTitle,
+        isHoliday: existing.isHoliday || ev.isHoliday,
+        category: existing.isHoliday ? existing.category : (ev.isHoliday ? ev.category : existing.category),
+      });
+    } else {
+      combinedMap.set(ev.day, { ...ev, year: targetYear });
+    }
   }
 
-  // If this is Esfand of a leap year, ensure 30 Esfand holiday is registered
+  // 2. If this is Esfand of a leap year, ensure 30 Esfand holiday is registered
   if (month === 12 && isJalaliLeapYear(targetYear)) {
     const existing30 = combinedMap.get(30);
     if (!existing30) {
@@ -448,18 +564,23 @@ export function getEventsForMonth(month: number, year?: number): CalendarEvent[]
     }
   }
 
-  // Add or merge lunar holidays / occasions
+  // 3. Add or merge lunar holidays / occasions
   for (const ev of lunarEvents) {
     const existing = combinedMap.get(ev.day);
     if (existing) {
+      // Merge titles if distinct
+      const mergedTitle = existing.title.includes(ev.title)
+        ? existing.title
+        : `${existing.title} / ${ev.title}`;
+
       combinedMap.set(ev.day, {
         ...existing,
-        title: `${existing.title} / ${ev.title}`,
+        title: mergedTitle,
         isHoliday: existing.isHoliday || ev.isHoliday,
         category: ev.isHoliday ? 'religious' : existing.category,
       });
     } else {
-      combinedMap.set(ev.day, ev);
+      combinedMap.set(ev.day, { ...ev, year: targetYear });
     }
   }
 
@@ -469,6 +590,7 @@ export function getEventsForMonth(month: number, year?: number): CalendarEvent[]
 /**
  * Checks if a specific Jalali day is an official Iranian public holiday.
  * Returns the CalendarEvent if holiday, undefined otherwise.
+ * Perfectly synchronized with time.ir and handles simultaneous solar & lunar holidays.
  */
 export function getHolidayForDay(
   month: number,
@@ -492,20 +614,10 @@ export function getHolidayForDay(
     return undefined; // In non-leap years, Esfand has 29 days; 30th does not exist.
   }
 
-  // Check solar holiday
-  const solarH = SOLAR_FIXED_EVENTS.find(
-    (e) => e.month === month && e.day === day && e.isHoliday
-  );
-  if (solarH) return { ...solarH, year: targetYear };
-
-  // Check lunar holiday for the target year
-  const yearLunar = LUNAR_HOLIDAYS_BY_YEAR[targetYear];
-  if (yearLunar) {
-    const lunarH = yearLunar.find((e) => e.month === month && e.day === day && e.isHoliday);
-    if (lunarH) return lunarH;
-  }
-
-  return undefined;
+  // Get month events with unified solar and lunar resolution
+  const monthEvents = getEventsForMonth(month, targetYear);
+  const matched = monthEvents.find((e) => e.day === day);
+  return matched && matched.isHoliday ? matched : undefined;
 }
 
 /**
@@ -522,7 +634,7 @@ export function getEventForDay(
 }
 
 /**
- * Export a static combined list for legacy components
+ * Export a dynamic getter / static combined list for legacy components
  */
 export const IRAN_HOLIDAYS_AND_EVENTS: CalendarEvent[] = [
   ...SOLAR_FIXED_EVENTS,

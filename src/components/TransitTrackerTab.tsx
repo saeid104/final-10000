@@ -25,6 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import { TransitServiceInfo, TransitExpense, DriverServiceItem } from '../types';
+import { IranMobileInput } from './IranMobileInput';
 import {
   getTodayJalali,
   MONTH_NAMES_FA,
@@ -684,18 +685,12 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
                   />
                 </div>
 
-                <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    شماره تماس:
-                  </label>
-                  <input
-                    type="tel"
-                    value={driverPhoneInput}
-                    onChange={(e) => setDriverPhoneInput(e.target.value)}
-                    placeholder="۰۹۱۲۳۴۵۶۷۸۹"
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl font-mono text-left"
-                  />
-                </div>
+                <IranMobileInput
+                  value={driverPhoneInput}
+                  onChange={setDriverPhoneInput}
+                  label="شماره موبایل راننده سرویس:"
+                  placeholder="۰۹۱۲۳۴۵۶۷۸۹"
+                />
 
                 <div>
                   <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">

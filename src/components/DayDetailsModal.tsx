@@ -20,11 +20,13 @@ import {
   Layers,
   Building2,
   Search,
+  RotateCcw,
 } from 'lucide-react';
 import { ShiftProfile, DayOverride, ShiftPatternStep } from '../types';
 import {
   formatJalaliReadable,
   toPersianDigits,
+  toEnglishDigits,
   MONTH_NAMES_FA,
   WEEKDAY_NAMES_FA,
   getWeekdayIndex,
@@ -90,6 +92,9 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
 
   const [swapPerson, setSwapPerson] = useState<string>('');
   const [selectedColleagueProfileId, setSelectedColleagueProfileId] = useState<string | null>(null);
+  const [swapDirection, setSwapDirection] = useState<'give_and_take' | 'give_shift' | 'take_shift'>('give_and_take');
+  const [manualShiftType, setManualShiftType] = useState<'night' | 'day' | 'evening' | '24h' | 'custom'>('night');
+  const [customShiftTitle, setCustomShiftTitle] = useState<string>('شب‌کار (۱۲س)');
   const [swapStartTime, setSwapStartTime] = useState<string>('07:00');
   const [swapEndTime, setSwapEndTime] = useState<string>('19:00');
   const [colleagueSearchFilter, setColleagueSearchFilter] = useState('');
@@ -167,6 +172,28 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
     setSelectedColleagueProfileId(initialSwapProfileId);
     setSwapStartTime(currentOverride?.startTime || '07:00');
     setSwapEndTime(currentOverride?.endTime || '19:00');
+
+    const initialDir = currentOverride?.swapDirection || 'give_and_take';
+    setSwapDirection(initialDir);
+    if (currentOverride?.shiftTitle?.includes('روز')) {
+      setManualShiftType('day');
+      setCustomShiftTitle(currentOverride.shiftTitle);
+    } else if (currentOverride?.shiftTitle?.includes('شب')) {
+      setManualShiftType('night');
+      setCustomShiftTitle(currentOverride.shiftTitle);
+    } else if (currentOverride?.shiftTitle?.includes('عصر')) {
+      setManualShiftType('evening');
+      setCustomShiftTitle(currentOverride.shiftTitle);
+    } else if (currentOverride?.shiftTitle?.includes('۲۴')) {
+      setManualShiftType('24h');
+      setCustomShiftTitle(currentOverride.shiftTitle);
+    } else if (currentOverride?.shiftTitle) {
+      setManualShiftType('custom');
+      setCustomShiftTitle(currentOverride.shiftTitle);
+    } else {
+      setManualShiftType('night');
+      setCustomShiftTitle('شب‌کار (۱۲س)');
+    }
 
     // Other values
     setOvertimeHours(currentOverride?.overtimeHours || 4);
@@ -366,10 +393,66 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
       ? resolveShiftForDate(matchedProfile, targetDate, dayOverrides || [])
       : null;
 
-    const myTargetShiftTitle = colleagueShift
-      ? colleagueShift.step.title
-      : `${swapStartTime} تا ${swapEndTime}`;
-    const myTargetShiftColor = colleagueShift?.step.color;
+    // Determine shift attributes based on manual selection or colleague shift
+    let chosenShiftTitle = customShiftTitle.trim() || 'شیفت کاری';
+    let chosenShiftColor = '#4f46e5';
+    let chosenStartTime = swapStartTime;
+    let chosenEndTime = swapEndTime;
+
+    if (manualShiftType === 'day') {
+      chosenShiftTitle = 'روزکار (۱۲س)';
+      chosenShiftColor = '#10b981';
+      chosenStartTime = '07:00';
+      chosenEndTime = '19:00';
+    } else if (manualShiftType === 'night') {
+      chosenShiftTitle = 'شب‌کار (۱۲س)';
+      chosenShiftColor = '#4f46e5';
+      chosenStartTime = '19:00';
+      chosenEndTime = '07:00';
+    } else if (manualShiftType === 'evening') {
+      chosenShiftTitle = 'عصرکار (۸س)';
+      chosenShiftColor = '#f59e0b';
+      chosenStartTime = '15:00';
+      chosenEndTime = '23:00';
+    } else if (manualShiftType === '24h') {
+      chosenShiftTitle = 'شیفت ۲۴ ساعته';
+      chosenShiftColor = '#8b5cf6';
+      chosenStartTime = '07:00';
+      chosenEndTime = '07:00';
+    }
+
+    let targetShiftTitle = chosenShiftTitle;
+    let targetShiftColor = chosenShiftColor;
+    let targetStartTime: string | undefined = chosenStartTime;
+    let targetEndTime: string | undefined = chosenEndTime;
+    let defaultNoteText = '';
+
+    if (swapDirection === 'give_shift') {
+      // User is giving away their shift -> user becomes Off
+      targetShiftTitle = 'استراحت / آف';
+      targetShiftColor = '#06b6d4';
+      targetStartTime = undefined;
+      targetEndTime = undefined;
+      defaultNoteText = `واگذاری شیفت به ${matchedProfile ? matchedProfile.personName : enteredName}`;
+    } else if (swapDirection === 'take_shift') {
+      // User is taking colleague's shift -> user works
+      if (colleagueShift && colleagueShift.step.type !== 'off') {
+        targetShiftTitle = colleagueShift.step.title;
+        targetShiftColor = colleagueShift.step.color;
+        targetStartTime = colleagueShift.step.startTime || targetStartTime;
+        targetEndTime = colleagueShift.step.endTime || targetEndTime;
+      }
+      defaultNoteText = `پوشش شیفت بجای ${matchedProfile ? matchedProfile.personName : enteredName}`;
+    } else {
+      // give_and_take
+      if (colleagueShift) {
+        targetShiftTitle = colleagueShift.step.title;
+        targetShiftColor = colleagueShift.step.color;
+        targetStartTime = colleagueShift.step.startTime || targetStartTime;
+        targetEndTime = colleagueShift.step.endTime || targetEndTime;
+      }
+      defaultNoteText = `تبادل شیفت با ${matchedProfile ? matchedProfile.personName : enteredName}`;
+    }
 
     const targetOverride: DayOverride = {
       id: currentOverride?.id || `override-${targetProfile.id}-${year}-${month}-${day}`,
@@ -380,20 +463,53 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
       type: 'swap',
       swapPerson: matchedProfile ? matchedProfile.personName : enteredName,
       swapPartnerProfileId: matchedProfile?.id,
-      swapDirection: 'give_and_take',
-      shiftTitle: myTargetShiftTitle,
-      startTime: colleagueShift ? colleagueShift.step.startTime : swapStartTime,
-      endTime: colleagueShift ? colleagueShift.step.endTime : swapEndTime,
-      customColor: myTargetShiftColor,
-      swapTargetShiftTitle: myTargetShiftTitle,
+      swapDirection,
+      shiftTitle: targetShiftTitle,
+      startTime: targetStartTime,
+      endTime: targetEndTime,
+      customColor: targetShiftColor,
+      swapTargetShiftTitle: targetShiftTitle,
       swapOriginShiftTitle: myCurrentShift.step.title,
-      noteText: swapNoteText.trim() || undefined,
+      noteText: swapNoteText.trim() || defaultNoteText,
       dailyNoteText: dailyNoteText.trim() || currentOverride?.dailyNoteText || undefined,
       createdAt: new Date().toISOString(),
     };
 
     // If colleague is a registered profile, create their counterpart swap override
     if (matchedProfile) {
+      let partnerShiftTitle = myCurrentShift.step.title;
+      let partnerShiftColor = myCurrentShift.step.color;
+      let partnerStartTime: string | undefined = myCurrentShift.step.startTime;
+      let partnerEndTime: string | undefined = myCurrentShift.step.endTime;
+      let partnerDirection: DayOverride['swapDirection'] = 'give_and_take';
+      let partnerNote = `جابجایی شیفت با ${targetProfile.personName}`;
+
+      if (swapDirection === 'give_shift') {
+        // Partner covers the user's shift
+        partnerDirection = 'take_shift';
+        partnerShiftTitle = myCurrentShift.step.title;
+        partnerShiftColor = myCurrentShift.step.color;
+        partnerStartTime = myCurrentShift.step.startTime;
+        partnerEndTime = myCurrentShift.step.endTime;
+        partnerNote = `پوشش شیفت بجای ${targetProfile.personName}`;
+      } else if (swapDirection === 'take_shift') {
+        // Partner is relieved and gets Off
+        partnerDirection = 'give_shift';
+        partnerShiftTitle = 'استراحت / آف';
+        partnerShiftColor = '#06b6d4';
+        partnerStartTime = undefined;
+        partnerEndTime = undefined;
+        partnerNote = `واگذاری شیفت به ${targetProfile.personName}`;
+      } else {
+        // Partner takes user's original shift
+        partnerDirection = 'give_and_take';
+        partnerShiftTitle = myCurrentShift.step.title;
+        partnerShiftColor = myCurrentShift.step.color;
+        partnerStartTime = myCurrentShift.step.startTime;
+        partnerEndTime = myCurrentShift.step.endTime;
+        partnerNote = `تبادل شیفت با ${targetProfile.personName}`;
+      }
+
       const partnerOverride: DayOverride = {
         id: `override-${matchedProfile.id}-${year}-${month}-${day}`,
         profileId: matchedProfile.id,
@@ -403,14 +519,14 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
         type: 'swap',
         swapPerson: targetProfile.personName,
         swapPartnerProfileId: targetProfile.id,
-        swapDirection: 'give_and_take',
-        shiftTitle: myCurrentShift.step.title,
-        startTime: myCurrentShift.step.startTime,
-        endTime: myCurrentShift.step.endTime,
-        customColor: myCurrentShift.step.color,
-        swapTargetShiftTitle: myCurrentShift.step.title,
+        swapDirection: partnerDirection,
+        shiftTitle: partnerShiftTitle,
+        startTime: partnerStartTime,
+        endTime: partnerEndTime,
+        customColor: partnerShiftColor,
+        swapTargetShiftTitle: partnerShiftTitle,
         swapOriginShiftTitle: colleagueShift?.step.title,
-        noteText: `جابجایی شیفت با ${targetProfile.personName}`,
+        noteText: partnerNote,
         createdAt: new Date().toISOString(),
       };
 
@@ -578,8 +694,11 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
             }}
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold bg-black/20 backdrop-blur-xs px-2.5 py-1 rounded-xl">
-                {resolved.displayTitle}
+              <span className="text-xs font-black bg-black/20 backdrop-blur-xs px-2.5 py-1 rounded-xl flex items-center gap-1.5">
+                <span className="w-5 h-5 rounded-full bg-white text-slate-900 flex items-center justify-center text-[10px] font-black shadow-xs">
+                  {resolved.shortCode}
+                </span>
+                <span>{resolved.displayTitle}</span>
               </span>
               <span className="text-xs font-mono font-bold">
                 {resolved.displayTime}
@@ -997,28 +1116,50 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                 </div>
 
                 {leaveType === 'hourly' && (
-                  <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-pink-200 dark:border-pink-800 space-y-2">
+                  <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-pink-200 dark:border-pink-800 space-y-2.5">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-bold text-pink-900 dark:text-pink-300">
-                        مدت زمان مرخصی ساعتی:
+                        مدت زمان مرخصی ساعتی (دستی یا انتخاب سریع):
                       </span>
-                      <span className="text-xs font-mono font-bold text-pink-600">
+                      <span className="text-xs font-mono font-bold text-pink-600 dark:text-pink-400">
                         {toPersianDigits(hourlyLeaveHours)} ساعت
                       </span>
                     </div>
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      {[1, 2, 3, 4, 5, 6, 8].map((h) => (
+
+                    <div className="relative">
+                      <input
+                        type="number"
+                        step="0.5"
+                        min="0.5"
+                        max="12"
+                        inputMode="decimal"
+                        value={hourlyLeaveHours || ''}
+                        onChange={(e) => {
+                          const raw = toEnglishDigits(e.target.value);
+                          const val = parseFloat(raw);
+                          setHourlyLeaveHours(isNaN(val) ? 0 : val);
+                        }}
+                        placeholder="مثال: ۲.۵ یا ۳ ساعت"
+                        className="w-full px-3 py-2 bg-pink-50/50 dark:bg-slate-800 border border-pink-300 dark:border-pink-700 rounded-xl text-xs font-mono font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-pink-500"
+                      />
+                      <span className="absolute left-3 top-2 text-[11px] font-bold text-slate-400 pointer-events-none">
+                        ساعت
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                      {[1, 1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 8].map((h) => (
                         <button
                           key={h}
                           type="button"
                           onClick={() => setHourlyLeaveHours(h)}
-                          className={`px-3 py-1 rounded-lg text-xs font-bold font-mono transition cursor-pointer ${
+                          className={`px-2.5 py-1 rounded-lg text-xs font-bold font-mono transition cursor-pointer ${
                             hourlyLeaveHours === h
-                              ? 'bg-pink-600 text-white'
+                              ? 'bg-pink-600 text-white shadow-xs'
                               : 'bg-pink-50 dark:bg-pink-950/50 text-pink-700 dark:text-pink-300 hover:bg-pink-100'
                           }`}
                         >
-                          {toPersianDigits(h)} ساعت
+                          {toPersianDigits(h)} س
                         </button>
                       ))}
                     </div>
@@ -1204,30 +1345,53 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                 onSubmit={handleSaveOvertime}
                 className="p-4 rounded-2xl bg-orange-50/70 dark:bg-orange-950/20 border border-orange-200 dark:border-orange-900/50 space-y-3 animate-in fade-in"
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-orange-900 dark:text-orange-300">
-                    میزان ساعت اضافه‌کاری آمده برای {targetProfile.personName}:
-                  </span>
-                  <span className="text-xs font-mono font-bold text-orange-600 dark:text-orange-400">
-                    {toPersianDigits(overtimeHours)} ساعت
-                  </span>
-                </div>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-orange-900 dark:text-orange-300">
+                      میزان ساعت اضافه‌کاری (دستی یا انتخاب سریع):
+                    </span>
+                    <span className="text-xs font-mono font-bold text-orange-600 dark:text-orange-400">
+                      {toPersianDigits(overtimeHours)} ساعت
+                    </span>
+                  </div>
 
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  {[1, 2, 3, 4, 6, 8, 12, 16].map((h) => (
-                    <button
-                      key={h}
-                      type="button"
-                      onClick={() => setOvertimeHours(h)}
-                      className={`px-3 py-1 rounded-lg text-xs font-bold font-mono transition cursor-pointer ${
-                        overtimeHours === h
-                          ? 'bg-orange-600 text-white'
-                          : 'bg-orange-100 dark:bg-orange-950/40 text-orange-800 dark:text-orange-300 hover:bg-orange-200'
-                      }`}
-                    >
-                      {toPersianDigits(h)} ساعت
-                    </button>
-                  ))}
+                  <div className="relative">
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0.5"
+                      max="24"
+                      inputMode="decimal"
+                      value={overtimeHours || ''}
+                      onChange={(e) => {
+                        const raw = toEnglishDigits(e.target.value);
+                        const val = parseFloat(raw);
+                        setOvertimeHours(isNaN(val) ? 0 : val);
+                      }}
+                      placeholder="مثال: ۳.۵ یا ۵"
+                      className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-orange-300 dark:border-orange-700 rounded-xl text-xs font-mono font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                    />
+                    <span className="absolute left-3 top-2 text-[11px] font-bold text-slate-400 pointer-events-none">
+                      ساعت
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                    {[1, 2, 3, 3.5, 4, 5, 6, 8, 10, 12, 16].map((h) => (
+                      <button
+                        key={h}
+                        type="button"
+                        onClick={() => setOvertimeHours(h)}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold font-mono transition cursor-pointer ${
+                          overtimeHours === h
+                            ? 'bg-orange-600 text-white shadow-xs'
+                            : 'bg-orange-100 dark:bg-orange-950/40 text-orange-800 dark:text-orange-300 hover:bg-orange-200'
+                        }`}
+                      >
+                        {toPersianDigits(h)} س
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <div>
@@ -1273,30 +1437,53 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                 onSubmit={handleSaveHourlyWork}
                 className="p-4 rounded-2xl bg-sky-50/70 dark:bg-sky-950/20 border border-sky-200 dark:border-sky-900/50 space-y-3 animate-in fade-in"
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-sky-900 dark:text-sky-300">
-                    میزان کارکرد ساعتی مورد محاسبه:
-                  </span>
-                  <span className="text-xs font-mono font-bold text-sky-600 dark:text-sky-400">
-                    {toPersianDigits(neutralWorkHours)} ساعت
-                  </span>
-                </div>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-sky-900 dark:text-sky-300">
+                      میزان کارکرد ساعتی (دستی یا انتخاب سریع):
+                    </span>
+                    <span className="text-xs font-mono font-bold text-sky-600 dark:text-sky-400">
+                      {toPersianDigits(neutralWorkHours)} ساعت
+                    </span>
+                  </div>
 
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  {[1, 2, 3, 4, 5, 6, 7, 8].map((h) => (
-                    <button
-                      key={h}
-                      type="button"
-                      onClick={() => setNeutralWorkHours(h)}
-                      className={`px-3 py-1 rounded-lg text-xs font-bold font-mono transition cursor-pointer ${
-                        neutralWorkHours === h
-                          ? 'bg-sky-600 text-white'
-                          : 'bg-sky-100 dark:bg-sky-900/40 text-sky-800 dark:text-sky-200 hover:bg-sky-200'
-                      }`}
-                    >
-                      {toPersianDigits(h)} ساعت
-                    </button>
-                  ))}
+                  <div className="relative">
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0.5"
+                      max="24"
+                      inputMode="decimal"
+                      value={neutralWorkHours || ''}
+                      onChange={(e) => {
+                        const raw = toEnglishDigits(e.target.value);
+                        const val = parseFloat(raw);
+                        setNeutralWorkHours(isNaN(val) ? 0 : val);
+                      }}
+                      placeholder="مثال: ۳.۵ یا ۸"
+                      className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-sky-300 dark:border-sky-700 rounded-xl text-xs font-mono font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                    />
+                    <span className="absolute left-3 top-2 text-[11px] font-bold text-slate-400 pointer-events-none">
+                      ساعت
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                    {[1, 2, 3, 3.5, 4, 5, 6, 7, 7.33, 8, 12].map((h) => (
+                      <button
+                        key={h}
+                        type="button"
+                        onClick={() => setNeutralWorkHours(h)}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold font-mono transition cursor-pointer ${
+                          neutralWorkHours === h
+                            ? 'bg-sky-600 text-white shadow-xs'
+                            : 'bg-sky-100 dark:bg-sky-900/40 text-sky-800 dark:text-sky-200 hover:bg-sky-200'
+                        }`}
+                      >
+                        {toPersianDigits(h)} س
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <div>

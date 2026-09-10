@@ -51,6 +51,7 @@ import { getHolidayForDay } from '../utils/holidays';
 import { getGroupShiftForDate, getShiftKindMeta, DEFAULT_ROSTER_CONFIG } from '../utils/rosterCalculator';
 import { OfficialMonthlyShiftReport } from './OfficialMonthlyShiftReport';
 import { pushBackHandler } from '../utils/backButtonManager';
+import { IranMobileInput, validateIranMobile } from './IranMobileInput';
 
 interface SupervisorPlanningCalendarProps {
   profiles?: ShiftProfile[];
@@ -178,6 +179,7 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
 
   const [isAddStaffOpen, setIsAddStaffOpen] = useState<boolean>(false);
   const [editingStaff, setEditingStaff] = useState<WorkshopStaffMember | null>(null);
+  const [staffPhoneInput, setStaffPhoneInput] = useState<string>('');
 
   const [activeDayDetail, setActiveDayDetail] = useState<number | null>(null);
   const [isActionModalOpen, setIsActionModalOpen] = useState<boolean>(false);
@@ -519,16 +521,24 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
     const name = (form.elements.namedItem('stName') as HTMLInputElement).value.trim();
     const role = (form.elements.namedItem('stRole') as HTMLInputElement).value.trim();
     const groupId = (form.elements.namedItem('stGroup') as HTMLSelectElement).value;
-    const phone = (form.elements.namedItem('stPhone') as HTMLInputElement).value.trim();
+    const phone = staffPhoneInput.trim();
     const workshopId = (form.elements.namedItem('stWorkshop') as HTMLSelectElement).value;
 
     if (!name) return;
+
+    if (phone) {
+      const phoneCheck = validateIranMobile(phone);
+      if (!phoneCheck.isValid) {
+        showToast(phoneCheck.message);
+        return;
+      }
+    }
 
     if (editingStaff) {
       setStaffList((prev) =>
         prev.map((s) =>
           s.id === editingStaff.id
-            ? { ...s, name, role, groupId, phone, workshopId }
+            ? { ...s, name, role, groupId, phone: phone || undefined, workshopId }
             : s
         )
       );
@@ -540,7 +550,7 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
         name,
         role: role || 'اپراتور',
         groupId: groupId || 'group-a',
-        phone,
+        phone: phone || undefined,
       };
       setStaffList((prev) => [...prev, newStaff]);
       showToast(`نیروی جدید «${name}» به کارگاه اضافه شد.`);
@@ -548,6 +558,7 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
 
     setIsAddStaffOpen(false);
     setEditingStaff(null);
+    setStaffPhoneInput('');
   };
 
   const handleDeleteStaff = (stId: string) => {
@@ -931,6 +942,7 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
             <button
               onClick={() => {
                 setEditingStaff(null);
+                setStaffPhoneInput('');
                 setIsAddStaffOpen(true);
               }}
               className="flex items-center gap-1.5 px-4 py-2 bg-blue-900 hover:bg-blue-800 text-white rounded-2xl text-xs font-black shadow-sm transition cursor-pointer self-start sm:self-auto"
@@ -988,6 +1000,7 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
                           <button
                             onClick={() => {
                               setEditingStaff(staff);
+                              setStaffPhoneInput(staff.phone || '');
                               setIsAddStaffOpen(true);
                             }}
                             className="p-1.5 text-slate-400 hover:text-blue-500 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
@@ -1962,17 +1975,12 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
                 </select>
               </div>
 
-              <div>
-                <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                  شماره تماس جهت جایگزینی و سرویس:
-                </label>
-                <input
-                  name="stPhone"
-                  defaultValue={editingStaff?.phone || ''}
-                  placeholder="مثال: 09121234567"
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-900 dark:text-white"
-                />
-              </div>
+              <IranMobileInput
+                value={staffPhoneInput}
+                onChange={setStaffPhoneInput}
+                label="شماره تماس جهت جایگزینی و سرویس:"
+                placeholder="مثال: 09121234567"
+              />
 
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
                 <button

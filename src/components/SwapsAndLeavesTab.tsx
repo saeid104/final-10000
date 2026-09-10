@@ -52,6 +52,9 @@ interface SwapsAndLeavesTabProps {
   onSaveMultipleOverrides?: (overrides: DayOverride[]) => void;
   onDeleteOverride: (id: string | string[]) => void;
   onSelectProfile: (id: string) => void;
+  currentYear?: number;
+  currentMonth?: number;
+  onMonthChange?: (year: number, month: number) => void;
 }
 
 export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
@@ -65,6 +68,9 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
   onSaveMultipleOverrides,
   onDeleteOverride,
   onSelectProfile,
+  currentYear: propYear,
+  currentMonth: propMonth,
+  onMonthChange,
 }) => {
   const today = getTodayJalali();
   const [viewMode, setViewMode] = useState<'calendar' | 'list'>('calendar');
@@ -89,9 +95,21 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
   }, [isColleagueMenuOpen]);
 
   // Selected date for calendar view and adding
-  const [selectedYear, setSelectedYear] = useState(today.year);
-  const [selectedMonth, setSelectedMonth] = useState(today.month);
+  const [localYear, setLocalYear] = useState(today.year);
+  const [localMonth, setLocalMonth] = useState(today.month);
   const [selectedDay, setSelectedDay] = useState(today.day);
+
+  const selectedYear = propYear !== undefined ? propYear : localYear;
+  const selectedMonth = propMonth !== undefined ? propMonth : localMonth;
+
+  const setSelectedYearAndMonth = (y: number, m: number) => {
+    if (onMonthChange) {
+      onMonthChange(y, m);
+    } else {
+      setLocalYear(y);
+      setLocalMonth(m);
+    }
+  };
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingOverride, setEditingOverride] = useState<DayOverride | undefined>(undefined);
@@ -112,8 +130,12 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
       const targetPId = initialTarget?.profileId || activeProfile.id;
       const targetAction = initialTarget?.action || 'swap';
 
-      if (initialTarget?.year) setSelectedYear(initialTarget.year);
-      if (initialTarget?.month) setSelectedMonth(initialTarget.month);
+      if (initialTarget?.year || initialTarget?.month) {
+        setSelectedYearAndMonth(
+          initialTarget?.year || selectedYear,
+          initialTarget?.month || selectedMonth
+        );
+      }
       setSelectedDay(targetDay);
 
       const existing = dayOverrides.find(
@@ -135,19 +157,17 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
   // Month navigation
   const handlePrevMonth = () => {
     if (selectedMonth === 1) {
-      setSelectedMonth(12);
-      setSelectedYear((y) => y - 1);
+      setSelectedYearAndMonth(selectedYear - 1, 12);
     } else {
-      setSelectedMonth((m) => m - 1);
+      setSelectedYearAndMonth(selectedYear, selectedMonth - 1);
     }
   };
 
   const handleNextMonth = () => {
     if (selectedMonth === 12) {
-      setSelectedMonth(1);
-      setSelectedYear((y) => y + 1);
+      setSelectedYearAndMonth(selectedYear + 1, 1);
     } else {
-      setSelectedMonth((m) => m + 1);
+      setSelectedYearAndMonth(selectedYear, selectedMonth + 1);
     }
   };
 
@@ -175,8 +195,7 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
   };
 
   const handleEdit = (override: DayOverride) => {
-    setSelectedYear(override.jalaliYear);
-    setSelectedMonth(override.jalaliMonth);
+    setSelectedYearAndMonth(override.jalaliYear, override.jalaliMonth);
     setSelectedDay(override.jalaliDay);
     setEditingOverride(override);
     setIsModalOpen(true);

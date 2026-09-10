@@ -105,12 +105,13 @@ export interface DayOverride {
   jalaliYear: number;
   jalaliMonth: number;
   jalaliDay: number;
-  type: 'leave' | 'swap' | 'custom_shift' | 'note' | 'overtime' | 'hourly_work';
+  type: 'leave' | 'swap' | 'custom_shift' | 'note' | 'overtime' | 'hourly_work' | 'mission';
   leaveType?: 'annual' | 'sick' | 'unpaid' | 'hourly'; // مرخصی استحقاقی، استعلاجی، بدون حقوق، ساعتی
   hourlyLeaveHours?: number; // تعداد ساعت مرخصی ساعتی
   hasSubstitute?: boolean; // آیا مرخصی با تعیین جانشین است یا بدون جانشین
   substituteName?: string; // نام همکار جانشین برای مرخصی
   substituteProfileId?: string; // آیدی پروفایل همکار جانشین
+  substituteOvertimeCalculated?: boolean; // آیا برای جانشین اضافه کار منظور شده است
   swapPerson?: string; // نام همکار جابجاشونده
   swapPartnerProfileId?: string; // آیدی پروفایل همکار در صورت انتخاب از لیست
   swapDirection?: 'give_shift' | 'take_shift' | 'give_and_take'; // من بجای همکار رفتم یا همکار بجای من یا تبادل دوطرفه
@@ -124,6 +125,11 @@ export interface DayOverride {
   overtimeHours?: number; // ساعت اضافه‌کاری انجام شده
   neutralWorkHours?: number; // ساعت کاری دلخواه موظف طبق قانون کار (نه مرخصی و نه اضافه کار)
   hourlyWorkReason?: string; // دلیل کارکرد ساعتی (پاس اداری، ماموریت، کارگاه)
+  missionType?: 'daily' | 'hourly'; // نوع مأموریت کاری: روزانه کامل یا ساعتی
+  missionHours?: number; // ساعت مأموریت ساعتی
+  missionDestination?: string; // مقصد مأموریت (مثلا دفتر تهران، عسلویه، اداره گاز)
+  missionOrderNumber?: string; // شماره حکم یا دستور مأموریت
+  hasMissionAllowance?: boolean; // آیا شامل فوق‌العاده حق مأموریت است
   noteText?: string;
   dailyNoteText?: string; // یادداشت مستقل کاری یا شخصی این روز
   customColor?: string;

@@ -41,6 +41,7 @@ import {
 } from '../utils/jalali';
 import { getGroupShiftForDate } from '../utils/rosterCalculator';
 import { RosterOverrideModal } from './RosterOverrideModal';
+import { IranMobileInput, validateIranMobile } from './IranMobileInput';
 
 interface PersonnelMonthlyMatrixProps {
   workshops: Workshop[];
@@ -194,6 +195,14 @@ export const PersonnelMonthlyMatrix: React.FC<PersonnelMonthlyMatrixProps> = ({
   const handleSaveStaffSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!staffName.trim()) return;
+
+    if (staffPhone.trim()) {
+      const phoneCheck = validateIranMobile(staffPhone);
+      if (!phoneCheck.isValid) {
+        alert(phoneCheck.message);
+        return;
+      }
+    }
 
     if (onSaveStaff) {
       const updated: WorkshopStaffMember = {
@@ -945,18 +954,12 @@ export const PersonnelMonthlyMatrix: React.FC<PersonnelMonthlyMatrixProps> = ({
                   />
                 </div>
 
-                <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    تلفن تماس:
-                  </label>
-                  <input
-                    type="text"
-                    value={staffPhone}
-                    onChange={(e) => setStaffPhone(e.target.value)}
-                    placeholder="0912..."
-                    className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
-                  />
-                </div>
+                <IranMobileInput
+                  value={staffPhone}
+                  onChange={setStaffPhone}
+                  label="تلفن تماس:"
+                  placeholder="مثال: 09121234567"
+                />
               </div>
 
               <div>

@@ -8,6 +8,8 @@ import {
   Info,
   CheckCircle2,
   Sparkles,
+  RotateCcw,
+  ArrowRightLeft,
 } from 'lucide-react';
 import { ShiftProfile, DayOverride } from '../types';
 import {
@@ -31,6 +33,14 @@ interface DayShiftPreviewModalProps {
   dayOverrides: DayOverride[];
   onSelectProfile?: (id: string) => void;
   onNavigateToRoster?: () => void;
+  onNavigateToSwaps?: (
+    profileId: string,
+    day: number,
+    month: number,
+    year: number,
+    action?: 'swap' | 'leave'
+  ) => void;
+  onDeleteOverride?: (id: string) => void;
 }
 
 export const DayShiftPreviewModal: React.FC<DayShiftPreviewModalProps> = ({
@@ -43,6 +53,8 @@ export const DayShiftPreviewModal: React.FC<DayShiftPreviewModalProps> = ({
   allProfiles,
   dayOverrides,
   onNavigateToRoster,
+  onNavigateToSwaps,
+  onDeleteOverride,
 }) => {
   useModalBackButton(isOpen, onClose);
 
@@ -149,11 +161,30 @@ export const DayShiftPreviewModal: React.FC<DayShiftPreviewModalProps> = ({
 
               {/* Distinct override highlight banner */}
               {hasOverride && resolved.override && (
-                <div className="text-[11px] bg-black/35 p-3 rounded-xl text-white font-medium space-y-1 border border-amber-300/40">
-                  <div className="font-black text-amber-200 flex items-center gap-1.5">
-                    {resolved.override.type === 'leave' && '✈️ تغییر ثبت‌شده: مرخصی استحقاقی / استعلاجی'}
-                    {resolved.override.type === 'swap' && `🔄 تغییر ثبت‌شده: جابجایی شیفت با ${resolved.override.swapPerson || 'همکار'}`}
-                    {resolved.override.type === 'note' && '📝 تغییر ثبت‌شده: یادداشت و هماهنگی شیفت'}
+                <div className="text-[11px] bg-black/40 p-3 rounded-xl text-white font-medium space-y-2 border border-amber-300/50">
+                  <div className="font-black text-amber-200 flex items-center justify-between gap-1.5 flex-wrap">
+                    <span>
+                      {resolved.override.type === 'leave' && '✈️ تغییر ثبت‌شده: مرخصی استحقاقی / استعلاجی'}
+                      {resolved.override.type === 'swap' && `🔄 جابجایی ثبت‌شده با ${resolved.override.swapPerson || 'همکار'}`}
+                      {resolved.override.type === 'overtime' && '⚡ اضافه کاری ثبت‌شده'}
+                      {resolved.override.type === 'hourly_work' && '⏱️ کارکرد ساعتی'}
+                      {resolved.override.type === 'note' && '📝 تغییر ثبت‌شده: یادداشت شیفت'}
+                    </span>
+                    {onDeleteOverride && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (resolved.override) {
+                            onDeleteOverride(resolved.override.id);
+                          }
+                          onClose();
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[10px] flex items-center gap-1 transition cursor-pointer shadow-xs"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>لغو جابجایی و بازگشت به نوبت اصلی</span>
+                      </button>
+                    )}
                   </div>
                   {resolved.override.noteText && (
                     <p className="text-[10px] text-amber-100 opacity-90">
@@ -208,7 +239,7 @@ export const DayShiftPreviewModal: React.FC<DayShiftPreviewModalProps> = ({
                           <div className="font-bold text-slate-800 dark:text-slate-200 truncate text-xs flex items-center gap-1.5">
                             <span>{colleague.personName || colleague.name}</span>
                             {colHasOverride && (
-                              <span className="bg-amber-500 text-white font-black text-[9px] px-1.5 py-0.2 rounded-md shrink-0">
+                              <span className="bg-amber-500 text-white font-black text-[9px] px-1.5 py-0.5 rounded-md shrink-0">
                                 {colResolved.override?.type === 'leave'
                                   ? 'مرخصی'
                                   : colResolved.override?.type === 'swap'
@@ -226,11 +257,9 @@ export const DayShiftPreviewModal: React.FC<DayShiftPreviewModalProps> = ({
                       {/* Shift Badge & Timing */}
                       <div className="text-left shrink-0 space-y-0.5">
                         <span
-                          className={`inline-block text-[10px] font-black px-2.5 py-1 rounded-xl text-white shadow-2xs ${
-                            colHasOverride ? 'bg-amber-600' : ''
-                          }`}
+                          className="inline-block text-[10px] font-black px-2.5 py-1 rounded-xl text-white shadow-2xs"
                           style={{
-                            backgroundColor: colHasOverride ? '#d97706' : colResolved.displayColor,
+                            backgroundColor: colResolved.displayColor,
                           }}
                         >
                           {colResolved.displayTitle}
@@ -248,15 +277,15 @@ export const DayShiftPreviewModal: React.FC<DayShiftPreviewModalProps> = ({
             )}
           </div>
 
-          {/* Section 3: Read-Only Info Notice (No Action Buttons to Transfer or Edit) */}
+          {/* Section 3: Action & Navigation Notice */}
           <div className="p-3.5 rounded-2xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-900/50 flex items-start gap-2.5 text-xs text-blue-950 dark:text-blue-200">
             <Info className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0 mt-0.5" />
             <div className="space-y-1">
               <p className="font-bold text-blue-900 dark:text-blue-200">
-                🔒 پنجره استعلام و بازبینی نوبت‌کاری
+                استعلام و مدیریت نوبت‌کاری
               </p>
               <p className="leading-relaxed text-[11px] text-blue-900/80 dark:text-blue-300">
-                این تقویم صرفاً جهت مشاهده نوبت‌کاری شما و سایر زوج‌هاست. جهت ثبت هرگونه <strong>جابجایی، مرخصی یا اضافه‌کار</strong>، لطفاً فقط به بخش اختصاصی <strong>«جابجایی و مرخصی‌ها»</strong> در منوی برنامه مراجعه فرمایید تا آمار و تغییرات به رنگ متمایز در این تقویم به‌روزرسانی شود.
+                وضعیت شیفت در این روز بر اساس الگوی فعال محاسبه شده است. برای ثبت یا تغییر هرگونه جابجایی، مرخصی و اضافه‌کار می‌توانید مستقیماً از دکمه زیر استفاده کنید.
               </p>
             </div>
           </div>
@@ -264,16 +293,39 @@ export const DayShiftPreviewModal: React.FC<DayShiftPreviewModalProps> = ({
 
         {/* Footer */}
         <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex items-center justify-between gap-2 flex-wrap">
-          {onNavigateToRoster && (
-            <button
-              type="button"
-              onClick={onNavigateToRoster}
-              className="px-3 py-2 text-xs font-bold text-sky-900 dark:text-sky-200 bg-sky-100 dark:bg-sky-950/80 hover:bg-sky-200 dark:hover:bg-sky-900 rounded-xl transition flex items-center gap-1.5 cursor-pointer"
-            >
-              <Building2 className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-              <span>استعلام شیفت سایر کارگاه‌های مجتمع</span>
-            </button>
-          )}
+          <div className="flex items-center gap-2 flex-wrap">
+            {onNavigateToSwaps && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onNavigateToSwaps(
+                    activeProfile.id,
+                    day,
+                    month,
+                    year,
+                    hasOverride && resolved.override?.type === 'leave' ? 'leave' : 'swap'
+                  );
+                }}
+                className="px-3.5 py-2 text-xs font-bold text-amber-950 dark:text-amber-200 bg-amber-400 hover:bg-amber-500 rounded-xl transition flex items-center gap-1.5 cursor-pointer shadow-xs"
+              >
+                <ArrowRightLeft className="w-4 h-4 text-amber-950 dark:text-amber-900" />
+                <span>{hasOverride ? 'مدیریت جابجایی / مرخصی این روز' : 'ثبت جابجایی یا مرخصی برای این روز'}</span>
+              </button>
+            )}
+
+            {onNavigateToRoster && (
+              <button
+                type="button"
+                onClick={onNavigateToRoster}
+                className="px-3 py-2 text-xs font-bold text-sky-900 dark:text-sky-200 bg-sky-100 dark:bg-sky-950/80 hover:bg-sky-200 dark:hover:bg-sky-900 rounded-xl transition flex items-center gap-1.5 cursor-pointer"
+              >
+                <Building2 className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                <span>استعلام سایر کارگاه‌ها</span>
+              </button>
+            )}
+          </div>
+
           <button
             type="button"
             onClick={onClose}

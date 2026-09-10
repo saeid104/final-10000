@@ -57,6 +57,7 @@ import {
 } from '../utils/rosterCalculator';
 import { ShiftPatternLibraryModal } from './ShiftPatternLibraryModal';
 import { DailyDutyAttendanceModal } from './DailyDutyAttendanceModal';
+import { IranMobileInput, validateIranMobile } from './IranMobileInput';
 
 interface WorkshopsAndGroupsTabProps {
   workshops: Workshop[];
@@ -353,6 +354,14 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
   // Save Staff
   const handleSaveStaffSubmit = () => {
     if (!staffNameInput.trim()) return;
+
+    if (staffPhoneInput.trim()) {
+      const phoneCheck = validateIranMobile(staffPhoneInput);
+      if (!phoneCheck.isValid) {
+        alert(phoneCheck.message);
+        return;
+      }
+    }
 
     const staff: WorkshopStaffMember = {
       id: editingStaff ? editingStaff.id : `st-${Date.now()}`,
@@ -1180,19 +1189,11 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
                 />
               </div>
 
-              <div>
-                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                  شماره موبایل (جهت تماس و سرویس):
-                </label>
-                <input
-                  type="tel"
-                  value={staffPhoneInput}
-                  onChange={(e) => setStaffPhoneInput(e.target.value)}
-                  placeholder="مثال: 09121110001"
-                  dir="ltr"
-                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
-                />
-              </div>
+              <IranMobileInput
+                value={staffPhoneInput}
+                onChange={setStaffPhoneInput}
+                placeholder="مثال: 09121110001"
+              />
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">

@@ -47,6 +47,7 @@ import {
   deleteCustomShiftPattern,
   DEFAULT_WORKSHOPS,
 } from '../utils/rosterCalculator';
+import { IranMobileInput, validateIranMobile } from './IranMobileInput';
 
 interface WorkshopManagementPanelProps {
   workshops: Workshop[];
@@ -439,6 +440,14 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
     if (!staffName.trim()) {
       showToast('لطفاً نام پرسنل را وارد کنید.');
       return;
+    }
+
+    if (staffPhone.trim()) {
+      const phoneCheck = validateIranMobile(staffPhone);
+      if (!phoneCheck.isValid) {
+        showToast(phoneCheck.message);
+        return;
+      }
     }
 
     if (editingStaff) {
@@ -1948,18 +1957,12 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
                   />
                 </div>
 
-                <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    شماره تماس:
-                  </label>
-                  <input
-                    type="text"
-                    value={staffPhone}
-                    onChange={(e) => setStaffPhone(e.target.value)}
-                    placeholder="0912..."
-                    className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold"
-                  />
-                </div>
+                <IranMobileInput
+                  value={staffPhone}
+                  onChange={setStaffPhone}
+                  label="شماره تماس:"
+                  placeholder="مثال: 09121234567"
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-2">

@@ -15,6 +15,7 @@ import {
   Sparkles,
   AlertCircle,
   AlertTriangle,
+  Info,
   Users,
   User,
   Layers,
@@ -39,6 +40,7 @@ import {
 } from '../utils/patternEngine';
 import { useModalBackButton } from '../utils/backButtonManager';
 import { resolveSwapPersonName, resolveSubstituteName } from '../utils/profileNameResolver';
+import { findRelatedOverrideIds } from '../utils/overrideIntegrity';
 
 interface DayDetailsModalProps {
   isOpen: boolean;
@@ -50,7 +52,7 @@ interface DayDetailsModalProps {
   allProfiles: ShiftProfile[];
   currentOverride?: DayOverride;
   dayOverrides?: DayOverride[];
-  initialAction?: 'view' | 'leave' | 'swap' | 'overtime' | 'hourly_work' | 'note';
+  initialAction?: 'view' | 'leave' | 'swap' | 'overtime' | 'hourly_work' | 'mission' | 'note';
   onSaveOverride: (override: DayOverride) => void;
   onSaveMultipleOverrides?: (overrides: DayOverride[]) => void;
   onDeleteOverride: (overrideId: string | string[]) => void;
@@ -78,7 +80,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
 
   // Active sub-form
   const [activeAction, setActiveAction] = useState<
-    'view' | 'leave' | 'swap' | 'overtime' | 'hourly_work' | 'note'
+    'view' | 'leave' | 'swap' | 'overtime' | 'hourly_work' | 'mission' | 'note'
   >('view');
 
   // Form states
@@ -89,6 +91,15 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
   const [substituteName, setSubstituteName] = useState<string>('');
   const [selectedSubstituteProfileId, setSelectedSubstituteProfileId] = useState<string | null>(null);
   const [substituteSearchFilter, setSubstituteSearchFilter] = useState('');
+  const [substituteOvertimeCalculated, setSubstituteOvertimeCalculated] = useState<boolean>(true);
+
+  // Mission states
+  const [missionType, setMissionType] = useState<'daily' | 'hourly'>('daily');
+  const [missionHours, setMissionHours] = useState<number>(4);
+  const [missionDestination, setMissionDestination] = useState<string>('');
+  const [missionOrderNumber, setMissionOrderNumber] = useState<string>('');
+  const [hasMissionAllowance, setHasMissionAllowance] = useState<boolean>(true);
+  const [missionNoteText, setMissionNoteText] = useState<string>('');
 
   const [swapPerson, setSwapPerson] = useState<string>('');
   const [selectedColleagueProfileId, setSelectedColleagueProfileId] = useState<string | null>(null);
@@ -149,6 +160,15 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
     }
     setSubstituteName(initialSubName);
     setSelectedSubstituteProfileId(initialSubProfileId);
+    setSubstituteOvertimeCalculated(currentOverride?.substituteOvertimeCalculated ?? true);
+
+    // Mission values
+    setMissionType(currentOverride?.missionType || 'daily');
+    setMissionHours(currentOverride?.missionHours || 4);
+    setMissionDestination(currentOverride?.missionDestination || '');
+    setMissionOrderNumber(currentOverride?.missionOrderNumber || '');
+    setHasMissionAllowance(currentOverride?.hasMissionAllowance ?? true);
+    setMissionNoteText(currentOverride?.type === 'mission' ? currentOverride.noteText || '' : '');
 
     // Swap values - Dynamically resolve partner colleague name and profile ID
     let initialSwapName = currentOverride?.swapPerson || '';
@@ -245,44 +265,31 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
 
   // Helper to clear/cancel overrides for this date (handles both sides of a swap or replacement)
   const handleClearOverride = () => {
-    const idsToDelete: string[] = [];
+    const candidateIds: string[] = [];
 
-    if (existingOverride) {
-      idsToDelete.push(existingOverride.id);
-      if (existingOverride.swapPartnerProfileId) {
-        idsToDelete.push(`override-${existingOverride.swapPartnerProfileId}-${year}-${month}-${day}`);
-      }
-      if (existingOverride.substituteProfileId) {
-        idsToDelete.push(`override-${existingOverride.substituteProfileId}-${year}-${month}-${day}`);
-      }
-    }
+    if (existingOverride) candidateIds.push(existingOverride.id);
+    if (currentOverride) candidateIds.push(currentOverride.id);
 
-    if (currentOverride && !idsToDelete.includes(currentOverride.id)) {
-      idsToDelete.push(currentOverride.id);
-      if (currentOverride.swapPartnerProfileId) {
-        idsToDelete.push(`override-${currentOverride.swapPartnerProfileId}-${year}-${month}-${day}`);
-      }
-      if (currentOverride.substituteProfileId) {
-        idsToDelete.push(`override-${currentOverride.substituteProfileId}-${year}-${month}-${day}`);
-      }
-    }
-
-    // Also look through dayOverrides for any partner override linked to targetProfile on this exact date
+    // Collect any override for this profile or linked to this profile on this exact date
     dayOverrides.forEach((ov) => {
       if (
         ov.jalaliYear === year &&
         ov.jalaliMonth === month &&
         ov.jalaliDay === day &&
-        (ov.swapPartnerProfileId === targetProfile.id || ov.substituteProfileId === targetProfile.id)
+        (ov.profileId === targetProfile.id ||
+          ov.swapPartnerProfileId === targetProfile.id ||
+          ov.substituteProfileId === targetProfile.id ||
+          ov.substituteForProfileId === targetProfile.id)
       ) {
-        if (!idsToDelete.includes(ov.id)) {
-          idsToDelete.push(ov.id);
+        if (!candidateIds.includes(ov.id)) {
+          candidateIds.push(ov.id);
         }
       }
     });
 
-    if (idsToDelete.length > 0) {
-      onDeleteOverride(idsToDelete.length === 1 ? idsToDelete[0] : idsToDelete);
+    const allRelatedIds = findRelatedOverrideIds(candidateIds, dayOverrides);
+    if (allRelatedIds.length > 0) {
+      onDeleteOverride(allRelatedIds.length === 1 ? allRelatedIds[0] : allRelatedIds);
     }
     onClose();
   };
@@ -326,6 +333,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
           : substituteName.trim() || undefined
         : undefined,
       substituteProfileId: hasSubstitute ? substituteMatchedProfile?.id : undefined,
+      substituteOvertimeCalculated: hasSubstitute ? substituteOvertimeCalculated : undefined,
       noteText: leaveNoteText.trim() || undefined,
       dailyNoteText: dailyNoteText.trim() || currentOverride?.dailyNoteText || undefined,
       createdAt: new Date().toISOString(),
@@ -341,11 +349,14 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
         jalaliMonth: month,
         jalaliDay: day,
         type: 'custom_shift',
-        shiftTitle: `جانشین ${targetProfile.personName} (${myScheduledShift.step.title})`,
+        substituteForProfileId: targetProfile.id,
+        shiftTitle: substituteOvertimeCalculated
+          ? `جانشین ${targetProfile.personName} (اضافه‌کار جانشینی)`
+          : `جانشین ${targetProfile.personName} (${myScheduledShift.step.title})`,
         startTime: myScheduledShift.step.startTime,
         endTime: myScheduledShift.step.endTime,
-        customColor: '#059669', // Emerald
-        noteText: `جانشینی شیفت برای مرخصی ${targetProfile.personName}`,
+        customColor: substituteOvertimeCalculated ? '#ea580c' : '#059669', // Orange for overtime or Emerald
+        noteText: `جانشینی شیفت برای مرخصی ${targetProfile.personName}${substituteOvertimeCalculated ? ' (منظور به عنوان اضافه‌کار در روز استراحت)' : ''}`,
         createdAt: new Date().toISOString(),
       };
 
@@ -589,6 +600,29 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
     onClose();
   };
 
+  // --- SAVE MISSION HANDLER ---
+  const handleSaveMission = (e: React.FormEvent) => {
+    e.preventDefault();
+    const newOverride: DayOverride = {
+      id: currentOverride?.id || `override-${targetProfile.id}-${year}-${month}-${day}`,
+      profileId: targetProfile.id,
+      jalaliYear: year,
+      jalaliMonth: month,
+      jalaliDay: day,
+      type: 'mission',
+      missionType,
+      missionHours: missionType === 'hourly' ? Number(missionHours) || 4 : undefined,
+      missionDestination: missionDestination.trim() || undefined,
+      missionOrderNumber: missionOrderNumber.trim() || undefined,
+      hasMissionAllowance,
+      noteText: missionNoteText.trim() || undefined,
+      dailyNoteText: dailyNoteText.trim() || currentOverride?.dailyNoteText || undefined,
+      createdAt: new Date().toISOString(),
+    };
+    onSaveOverride(newOverride);
+    onClose();
+  };
+
   // --- SAVE NOTE HANDLER ---
   const handleSaveNote = (e: React.FormEvent) => {
     e.preventDefault();
@@ -716,10 +750,10 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
               <div className="text-[11px] bg-white/20 p-2.5 rounded-xl text-white font-medium space-y-1">
                 {resolved.override.type === 'leave' && (
                   <div>
-                    ✈️ مرخصی {resolved.override.leaveType === 'sick' ? 'استعلاجی' : 'استحقاقی'} ثبت شده است.
+                    ✈️ مرخصی {resolved.override.leaveType === 'sick' ? 'استعلاجی' : resolved.override.leaveType === 'hourly' ? `ساعتی (${resolved.override.hourlyLeaveHours || 0}س)` : 'استحقاقی'} ثبت شده است.
                     {resolved.override.hasSubstitute && (
                       <span className="block text-[10px] opacity-95">
-                        جانشین: {resolveSubstituteName(resolved.override, allProfiles)}
+                        جانشین: {resolveSubstituteName(resolved.override, allProfiles)} {resolved.override.substituteOvertimeCalculated ? '(با محاسبه اضافه‌کار جانشینی)' : ''}
                       </span>
                     )}
                   </div>
@@ -729,8 +763,17 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                     🔄 جابجایی شیفت با <strong>{resolveSwapPersonName(resolved.override, allProfiles)}</strong> ثبت شده است.
                   </div>
                 )}
+                {resolved.override.type === 'mission' && (
+                  <div>
+                    🏢 مأموریت کاری {resolved.override.missionType === 'hourly' ? `(ساعتی: ${resolved.override.missionHours}س)` : '(روزانه تمام‌وقت)'}
+                    {resolved.override.missionDestination ? ` - مقصد: ${resolved.override.missionDestination}` : ''}
+                  </div>
+                )}
                 {resolved.override.type === 'overtime' && (
                   <div>⚡ اضافه‌کاری ({resolved.override.overtimeHours || 0} ساعت)</div>
+                )}
+                {resolved.override.type === 'hourly_work' && (
+                  <div>⏱️ پاس ساعتی / کارکرد موظف ({resolved.override.neutralWorkHours || 0} ساعت - بدون کسر از مرخصی)</div>
                 )}
                 {resolved.override.noteText && (
                   <p className="text-[10px] opacity-95">
@@ -750,7 +793,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
           <div className="space-y-3 pt-1">
             <div className="flex items-center justify-between">
               <label className="text-xs font-bold text-slate-900 dark:text-white">
-                ثبت جابجایی، مرخصی یا یادداشت کاری:
+                ثبت جابجایی، مرخصی، مأموریت یا تغییرات کاری:
               </label>
               {existingOverride && (
                 <span className="text-[10px] px-2 py-0.5 rounded-lg bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 font-bold border border-amber-300 dark:border-amber-800">
@@ -759,15 +802,16 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
               )}
             </div>
 
-            <div className="grid grid-cols-5 gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 text-[11px]">
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 text-[11px]">
               <button
                 type="button"
                 onClick={() => setActiveAction('swap')}
-                className={`py-2 rounded-xl font-bold transition-all flex flex-col sm:flex-row items-center justify-center gap-1 cursor-pointer ${
+                className={`py-2 rounded-xl font-bold transition-all flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
                   activeAction === 'swap'
                     ? 'bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-400 shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
                 }`}
+                title="تعویض دوطرفه شیفت با همکار - بدون کسر مرخصی"
               >
                 <span>🔄</span>
                 <span>جابجایی</span>
@@ -776,11 +820,12 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveAction('leave')}
-                className={`py-2 rounded-xl font-bold transition-all flex flex-col sm:flex-row items-center justify-center gap-1 cursor-pointer ${
+                className={`py-2 rounded-xl font-bold transition-all flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
                   activeAction === 'leave'
                     ? 'bg-white dark:bg-slate-900 text-pink-600 dark:text-pink-400 shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
                 }`}
+                title="مرخصی روزانه یا ساعتی با کسر از سهمیه مرخصی"
               >
                 <span>✈️</span>
                 <span>مرخصی</span>
@@ -788,12 +833,27 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
 
               <button
                 type="button"
+                onClick={() => setActiveAction('mission')}
+                className={`py-2 rounded-xl font-bold transition-all flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
+                  activeAction === 'mission'
+                    ? 'bg-white dark:bg-slate-900 text-rose-800 dark:text-rose-400 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                }`}
+                title="مأموریت اداری و کاری روزانه یا ساعتی با حق مأموریت"
+              >
+                <span>🏢</span>
+                <span>مأموریت</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setActiveAction('overtime')}
-                className={`py-2 rounded-xl font-bold transition-all flex flex-col sm:flex-row items-center justify-center gap-1 cursor-pointer ${
+                className={`py-2 rounded-xl font-bold transition-all flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
                   activeAction === 'overtime'
                     ? 'bg-white dark:bg-slate-900 text-orange-600 dark:text-orange-400 shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
                 }`}
+                title="اضافه‌کاری مستقل شیفت"
               >
                 <span>⚡</span>
                 <span>اضافه‌کار</span>
@@ -802,24 +862,26 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveAction('hourly_work')}
-                className={`py-2 rounded-xl font-bold transition-all flex flex-col sm:flex-row items-center justify-center gap-1 cursor-pointer ${
+                className={`py-2 rounded-xl font-bold transition-all flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
                   activeAction === 'hourly_work'
                     ? 'bg-white dark:bg-slate-900 text-sky-600 dark:text-sky-400 shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
                 }`}
+                title="پاس اداری موظف - بدون کسر از مرخصی"
               >
                 <span>⏱️</span>
-                <span>ساعتی</span>
+                <span>پاس ساعتی</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveAction('note')}
-                className={`py-2 rounded-xl font-bold transition-all flex flex-col sm:flex-row items-center justify-center gap-1 cursor-pointer ${
+                className={`py-2 rounded-xl font-bold transition-all flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
                   activeAction === 'note'
                     ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
                 }`}
+                title="یادداشت وقایع روز"
               >
                 <span>📝</span>
                 <span>یادداشت</span>
@@ -1297,6 +1359,38 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                         className="w-full px-3 py-1.5 bg-white dark:bg-slate-900 border border-pink-200 dark:border-pink-800 rounded-xl font-bold focus:outline-none focus:border-pink-500"
                       />
                     </div>
+
+                    {/* Explanatory Distinction: Leave with Substitute vs Swap */}
+                    <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-[11px] text-amber-900 dark:text-amber-200 leading-relaxed space-y-1">
+                      <div className="font-bold flex items-center gap-1 text-amber-950 dark:text-amber-100">
+                        <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                        <span>تفاوت حقوقی مرخصی جانشین‌دار با جابجایی دوطرفه:</span>
+                      </div>
+                      <p>
+                        در <strong>مرخصی با جانشین</strong>، از سهمیه مرخصی استحقاقی شما کسر می‌گردد و نیازی نیست بعداً شیفتی را پس بدهید. اگر همکار در روز استراحت خود به جای شما بیاید، این حضور طبق ضوابط قانون کار، <strong>«اضافه‌کار جانشینی»</strong> محسوب می‌شود.
+                      </p>
+                      <p className="text-[10px] text-amber-800/80 dark:text-amber-300/80">
+                        (اگر قصد تعویض نوبت دارید تا بعداً جبران کنید و مرخصی از شما کسر نشود، از تب «🔄 جابجایی» استفاده فرمایید).
+                      </p>
+                    </div>
+
+                    {/* Substitute Overtime Checkbox */}
+                    <label className="flex items-center gap-2 cursor-pointer p-2 rounded-xl bg-pink-100/50 dark:bg-pink-900/20 border border-pink-200 dark:border-pink-800/60">
+                      <input
+                        type="checkbox"
+                        checked={substituteOvertimeCalculated}
+                        onChange={(e) => setSubstituteOvertimeCalculated(e.target.checked)}
+                        className="rounded text-pink-600 focus:ring-pink-500 w-4 h-4 cursor-pointer"
+                      />
+                      <div className="text-xs">
+                        <span className="font-bold text-pink-950 dark:text-pink-100 block">
+                          محاسبه به عنوان «اضافه‌کار جانشینی» برای همکار
+                        </span>
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                          ثبت شیفت جبرانی در کارنامه همکار با عنوان «جانشین (اضافه‌کار جانشینی)»
+                        </span>
+                      </div>
+                    </label>
                   </div>
                 )}
 
@@ -1437,6 +1531,20 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                 onSubmit={handleSaveHourlyWork}
                 className="p-4 rounded-2xl bg-sky-50/70 dark:bg-sky-950/20 border border-sky-200 dark:border-sky-900/50 space-y-3 animate-in fade-in"
               >
+                {/* Clarity Notice for Hourly Work vs Hourly Leave */}
+                <div className="p-2.5 rounded-xl bg-sky-100/70 dark:bg-sky-950/50 border border-sky-300 dark:border-sky-800 text-[11px] text-sky-900 dark:text-sky-200 leading-relaxed">
+                  <div className="font-bold flex items-center gap-1 mb-0.5 text-sky-950 dark:text-sky-100">
+                    <Info className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                    <span>توضیح پاس ساعتی و کارکرد موظف:</span>
+                  </div>
+                  <p>
+                    این گزینه برای ثبت <strong>پاس اداری یا کارکرد موظف ساعتی</strong> است و <strong>هیچ کسر سهمیه‌ای از مرخصی ماهانه شما ندارد</strong>.
+                  </p>
+                  <p className="mt-1 text-slate-600 dark:text-slate-300">
+                    اگر قصد ثبت «مرخصی ساعتی» (با کسر از ۲.۵ روز مرخصی استحقاقی) را دارید، لطفاً از تب <strong>«✈️ مرخصی»</strong> گزینه <strong>«مرخصی ساعتی»</strong> را انتخاب فرمایید.
+                  </p>
+                </div>
+
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-bold text-sky-900 dark:text-sky-300">
@@ -1494,8 +1602,8 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                     type="text"
                     value={hourlyWorkReason}
                     onChange={(e) => setHourlyWorkReason(e.target.value)}
-                    placeholder="مثلاً: پاس اداری، ماموریت ساعتی بیرون شرکت..."
-                    className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-800 rounded-xl font-bold"
+                    placeholder="مثلاً: پاس اداری، کارکرد موظف، کارگاه..."
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-800 rounded-xl font-bold text-xs"
                   />
                 </div>
 
@@ -1508,7 +1616,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                     value={hourlyWorkNoteText}
                     onChange={(e) => setHourlyWorkNoteText(e.target.value)}
                     placeholder="توضیحات..."
-                    className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-800 rounded-xl"
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-800 rounded-xl text-xs"
                   />
                 </div>
               
@@ -1520,7 +1628,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                       className="px-3.5 py-2 bg-rose-100 hover:bg-rose-200 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 rounded-xl text-xs font-bold transition flex items-center gap-1 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                      <span>لغو کارکرد ساعتی</span>
+                      <span>لغو پاس ساعتی</span>
                     </button>
                   ) : (
                     <div />
@@ -1528,9 +1636,194 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
 
                   <button
                     type="submit"
-                    className="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white font-bold rounded-xl shadow-xs cursor-pointer active:scale-98 transition"
+                    className="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white font-bold rounded-xl shadow-xs cursor-pointer active:scale-98 transition text-xs"
                   >
-                    ثبت کارکرد ساعتی
+                    ثبت پاس ساعتی
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* Sub-form: Mission (مأموریت اداری و کاری) */}
+            {activeAction === 'mission' && (
+              <form
+                onSubmit={handleSaveMission}
+                className="p-4 rounded-2xl bg-rose-50/70 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/50 space-y-3 animate-in fade-in"
+              >
+                {/* Mission Type: Daily vs Hourly */}
+                <div className="space-y-1">
+                  <span className="text-[11px] font-bold text-rose-900 dark:text-rose-300 block">
+                    نوع مأموریت کاری:
+                  </span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setMissionType('daily')}
+                      className={`py-2 px-3 rounded-xl font-bold text-xs transition border cursor-pointer ${
+                        missionType === 'daily'
+                          ? 'bg-rose-800 text-white border-rose-800 shadow-xs'
+                          : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+                      }`}
+                    >
+                      مأموریت روزانه (تمام‌وقت)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMissionType('hourly')}
+                      className={`py-2 px-3 rounded-xl font-bold text-xs transition border cursor-pointer ${
+                        missionType === 'hourly'
+                          ? 'bg-rose-800 text-white border-rose-800 shadow-xs'
+                          : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+                      }`}
+                    >
+                      مأموریت ساعتی
+                    </button>
+                  </div>
+                </div>
+
+                {/* Hourly input if missionType === 'hourly' */}
+                {missionType === 'hourly' && (
+                  <div className="space-y-2 p-3 rounded-xl bg-rose-100/50 dark:bg-rose-900/30 border border-rose-200 dark:border-rose-800">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-rose-900 dark:text-rose-200">
+                        تعداد ساعت مأموریت:
+                      </span>
+                      <span className="text-xs font-mono font-bold text-rose-800 dark:text-rose-300">
+                        {toPersianDigits(missionHours)} ساعت
+                      </span>
+                    </div>
+                    <div className="relative">
+                      <input
+                        type="number"
+                        step="0.5"
+                        min="1"
+                        max="24"
+                        inputMode="decimal"
+                        value={missionHours || ''}
+                        onChange={(e) => {
+                          const val = parseFloat(toEnglishDigits(e.target.value));
+                          setMissionHours(isNaN(val) ? 0 : val);
+                        }}
+                        placeholder="مثال: ۴"
+                        className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-rose-300 dark:border-rose-700 rounded-xl text-xs font-mono font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500"
+                      />
+                      <span className="absolute left-3 top-2 text-[11px] font-bold text-slate-400 pointer-events-none">
+                        ساعت
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                      {[2, 3, 4, 5, 6, 8, 12].map((h) => (
+                        <button
+                          key={h}
+                          type="button"
+                          onClick={() => setMissionHours(h)}
+                          className={`px-2.5 py-1 rounded-lg text-xs font-bold font-mono transition cursor-pointer ${
+                            missionHours === h
+                              ? 'bg-rose-800 text-white shadow-xs'
+                              : 'bg-rose-100 dark:bg-rose-900/50 text-rose-900 dark:text-rose-200 hover:bg-rose-200'
+                          }`}
+                        >
+                          {toPersianDigits(h)} س
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Destination */}
+                <div>
+                  <span className="text-[11px] font-bold text-rose-900 dark:text-rose-300 block mb-1">
+                    مقصد / محل مأموریت:
+                  </span>
+                  <input
+                    type="text"
+                    value={missionDestination}
+                    onChange={(e) => setMissionDestination(e.target.value)}
+                    placeholder="مثلاً: دفتر تهران، پالایشگاه، شرکت گاز، کارگاه شماره ۲..."
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800 rounded-xl font-bold text-xs"
+                  />
+                  <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
+                    {['دفتر مرکزی', 'سایت صنعتی', 'عسلویه', 'پالایشگاه', 'اداره گاز / آب', 'انبار مرکزی'].map((dest) => (
+                      <button
+                        key={dest}
+                        type="button"
+                        onClick={() => setMissionDestination(dest)}
+                        className="px-2 py-0.5 rounded-lg bg-rose-100 dark:bg-rose-900/40 text-[10px] font-bold text-rose-900 dark:text-rose-300 hover:bg-rose-200 cursor-pointer"
+                      >
+                        {dest}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Mission Order Number */}
+                <div>
+                  <span className="text-[11px] font-bold text-rose-900 dark:text-rose-300 block mb-1">
+                    شماره حکم یا دستور مأموریت (اختیاری):
+                  </span>
+                  <input
+                    type="text"
+                    value={missionOrderNumber}
+                    onChange={(e) => setMissionOrderNumber(e.target.value)}
+                    placeholder="مثلاً: م/۱۴۰۳/۸۴۱"
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800 rounded-xl font-mono text-xs"
+                  />
+                </div>
+
+                {/* Allowance checkbox */}
+                <label className="flex items-center gap-2 cursor-pointer p-2 rounded-xl bg-rose-100/40 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800">
+                  <input
+                    type="checkbox"
+                    checked={hasMissionAllowance}
+                    onChange={(e) => setHasMissionAllowance(e.target.checked)}
+                    className="rounded text-rose-800 focus:ring-rose-500 w-4 h-4 cursor-pointer"
+                  />
+                  <div className="text-xs">
+                    <span className="font-bold text-rose-950 dark:text-rose-100 block">
+                      شامل فوق‌العاده حق مأموریت
+                    </span>
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                      محاسبه در صورت‌وضعیت و فیش ماهانه طبق ضوابط قانون کار
+                    </span>
+                  </div>
+                </label>
+
+                {/* Note */}
+                <div>
+                  <span className="text-[11px] text-slate-500 block mb-1">
+                    توضیحات تکمیلی مأموریت:
+                  </span>
+                  <input
+                    type="text"
+                    value={missionNoteText}
+                    onChange={(e) => setMissionNoteText(e.target.value)}
+                    placeholder="مثلاً: بازدید فنی، هماهنگی قرارداد، جلسه با کارفرما..."
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800 rounded-xl text-xs"
+                  />
+                </div>
+
+                {/* Action buttons */}
+                <div className="flex items-center justify-between pt-1">
+                  {existingOverride && existingOverride.type === 'mission' ? (
+                    <button
+                      type="button"
+                      onClick={handleClearOverride}
+                      className="px-3.5 py-2 bg-rose-100 hover:bg-rose-200 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 rounded-xl text-xs font-bold transition flex items-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>لغو مأموریت</span>
+                    </button>
+                  ) : (
+                    <div />
+                  )}
+
+                  <button
+                    type="submit"
+                    className="px-4 py-2 bg-rose-800 hover:bg-rose-700 text-white font-bold rounded-xl shadow-xs cursor-pointer active:scale-98 transition text-xs"
+                  >
+                    {existingOverride && existingOverride.type === 'mission'
+                      ? 'بروزرسانی مأموریت'
+                      : 'ثبت مأموریت کاری'}
                   </button>
                 </div>
               </form>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Bus,
   Car,
@@ -84,10 +84,37 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
   const [isDriverModalOpen, setIsDriverModalOpen] = useState<boolean>(false);
   const [editingDriver, setEditingDriver] = useState<DriverServiceItem | null>(null);
 
+  // Sync drivers when serviceInfo changes externally (e.g. restore from backup or sample data)
+  useEffect(() => {
+    if (serviceInfo?.driversList && serviceInfo.driversList.length > 0) {
+      setDrivers(serviceInfo.driversList);
+    } else if (serviceInfo?.driverName) {
+      setDrivers([
+        {
+          id: 'driver-default',
+          driverName: serviceInfo.driverName,
+          driverPhone: serviceInfo.driverPhone || '',
+          routeTitle: 'سرویس اصلی',
+          shiftTypeTag: 'all',
+          pickupStation: serviceInfo.pickupStation || '',
+          pickupTime: serviceInfo.pickupTime || '06:00',
+          returnStation: serviceInfo.returnStation || '',
+          returnTime: serviceInfo.returnTime || '19:15',
+          vehicleModel: serviceInfo.vehicleModel || 'مینی‌بوس',
+          licensePlate: serviceInfo.licensePlate || '',
+          isPrimary: true,
+        },
+      ]);
+    } else {
+      setDrivers([]);
+    }
+  }, [serviceInfo]);
+
   // Driver Form states
   const [driverNameInput, setDriverNameInput] = useState<string>('');
   const [driverPhoneInput, setDriverPhoneInput] = useState<string>('');
   const [routeTitleInput, setRouteTitleInput] = useState<string>('');
+  const [shiftTypeTagInput, setShiftTypeTagInput] = useState<DriverServiceItem['shiftTypeTag']>('all');
   const [pickupStationInput, setPickupStationInput] = useState<string>('');
   const [pickupTimeInput, setPickupTimeInput] = useState<string>('06:00');
   const [returnStationInput, setReturnStationInput] = useState<string>('');
@@ -113,6 +140,7 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
     setDriverNameInput('');
     setDriverPhoneInput('');
     setRouteTitleInput('');
+    setShiftTypeTagInput('all');
     setPickupStationInput('');
     setPickupTimeInput('06:00');
     setReturnStationInput('');
@@ -128,6 +156,7 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
     setDriverNameInput(driver.driverName);
     setDriverPhoneInput(driver.driverPhone);
     setRouteTitleInput(driver.routeTitle || '');
+    setShiftTypeTagInput(driver.shiftTypeTag || 'all');
     setPickupStationInput(driver.pickupStation);
     setPickupTimeInput(driver.pickupTime);
     setReturnStationInput(driver.returnStation);
@@ -150,6 +179,7 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
       driverName: driverNameInput.trim(),
       driverPhone: driverPhoneInput.trim(),
       routeTitle: routeTitleInput.trim() || 'سرویس شرکت',
+      shiftTypeTag: shiftTypeTagInput,
       pickupStation: pickupStationInput.trim(),
       pickupTime: pickupTimeInput,
       returnStation: returnStationInput.trim(),
@@ -365,16 +395,33 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
       `جمع کل هزینه‌ها: ${toPersianDigits(totalMonthlyAmount.toLocaleString('fa-IR'))} تومان (${toPersianDigits(monthlyExpenses.length)} سفر)`,
       '--------------------------------',
       ...monthlyExpenses.map(
-        (e) =>
-          `• ${toPersianDigits(e.jalaliDay)} ${MONTH_NAMES_FA[selectedMonth - 1]}: ${toPersianDigits(
-            e.amount.toLocaleString('fa-IR')
-          )} تومان (${e.serviceType === 'snapp' ? 'اسنپ' : e.serviceType === 'tapsi' ? 'تپسی' : 'آژانس'}) - ${
+        (e) => {
+          const typeLabel =
+            e.serviceType === 'snapp'
+              ? 'اسنپ'
+              : e.serviceType === 'tapsi'
+              ? 'تپسی'
+              : e.serviceType === 'personal_car'
+              ? 'خودروی شخصی/سوخت'
+              : e.serviceType === 'agency'
+              ? 'آژانس'
+              : 'سایر';
+          const reasonLabel =
             e.reason === 'no_service'
               ? 'عدم مراجعه سرویس'
               : e.reason === 'service_missed'
               ? 'جاماندن از سرویس'
-              : 'اضافه‌کاری'
-          } ${e.note ? `[${e.note}]` : ''}`
+              : e.reason === 'overtime'
+              ? 'اضافه‌کاری خارج شیفت'
+              : e.reason === 'emergency'
+              ? 'فراخوان اضطراری'
+              : 'سایر';
+          return `• ${toPersianDigits(e.jalaliDay)} ${MONTH_NAMES_FA[selectedMonth - 1]}: ${toPersianDigits(
+            e.amount.toLocaleString('fa-IR')
+          )} تومان (${typeLabel}) - مسیر: ${e.origin} به ${e.destination} - علت: ${reasonLabel} ${
+            e.receiptNumber ? `[کد فاکتور: ${e.receiptNumber}]` : ''
+          } ${e.note ? `(${e.note})` : ''}`;
+        }
       ),
     ];
     navigator.clipboard.writeText(lines.join('\n'));
@@ -616,8 +663,21 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
                       {toPersianDigits(item.jalaliDay)} {MONTH_NAMES_FA[item.jalaliMonth - 1]}
                     </span>
                     <span className="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 font-bold text-[10px]">
-                      {item.serviceType === 'snapp' ? 'اسنپ' : item.serviceType === 'tapsi' ? 'تپسی' : 'آژانس'}
+                      {item.serviceType === 'snapp'
+                        ? 'اسنپ'
+                        : item.serviceType === 'tapsi'
+                        ? 'تپسی'
+                        : item.serviceType === 'personal_car'
+                        ? 'خودروی شخصی'
+                        : item.serviceType === 'agency'
+                        ? 'آژانس'
+                        : 'سایر'}
                     </span>
+                    {item.receiptNumber && (
+                      <span className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-mono text-[10px]">
+                        کد فاکتور: {toPersianDigits(item.receiptNumber)}
+                      </span>
+                    )}
                     <span className="text-[11px] font-mono font-black text-slate-800 dark:text-slate-200">
                       {toPersianDigits(item.amount.toLocaleString('fa-IR'))} تومان
                     </span>
@@ -694,15 +754,32 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
 
                 <div>
                   <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    عنوان مسیر / شیفت:
+                    عنوان مسیر / خط سرویس:
                   </label>
                   <input
                     type="text"
                     value={routeTitleInput}
                     onChange={(e) => setRouteTitleInput(e.target.value)}
-                    placeholder="مثال: سرویس روزکار غرب تهران"
+                    placeholder="مثال: خط غرب تهران، آزادی به شرکت"
                     className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
                   />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    اختصاص به شیفت کاری:
+                  </label>
+                  <select
+                    value={shiftTypeTagInput}
+                    onChange={(e) => setShiftTypeTagInput(e.target.value as any)}
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl font-bold text-xs"
+                  >
+                    <option value="all">عمومی / تمام شیفت‌ها</option>
+                    <option value="morning">مخصوص شیفت روز / صبح</option>
+                    <option value="evening">مخصوص شیفت عصر</option>
+                    <option value="night">مخصوص شیفت شب</option>
+                    <option value="holiday">سرویس جمعه‌ها و ایام تعطیل</option>
+                  </select>
                 </div>
 
                 <div>
@@ -720,7 +797,7 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
 
                 <div>
                   <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    ایستگاه سوار شدن (صبح):
+                    ایستگاه سوار شدن (حرکت رفت به محل کار):
                   </label>
                   <input
                     type="text"
@@ -733,7 +810,7 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
 
                 <div>
                   <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    ساعت سوار شدن صبح:
+                    ساعت حرکت رفت (به محل کار):
                   </label>
                   <input
                     type="time"
@@ -745,7 +822,7 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
 
                 <div>
                   <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    ایستگاه پیاده شدن (برگشت):
+                    ایستگاه پیاده شدن (حرکت برگشت به منزل):
                   </label>
                   <input
                     type="text"
@@ -758,7 +835,7 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
 
                 <div>
                   <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    ساعت حرکت برگشت:
+                    ساعت حرکت برگشت (به منزل):
                   </label>
                   <input
                     type="time"
@@ -901,7 +978,7 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    نوع تاکسی:
+                    نوع تاکسی / وسیله نقلیه:
                   </label>
                   <select
                     value={expType}
@@ -911,6 +988,7 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
                     <option value="snapp">اسنپ (Snapp)</option>
                     <option value="tapsi">تپسی (Tapsi)</option>
                     <option value="agency">آژانس تلفنی</option>
+                    <option value="personal_car">خودروی شخصی / سوخت و بنزین</option>
                     <option value="other">سایر / تاکسی دربست</option>
                   </select>
                 </div>
@@ -930,6 +1008,64 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
                     <option value="emergency">فراخوان اضطراری</option>
                     <option value="other">سایر موارد</option>
                   </select>
+                </div>
+              </div>
+
+              {/* Origin and Destination Fields */}
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    مبدأ حرکت:
+                  </label>
+                  <input
+                    type="text"
+                    value={expOrigin}
+                    onChange={(e) => setExpOrigin(e.target.value)}
+                    placeholder="مثال: منزل"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    مقصد حرکت:
+                  </label>
+                  <input
+                    type="text"
+                    value={expDestination}
+                    onChange={(e) => setExpDestination(e.target.value)}
+                    placeholder="مثال: شرکت / محل کار"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
+                  />
+                </div>
+              </div>
+
+              {/* Tracking Receipt and Notes */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    کد پیگیری سفر / شماره فاکتور:
+                  </label>
+                  <input
+                    type="text"
+                    value={expReceipt}
+                    onChange={(e) => setExpReceipt(e.target.value)}
+                    placeholder="مثال: SN-123456 یا رسید سوخت"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl font-mono text-center"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    توضیحات و علت (جهت کارگزینی):
+                  </label>
+                  <input
+                    type="text"
+                    value={expNote}
+                    onChange={(e) => setExpNote(e.target.value)}
+                    placeholder="مثال: شیفت فوق‌العاده شبانه"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
+                  />
                 </div>
               </div>
 

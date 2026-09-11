@@ -25,11 +25,11 @@ export const PSYCHOLOGY_COLOR_PALETTES = [
     description: 'تحریک انرژی و افزایش تمرکز در ساعات روشنایی روز',
   },
   {
-    id: 'indigo',
-    name: 'نیلی / سرمه‌ای (شب‌کار / آرامش)',
-    hex: '#4f46e5',
-    bgClass: 'bg-indigo-600',
-    description: 'کاهش خستگی چشم و القای آرامش در شیفت شب',
+    id: 'navy',
+    name: 'سرمه‌ای عمیق شبانه (شب‌کار / آرامش)',
+    hex: '#1e3a8a',
+    bgClass: 'bg-blue-900',
+    description: 'کاهش خستگی چشم و القای آرامش در شیفت شب (متمایز از بنفش)',
   },
   {
     id: 'amber',
@@ -40,10 +40,17 @@ export const PSYCHOLOGY_COLOR_PALETTES = [
   },
   {
     id: 'purple',
-    name: 'بنفش کریستالی (۲۴ ساعته / خاص)',
-    hex: '#8b5cf6',
+    name: 'بنفش سلطنتی (۲۴ ساعته / خاص)',
+    hex: '#7c3aed',
     bgClass: 'bg-purple-600',
-    description: 'نماد شیفت‌های طولانی و نیازمند تاب‌آوری',
+    description: 'نماد شیفت‌های ۲۴ ساعته و نیازمند تاب‌آوری',
+  },
+  {
+    id: 'burgundy',
+    name: 'زرشکی و عنابی رسمی (مأموریت اداری و کاری)',
+    hex: '#9f1239',
+    bgClass: 'bg-rose-800',
+    description: 'حکم مأموریت رسمی، اعزام اداری و بازدیدهای خارج از شرکت',
   },
   {
     id: 'cyan',
@@ -105,7 +112,7 @@ export const PRESET_PATTERN_TEMPLATES: {
         durationDays: 2,
         startTime: '19:00',
         endTime: '07:00',
-        color: '#4f46e5',
+        color: '#1e3a8a',
       },
       {
         id: 's3',
@@ -130,7 +137,7 @@ export const PRESET_PATTERN_TEMPLATES: {
         durationDays: 1,
         startTime: '08:00',
         endTime: '08:00',
-        color: '#8b5cf6',
+        color: '#7c3aed',
       },
       {
         id: 's2',
@@ -164,7 +171,7 @@ export const PRESET_PATTERN_TEMPLATES: {
         durationDays: 2,
         startTime: '19:00',
         endTime: '07:00',
-        color: '#4f46e5',
+        color: '#1e3a8a',
       },
       {
         id: 's3',
@@ -198,7 +205,7 @@ export const PRESET_PATTERN_TEMPLATES: {
         durationDays: 3,
         startTime: '19:00',
         endTime: '07:00',
-        color: '#4f46e5',
+        color: '#1e3a8a',
       },
       {
         id: 's3',
@@ -241,7 +248,7 @@ export const PRESET_PATTERN_TEMPLATES: {
         durationDays: 1,
         startTime: '23:00',
         endTime: '07:00',
-        color: '#4f46e5',
+        color: '#1e3a8a',
       },
       {
         id: 's4',
@@ -568,11 +575,11 @@ export function resolveShiftForDate(
       if (isOffShift) {
         defaultShiftColor = '#06b6d4'; // Cyan (Off / Rest)
       } else if (titleLower.includes('شب') || titleLower.includes('night')) {
-        defaultShiftColor = '#4f46e5'; // Indigo (Night)
+        defaultShiftColor = '#1e3a8a'; // Deep Midnight Navy Blue (Night)
       } else if (titleLower.includes('عصر') || titleLower.includes('evening')) {
         defaultShiftColor = '#f59e0b'; // Amber (Evening)
       } else if (titleLower.includes('۲۴') || titleLower.includes('24')) {
-        defaultShiftColor = '#8b5cf6'; // Violet (24h)
+        defaultShiftColor = '#7c3aed'; // Royal Purple (24h)
       }
 
       displayColor = override.customColor || defaultShiftColor;
@@ -604,7 +611,7 @@ export function resolveShiftForDate(
       displayTitle = override.overtimeHours
         ? `اضافه‌کاری (${toPersianDigits(override.overtimeHours)} ساعت)`
         : 'اضافه‌کاری موظف';
-      displayColor = '#f97316'; // Amber/Orange
+      displayColor = '#ea580c'; // Vivid Flame Orange
       displayTime = override.startTime && override.endTime
         ? `${override.startTime} تا ${override.endTime}`
         : `${override.overtimeHours || 0} ساعت اضافه کار`;
@@ -623,7 +630,7 @@ export function resolveShiftForDate(
       displayTitle = isHourly
         ? `مأموریت ساعتی (${toPersianDigits(override.missionHours || 2)} س)`
         : `مأموریت روزانه${override.missionDestination ? ` (${override.missionDestination})` : ''}`;
-      displayColor = '#8b5cf6'; // Violet / Royal Purple
+      displayColor = '#9f1239'; // Deep Burgundy / Maroon (کاملاً متمایز از سرمه‌ای شب و بنفش ۲۴س)
       displayTime = override.missionDestination
         ? `مقصد: ${override.missionDestination}`
         : isHourly

@@ -60,6 +60,11 @@ import { VipUpgradeModal } from './components/VipUpgradeModal';
 import { SalaryEstimatorModal } from './components/SalaryEstimatorModal';
 import { initGlobalBackButtonManager } from './utils/backButtonManager';
 import { reconcileOverridesWithProfiles, cascadeProfileRename } from './utils/profileNameResolver';
+import {
+  cleanAndReconcileDayOverrides,
+  findRelatedOverrideIds,
+  prepareOverridesForSave,
+} from './utils/overrideIntegrity';
 import shiftyarAppIcon from './assets/images/shiftyar_app_icon_1787826513661.jpg';
 
 const STORAGE_SHIFTS_KEY = 'shiftyar_shifts_v1';
@@ -199,7 +204,8 @@ export default function App() {
       if (savedOverrides) {
         const parsedOverrides = JSON.parse(savedOverrides);
         if (Array.isArray(parsedOverrides)) {
-          const reconciled = reconcileOverridesWithProfiles(parsedOverrides, loadedProfiles);
+          const namedReconciled = reconcileOverridesWithProfiles(parsedOverrides, loadedProfiles);
+          const reconciled = cleanAndReconcileDayOverrides(namedReconciled, loadedProfiles);
           setDayOverrides(reconciled);
           if (reconciled !== parsedOverrides) {
             try {
@@ -310,22 +316,7 @@ export default function App() {
   // Sync overrides
   const handleSaveOverride = (override: DayOverride) => {
     setDayOverrides((prev) => {
-      const existingIndex = prev.findIndex(
-        (o) =>
-          o.profileId === override.profileId &&
-          o.jalaliYear === override.jalaliYear &&
-          o.jalaliMonth === override.jalaliMonth &&
-          o.jalaliDay === override.jalaliDay
-      );
-
-      let updated: DayOverride[];
-      if (existingIndex >= 0) {
-        updated = [...prev];
-        updated[existingIndex] = override;
-      } else {
-        updated = [...prev, override];
-      }
-
+      const updated = prepareOverridesForSave(override, prev, profiles);
       try {
         localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(updated));
       } catch (e) {
@@ -338,21 +329,7 @@ export default function App() {
 
   const handleSaveMultipleOverrides = (newOverrides: DayOverride[]) => {
     setDayOverrides((prev) => {
-      let updated = [...prev];
-      for (const ov of newOverrides) {
-        const existingIndex = updated.findIndex(
-          (o) =>
-            o.profileId === ov.profileId &&
-            o.jalaliYear === ov.jalaliYear &&
-            o.jalaliMonth === ov.jalaliMonth &&
-            o.jalaliDay === ov.jalaliDay
-        );
-        if (existingIndex >= 0) {
-          updated[existingIndex] = ov;
-        } else {
-          updated.push(ov);
-        }
-      }
+      const updated = prepareOverridesForSave(newOverrides, prev, profiles);
       try {
         localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(updated));
       } catch (e) {
@@ -364,15 +341,19 @@ export default function App() {
   };
 
   const handleDeleteOverride = (idOrIds: string | string[]) => {
-    const idsToDelete = Array.isArray(idOrIds) ? new Set(idOrIds) : new Set([idOrIds]);
-    const updated = dayOverrides.filter((o) => !idsToDelete.has(o.id));
-    setDayOverrides(updated);
-    try {
-      localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(updated));
-    } catch (e) {
-      console.error('Failed to delete override:', e);
-    }
-    showToast(idsToDelete.size > 1 ? 'جابجایی و تغییرات دوطرفه لغو شد.' : 'تغییر لغو شد.');
+    setDayOverrides((prev) => {
+      const allRelatedIds = findRelatedOverrideIds(idOrIds, prev);
+      const idsToDelete = new Set(allRelatedIds);
+      const remaining = prev.filter((o) => !idsToDelete.has(o.id));
+      const updated = cleanAndReconcileDayOverrides(remaining, profiles);
+      try {
+        localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(updated));
+      } catch (e) {
+        console.error('Failed to delete override:', e);
+      }
+      showToast(idsToDelete.size > 1 ? 'جابجایی و تغییرات دوطرفه لغو شد.' : 'تغییر لغو شد.');
+      return updated;
+    });
   };
 
   // Transit Expenses Handlers

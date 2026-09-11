@@ -17,15 +17,21 @@ import {
   RotateCcw,
   Sun,
   ShieldCheck,
+  FileText,
+  Edit2,
+  Coins,
+  ChevronDown,
 } from 'lucide-react';
 import { toPersianDigits, MONTH_NAMES_FA, getTodayJalali } from '../utils/jalali';
+import { numberToPersianWords } from '../utils/numberToWords';
 
 export interface CustomSalaryItem {
   id: string;
   title: string;
   type: 'earning' | 'deduction'; // مزایا (+) یا کسورات (-)
-  calcMode: 'fixed' | 'percentage'; // مبلغ ثابت به تومان یا درصد از حقوق پایه
-  value: number; // مبلغ به تومان یا درصد (مثلا 10 یعنی 10%)
+  calcMode: 'fixed' | 'percentage_base' | 'percentage_gross' | 'hourly'; // نوع محاسبه
+  value: number; // مبلغ به تومان، درصد، یا نرخ ساعتی
+  hours?: number; // برای محاسبه ساعتی
   enabled: boolean;
 }
 
@@ -38,58 +44,150 @@ interface SalaryEstimatorModalProps {
   initialPatternKind?: 'three_shift' | 'two_shift_12' | 'morning_evening' | 'fixed_night' | 'day_only';
 }
 
-const STORAGE_SALARY_CONFIG_KEY = 'shiftyar_salary_estimator_config_v3';
-const STORAGE_CUSTOM_ITEMS_KEY = 'shiftyar_salary_custom_items_v3';
+const STORAGE_SALARY_CONFIG_KEY = 'shiftyar_salary_estimator_config_v4';
+const STORAGE_CUSTOM_ITEMS_KEY = 'shiftyar_salary_custom_items_v4';
 
 const DEFAULT_CUSTOM_ITEMS: CustomSalaryItem[] = [
   {
     id: 'item-pres-1',
-    title: 'حق جذب و مسئولیت سرپرستی',
+    title: 'فوق‌العاده جذب و تخصص',
     type: 'earning',
-    calcMode: 'percentage',
-    value: 10,
-    enabled: false,
+    calcMode: 'percentage_base',
+    value: 12,
+    enabled: true,
   },
   {
     id: 'item-pres-2',
-    title: 'سختی کار و آلایندگی محیط',
+    title: 'مزد سنوات ماهانه',
     type: 'earning',
+    calcMode: 'fixed',
+    value: 700000,
+    enabled: true,
+  },
+  {
+    id: 'item-pres-3',
+    title: 'حق آلایندگی و سختی کار',
+    type: 'earning',
+    calcMode: 'fixed',
+    value: 1200000,
+    enabled: false,
+  },
+  {
+    id: 'item-pres-4',
+    title: 'صرف وقت و آمادگی نوبت',
+    type: 'earning',
+    calcMode: 'fixed',
+    value: 850000,
+    enabled: false,
+  },
+  {
+    id: 'item-pres-5',
+    title: 'بیمه تکمیلی درمان',
+    type: 'deduction',
+    calcMode: 'fixed',
+    value: 420000,
+    enabled: true,
+  },
+  {
+    id: 'item-pres-6',
+    title: 'صندوق وام / پس‌انداز رفاه',
+    type: 'deduction',
     calcMode: 'fixed',
     value: 1500000,
     enabled: false,
   },
   {
-    id: 'item-pres-3',
-    title: 'قسط وام صندوق قرض‌الحسنه',
+    id: 'item-pres-7',
+    title: 'کارت رفاهی / بن‌کارت فروشگاه',
     type: 'deduction',
     calcMode: 'fixed',
-    value: 1000000,
-    enabled: false,
-  },
-  {
-    id: 'item-pres-4',
-    title: 'بیمه درمان تکمیلی',
-    type: 'deduction',
-    calcMode: 'fixed',
-    value: 350000,
+    value: 2000000,
     enabled: false,
   },
 ];
 
 const PRESET_SUGGESTIONS = [
-  { title: 'حق جذب و تخصص', type: 'earning' as const, calcMode: 'percentage' as const, defaultValue: 10 },
-  { title: 'سختی کار', type: 'earning' as const, calcMode: 'fixed' as const, defaultValue: 1500000 },
-  { title: 'ایاب و ذهاب / حق سرویس', type: 'earning' as const, calcMode: 'fixed' as const, defaultValue: 800000 },
-  { title: 'حق فنی / آچار', type: 'earning' as const, calcMode: 'percentage' as const, defaultValue: 15 },
-  { title: 'پاداش تولید و بهره‌وری', type: 'earning' as const, calcMode: 'fixed' as const, defaultValue: 2000000 },
-  { title: 'قسط وام صندوق', type: 'deduction' as const, calcMode: 'fixed' as const, defaultValue: 1000000 },
-  { title: 'بیمه تکمیلی درمان', type: 'deduction' as const, calcMode: 'fixed' as const, defaultValue: 350000 },
-  { title: 'مساعده دریافتی', type: 'deduction' as const, calcMode: 'fixed' as const, defaultValue: 2000000 },
+  {
+    title: 'فوق‌العاده جذب و سرپرستی',
+    type: 'earning' as const,
+    calcMode: 'percentage_base' as const,
+    defaultValue: 12,
+    tip: 'درصدی از مزد پایه بر اساس رده شغلی',
+  },
+  {
+    title: 'مزد سنوات ماهانه',
+    type: 'earning' as const,
+    calcMode: 'fixed' as const,
+    defaultValue: 700000,
+    tip: 'پایه سنوات تجمیعی سال‌های سابقه کار',
+  },
+  {
+    title: 'حق تأهل مصوب قانون کار',
+    type: 'earning' as const,
+    calcMode: 'fixed' as const,
+    defaultValue: 500000,
+    tip: 'حق تأهل ماهانه کارگران متأهل',
+  },
+  {
+    title: 'سختی کار و آلایندگی',
+    type: 'earning' as const,
+    calcMode: 'fixed' as const,
+    defaultValue: 1500000,
+    tip: 'محیط‌های شیفتی، نفت، گاز، بیمارستان و پتروشیمی',
+  },
+  {
+    title: 'صرف وقت و آمادگی',
+    type: 'earning' as const,
+    calcMode: 'fixed' as const,
+    defaultValue: 800000,
+    tip: 'حضور زودهنگام جهت تحویل و تحول شیفت',
+  },
+  {
+    title: 'حق ورزش و تندرستی',
+    type: 'earning' as const,
+    calcMode: 'fixed' as const,
+    defaultValue: 450000,
+    tip: 'مزایای رفاهی ماهانه پرسنل',
+  },
+  {
+    title: 'پاداش بهره‌وری / راندمان',
+    type: 'earning' as const,
+    calcMode: 'fixed' as const,
+    defaultValue: 2500000,
+    tip: 'پاداش ماهانه تولید و عملکرد',
+  },
+  {
+    title: 'بیمه تکمیلی درمان',
+    type: 'deduction' as const,
+    calcMode: 'fixed' as const,
+    defaultValue: 450000,
+    tip: 'حق بیمه سهم کارمند برای بیمه تکمیلی',
+  },
+  {
+    title: 'صندوق وام / پس‌انداز',
+    type: 'deduction' as const,
+    calcMode: 'fixed' as const,
+    defaultValue: 1500000,
+    tip: 'کسر اقساط وام شرکت یا صندوق قرض‌الحسنه',
+  },
+  {
+    title: 'کارت رفاهی / بن فروشگاه',
+    type: 'deduction' as const,
+    calcMode: 'fixed' as const,
+    defaultValue: 2000000,
+    tip: 'خرید از فروشگاه‌های رفاه، اتکا، مهرکارت و...',
+  },
+  {
+    title: 'مساعده دریافتی ماه',
+    type: 'deduction' as const,
+    calcMode: 'fixed' as const,
+    defaultValue: 3000000,
+    tip: 'مبالغ پیش‌دریافت بین‌ماهی',
+  },
 ];
 
 /**
  * تبدیل رشته حاوی اعداد فارسی، عربی یا انگلیسی و کاما به عدد معتبر
- * برای جلوگیری از باگ عدم امکان تایپ یا بازگشت مقدار پیش‌فرض هنگام پاک کردن اینپوت
  */
 export function parseFlexibleNumber(value: string | number | undefined | null): number {
   if (value === undefined || value === null) return 0;
@@ -102,11 +200,9 @@ export function parseFlexibleNumber(value: string | number | undefined | null): 
     str = str.replace(persianDigits[i], String(i)).replace(arabicDigits[i], String(i));
   }
   let clean = str.replace(/[,،٬]/g, '');
-  // اگر کاربر از نقطه به عنوان جداکننده سه‌رقمی استفاده کرده بود (مثلاً 12.000.000)
   if ((clean.match(/\./g) || []).length > 1) {
     clean = clean.replace(/\./g, '');
   }
-  // پاکسازی هرگونه نقطه تنها یا در ابتدا و انتهای ورودی
   clean = clean.replace(/^\.+|\.+$/g, '');
   const parsed = parseFloat(clean);
   return isNaN(parsed) ? 0 : parsed;
@@ -124,15 +220,32 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
   const year = initialYear || today.year;
   const month = initialMonth || today.month;
 
-  // وضعیت‌های متنی برای اینپوت‌ها تا کاربر بتواند آزادانه عدد را پاک کرده، اعداد فارسی یا انگلیسی وارد کند
+  // وضعیت تب فعال: 'calculator' (ماشین‌حساب و شخصی‌سازی) یا 'payslip' (فیش ۳ ستونه رسمی)
+  const [activeViewTab, setActiveViewTab] = useState<'calculator' | 'payslip'>('calculator');
+
+  // واحد نمایش مبالغ: تومان یا ریال
+  const [currencyUnit, setCurrencyUnit] = useState<'toman' | 'rial'>('toman');
+
+  // ۱. اطلاعات کارکردها و کمیت‌ها (سایر)
+  const [workDaysCountInput, setWorkDaysCountInput] = useState<string>('30');
+  const [shiftWorkDaysCountInput, setShiftWorkDaysCountInput] = useState<string>('30');
+
+  // ۲. حقوق پایه و موظفی
   const defaultInitialShiftPercent = initialPatternKind === 'two_shift_12' ? 22.5 : 15;
-  const [baseSalaryInput, setBaseSalaryInput] = useState<string>('12000000');
+  const [baseSalaryInput, setBaseSalaryInput] = useState<string>('15000000');
   const [shiftPercentInput, setShiftPercentInput] = useState<string>(String(defaultInitialShiftPercent));
   const [monthlyDutyHoursInput, setMonthlyDutyHoursInput] = useState<string>('220');
-  const [overtimeHoursInput, setOvertimeHoursInput] = useState<string>(String(initialOvertimeHours || 20));
+
+  // ۳. اضافه‌کاری عادی
+  const [overtimeHoursInput, setOvertimeHoursInput] = useState<string>(String(initialOvertimeHours || 24));
   const [overtimeMultiplierInput, setOvertimeMultiplierInput] = useState<string>('1.4');
   const [overtimeBaseIncludeAdditions, setOvertimeBaseIncludeAdditions] = useState<boolean>(false);
 
+  // ۴. تعطیل‌کاری (تعطیلات رسمی تقویم)
+  const [holidayWorkHoursInput, setHolidayWorkHoursInput] = useState<string>('12');
+  const [holidayMultiplierInput, setHolidayMultiplierInput] = useState<string>('1.4');
+
+  // ۵. جمعه‌کاری (روزهای جمعه ماه)
   const [fridayWorkDaysInput, setFridayWorkDaysInput] = useState<string>('2');
   const [fridayCalcMethod, setFridayCalcMethod] = useState<'statutory_percent' | 'overtime_multiplier' | 'fixed_amount'>(
     'statutory_percent'
@@ -140,39 +253,58 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
   const [fridayStatutoryPercentInput, setFridayStatutoryPercentInput] = useState<string>('40');
   const [fridayHolidayMultiplierInput, setFridayHolidayMultiplierInput] = useState<string>('1.8');
   const [fridayShiftHoursPerDayInput, setFridayShiftHoursPerDayInput] = useState<string>('12');
-  const [fridayFixedAmountPerDayInput, setFridayFixedAmountPerDayInput] = useState<string>('600000');
+  const [fridayFixedAmountPerDayInput, setFridayFixedAmountPerDayInput] = useState<string>('700000');
 
+  // ۶. مزایای قانونی کارگری
   const [housingAllowanceInput, setHousingAllowanceInput] = useState<string>('900000');
   const [groceryAllowanceInput, setGroceryAllowanceInput] = useState<string>('1400000');
+  const [marriageAllowanceInput, setMarriageAllowanceInput] = useState<string>('500000');
   const [childrenCountInput, setChildrenCountInput] = useState<string>('1');
   const [includeDeductions, setIncludeDeductions] = useState<boolean>(true);
   const [includeBenefits, setIncludeBenefits] = useState<boolean>(true);
 
+  // ۷. پنل تنظیمات پیشرفته ضرایب
   const [showFormulaCustomizer, setShowFormulaCustomizer] = useState<boolean>(false);
 
+  // ۸. مدیریت آیتم‌های سفارشی (مزایا و کسورات دلخواه)
   const [customItems, setCustomItems] = useState<CustomSalaryItem[]>(DEFAULT_CUSTOM_ITEMS);
   const [isAddingItem, setIsAddingItem] = useState(false);
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [newItemTitle, setNewItemTitle] = useState('');
   const [newItemType, setNewItemType] = useState<'earning' | 'deduction'>('earning');
-  const [newItemCalcMode, setNewItemCalcMode] = useState<'fixed' | 'percentage'>('fixed');
+  const [newItemCalcMode, setNewItemCalcMode] = useState<CustomSalaryItem['calcMode']>('fixed');
   const [newItemValueInput, setNewItemValueInput] = useState<string>('1000000');
+  const [newItemHoursInput, setNewItemHoursInput] = useState<string>('10');
+
   const [savedSuccessToast, setSavedSuccessToast] = useState(false);
 
-  // مقادیر عددی محاسباتی مشتق‌شده
+  // تبدیل ورودی‌ها به مقادیر عددی
   const baseSalary = parseFlexibleNumber(baseSalaryInput);
   const shiftPercent = parseFlexibleNumber(shiftPercentInput);
   const monthlyDutyHours = parseFlexibleNumber(monthlyDutyHoursInput) || 220;
+  const workDaysCount = parseFlexibleNumber(workDaysCountInput) || 30;
+  const shiftWorkDaysCount = parseFlexibleNumber(shiftWorkDaysCountInput) || 30;
   const overtimeHours = parseFlexibleNumber(overtimeHoursInput);
   const overtimeMultiplier = parseFlexibleNumber(overtimeMultiplierInput) || 1.4;
+  const holidayWorkHours = parseFlexibleNumber(holidayWorkHoursInput);
+  const holidayMultiplier = parseFlexibleNumber(holidayMultiplierInput) || 1.4;
+
   const fridayWorkDays = parseFlexibleNumber(fridayWorkDaysInput);
   const fridayStatutoryPercent = parseFlexibleNumber(fridayStatutoryPercentInput) || 40;
   const fridayHolidayMultiplier = parseFlexibleNumber(fridayHolidayMultiplierInput) || 1.8;
   const fridayShiftHoursPerDay = parseFlexibleNumber(fridayShiftHoursPerDayInput) || 12;
   const fridayFixedAmountPerDay = parseFlexibleNumber(fridayFixedAmountPerDayInput);
+
   const housingAllowance = parseFlexibleNumber(housingAllowanceInput);
   const groceryAllowance = parseFlexibleNumber(groceryAllowanceInput);
+  const marriageAllowance = parseFlexibleNumber(marriageAllowanceInput);
   const childrenCount = parseFlexibleNumber(childrenCountInput);
   const newItemValue = parseFlexibleNumber(newItemValueInput);
+  const newItemHours = parseFlexibleNumber(newItemHoursInput) || 1;
+
+  // ضریب واحد پول برای نمایش (تومان = ۱ ، ریال = ۱۰)
+  const unitMultiplier = currencyUnit === 'rial' ? 10 : 1;
+  const unitLabel = currencyUnit === 'rial' ? 'ریال' : 'تومان';
 
   // بازیابی تنظیمات از LocalStorage
   useEffect(() => {
@@ -183,8 +315,12 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
         if (p.baseSalary !== undefined) setBaseSalaryInput(String(p.baseSalary));
         if (p.shiftPercent !== undefined) setShiftPercentInput(String(p.shiftPercent));
         if (p.monthlyDutyHours !== undefined) setMonthlyDutyHoursInput(String(p.monthlyDutyHours));
+        if (p.workDaysCount !== undefined) setWorkDaysCountInput(String(p.workDaysCount));
+        if (p.shiftWorkDaysCount !== undefined) setShiftWorkDaysCountInput(String(p.shiftWorkDaysCount));
         if (p.overtimeHours !== undefined) setOvertimeHoursInput(String(p.overtimeHours));
         if (p.overtimeMultiplier !== undefined) setOvertimeMultiplierInput(String(p.overtimeMultiplier));
+        if (p.holidayWorkHours !== undefined) setHolidayWorkHoursInput(String(p.holidayWorkHours));
+        if (p.holidayMultiplier !== undefined) setHolidayMultiplierInput(String(p.holidayMultiplier));
         if (p.overtimeBaseIncludeAdditions !== undefined) setOvertimeBaseIncludeAdditions(p.overtimeBaseIncludeAdditions);
         if (p.fridayWorkDays !== undefined) setFridayWorkDaysInput(String(p.fridayWorkDays));
         if (p.fridayCalcMethod) setFridayCalcMethod(p.fridayCalcMethod);
@@ -194,7 +330,9 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
         if (p.fridayFixedAmountPerDay !== undefined) setFridayFixedAmountPerDayInput(String(p.fridayFixedAmountPerDay));
         if (p.housingAllowance !== undefined) setHousingAllowanceInput(String(p.housingAllowance));
         if (p.groceryAllowance !== undefined) setGroceryAllowanceInput(String(p.groceryAllowance));
+        if (p.marriageAllowance !== undefined) setMarriageAllowanceInput(String(p.marriageAllowance));
         if (p.childrenCount !== undefined) setChildrenCountInput(String(p.childrenCount));
+        if (p.currencyUnit) setCurrencyUnit(p.currencyUnit);
       }
 
       const savedCustom = localStorage.getItem(STORAGE_CUSTOM_ITEMS_KEY);
@@ -209,7 +347,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
     }
   }, []);
 
-  // ذخیره تنظیمات در LocalStorage
+  // ذخیره تنظیمات
   const handleSavePreferences = () => {
     try {
       localStorage.setItem(
@@ -218,8 +356,12 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
           baseSalary,
           shiftPercent,
           monthlyDutyHours,
+          workDaysCount,
+          shiftWorkDaysCount,
           overtimeHours,
           overtimeMultiplier,
+          holidayWorkHours,
+          holidayMultiplier,
           overtimeBaseIncludeAdditions,
           fridayWorkDays,
           fridayCalcMethod,
@@ -229,7 +371,9 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
           fridayFixedAmountPerDay,
           housingAllowance,
           groceryAllowance,
+          marriageAllowance,
           childrenCount,
+          currencyUnit,
         })
       );
       localStorage.setItem(STORAGE_CUSTOM_ITEMS_KEY, JSON.stringify(customItems));
@@ -240,17 +384,18 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
     }
   };
 
-  // بازنشانی تمام ضرایب به استاندارد دقیق قانون کار
+  // بازنشانی به استاندارد قانون کار
   const handleResetToLaborLaw = () => {
     setShiftPercentInput('22.5');
     setMonthlyDutyHoursInput('220');
     setOvertimeMultiplierInput('1.4');
+    setHolidayMultiplierInput('1.4');
     setOvertimeBaseIncludeAdditions(false);
     setFridayCalcMethod('statutory_percent');
     setFridayStatutoryPercentInput('40');
     setFridayHolidayMultiplierInput('1.8');
     setFridayShiftHoursPerDayInput('12');
-    setFridayFixedAmountPerDayInput('600000');
+    setFridayFixedAmountPerDayInput('700000');
   };
 
   const saveCustomItemsToStorage = (updated: CustomSalaryItem[]) => {
@@ -274,26 +419,54 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
     saveCustomItemsToStorage(updated);
   };
 
-  const handleAddCustomItem = (e: React.FormEvent) => {
+  const handleOpenEditItem = (item: CustomSalaryItem) => {
+    setEditingItemId(item.id);
+    setNewItemTitle(item.title);
+    setNewItemType(item.type);
+    setNewItemCalcMode(item.calcMode);
+    setNewItemValueInput(String(item.value));
+    setNewItemHoursInput(String(item.hours || 10));
+    setIsAddingItem(true);
+  };
+
+  const handleSaveCustomItemSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newItemTitle.trim()) return;
 
-    const newItem: CustomSalaryItem = {
-      id: 'custom-' + Date.now(),
-      title: newItemTitle.trim(),
-      type: newItemType,
-      calcMode: newItemCalcMode,
-      value: Math.max(0, newItemValue),
-      enabled: true,
-    };
+    if (editingItemId) {
+      const updated = customItems.map((item) =>
+        item.id === editingItemId
+          ? {
+              ...item,
+              title: newItemTitle.trim(),
+              type: newItemType,
+              calcMode: newItemCalcMode,
+              value: Math.max(0, newItemValue),
+              hours: newItemCalcMode === 'hourly' ? Math.max(0, newItemHours) : undefined,
+            }
+          : item
+      );
+      saveCustomItemsToStorage(updated);
+    } else {
+      const newItem: CustomSalaryItem = {
+        id: 'custom-' + Date.now(),
+        title: newItemTitle.trim(),
+        type: newItemType,
+        calcMode: newItemCalcMode,
+        value: Math.max(0, newItemValue),
+        hours: newItemCalcMode === 'hourly' ? Math.max(0, newItemHours) : undefined,
+        enabled: true,
+      };
+      saveCustomItemsToStorage([...customItems, newItem]);
+    }
 
-    const updated = [...customItems, newItem];
-    saveCustomItemsToStorage(updated);
+    setEditingItemId(null);
     setNewItemTitle('');
     setIsAddingItem(false);
   };
 
   const handleApplyPreset = (preset: (typeof PRESET_SUGGESTIONS)[0]) => {
+    setEditingItemId(null);
     setNewItemTitle(preset.title);
     setNewItemType(preset.type);
     setNewItemCalcMode(preset.calcMode);
@@ -301,17 +474,90 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
     setIsAddingItem(true);
   };
 
-  // محاسبات کامل حقوق با پشتیبانی از فرمول‌های شرکتی
+  // محاسبات کامل حقوق و دستمزد
   const calculations = useMemo(() => {
-    // موظفی ماهانه
     const safeMonthlyHours = monthlyDutyHours > 0 ? monthlyDutyHours : 220;
 
-    // ۱. آیتم‌های اختصاصی کاربر
+    // آیتم‌های مزایای درصدی یا ثابت اختصاصی قبل از ناخالص
+    const preGrossItems = customItems.filter((i) => i.enabled && i.type === 'earning');
+    const customBaseAdditions = preGrossItems
+      .filter((i) => i.calcMode === 'percentage_base' || i.calcMode === 'fixed')
+      .reduce((sum, item) => {
+        const val =
+          item.calcMode === 'percentage_base'
+            ? Math.round(baseSalary * (item.value / 100))
+            : item.value;
+        return sum + val;
+      }, 0);
+
+    const wageBaseForHourly = overtimeBaseIncludeAdditions
+      ? baseSalary + customBaseAdditions
+      : baseSalary;
+
+    const hourlyBaseRate = Math.round(wageBaseForHourly / safeMonthlyHours);
+    const dailyBaseRate = Math.round(baseSalary / 30);
+
+    // نوبت‌کاری (حق شیفت)
+    const safeShiftPercent = Math.max(0, shiftPercent);
+    const shiftAllowanceAmount = Math.round(baseSalary * (safeShiftPercent / 100));
+
+    // اضافه‌کاری عادی
+    const overtimeHourlyRate = Math.round(hourlyBaseRate * overtimeMultiplier);
+    const overtimeTotalAmount = Math.round(overtimeHours * overtimeHourlyRate);
+
+    // تعطیل‌کاری (تعطیلات رسمی تقویم غیر جمعه)
+    const holidayHourlyRate = Math.round(hourlyBaseRate * holidayMultiplier);
+    const holidayTotalAmount = Math.round(holidayWorkHours * holidayHourlyRate);
+
+    // جمعه‌کاری
+    let fridayWorkTotalAmount = 0;
+    let fridayMethodDescription = '';
+    if (fridayCalcMethod === 'statutory_percent') {
+      const ratePerFriday = Math.round(dailyBaseRate * (fridayStatutoryPercent / 100));
+      fridayWorkTotalAmount = Math.round(fridayWorkDays * ratePerFriday);
+      fridayMethodDescription = `ماده ۶۲ قانون کار (${toPersianDigits(fridayStatutoryPercent)}٪ مازاد)`;
+    } else if (fridayCalcMethod === 'overtime_multiplier') {
+      const hourlyFridayRate = Math.round(hourlyBaseRate * fridayHolidayMultiplier);
+      const totalFridayHours = fridayWorkDays * fridayShiftHoursPerDay;
+      fridayWorkTotalAmount = Math.round(totalFridayHours * hourlyFridayRate);
+      fridayMethodDescription = `اضافه‌کار جمعه (${toPersianDigits(fridayHolidayMultiplier)}× ساعتی)`;
+    } else {
+      fridayWorkTotalAmount = Math.round(fridayWorkDays * fridayFixedAmountPerDay);
+      fridayMethodDescription = `مبلغ مقطوع روزی ${toPersianDigits(fridayFixedAmountPerDay.toLocaleString('fa-IR'))} ت`;
+    }
+
+    // مزایای قانونی مصوب کارگری
+    const childAllowancePerChild = Math.round(dailyBaseRate * 3);
+    const totalChildAllowance = includeBenefits ? childrenCount * childAllowancePerChild : 0;
+    const totalHousing = includeBenefits ? housingAllowance : 0;
+    const totalGrocery = includeBenefits ? groceryAllowance : 0;
+    const totalMarriage = includeBenefits ? marriageAllowance : 0;
+    const totalStatutoryBenefits = totalHousing + totalGrocery + totalMarriage + totalChildAllowance;
+
+    // ناخالص مقدماتی برای محاسبه آیتم‌های وابسته به ناخالص
+    const preliminaryGross =
+      baseSalary +
+      shiftAllowanceAmount +
+      overtimeTotalAmount +
+      holidayTotalAmount +
+      fridayWorkTotalAmount +
+      totalStatutoryBenefits +
+      customBaseAdditions;
+
+    // محاسبه مبالغ آیتم‌های سفارشی مزایا
     const calculatedCustomEarnings = customItems
       .filter((i) => i.enabled && i.type === 'earning')
       .map((i) => {
-        const amount =
-          i.calcMode === 'percentage' ? Math.round(baseSalary * (i.value / 100)) : i.value;
+        let amount = 0;
+        if (i.calcMode === 'percentage_base') {
+          amount = Math.round(baseSalary * (i.value / 100));
+        } else if (i.calcMode === 'percentage_gross') {
+          amount = Math.round(preliminaryGross * (i.value / 100));
+        } else if (i.calcMode === 'hourly') {
+          amount = Math.round((i.hours || 1) * i.value);
+        } else {
+          amount = i.value;
+        }
         return { ...i, calculatedAmount: amount };
       });
     const customEarningsTotal = calculatedCustomEarnings.reduce(
@@ -319,11 +565,36 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
       0
     );
 
+    // ناخالص کل نهایی
+    const grossSalary =
+      baseSalary +
+      shiftAllowanceAmount +
+      overtimeTotalAmount +
+      holidayTotalAmount +
+      fridayWorkTotalAmount +
+      totalStatutoryBenefits +
+      customEarningsTotal;
+
+    // کسورات قانونی
+    const insurableGross = grossSalary;
+    const insuranceDeduction = includeDeductions ? Math.round(insurableGross * 0.07) : 0;
+    const taxableBase = Math.max(0, grossSalary - 12000000);
+    const taxDeduction = includeDeductions ? Math.round(taxableBase * 0.1) : 0;
+
+    // محاسبه مبالغ آیتم‌های سفارشی کسورات
     const calculatedCustomDeductions = customItems
       .filter((i) => i.enabled && i.type === 'deduction')
       .map((i) => {
-        const amount =
-          i.calcMode === 'percentage' ? Math.round(baseSalary * (i.value / 100)) : i.value;
+        let amount = 0;
+        if (i.calcMode === 'percentage_base') {
+          amount = Math.round(baseSalary * (i.value / 100));
+        } else if (i.calcMode === 'percentage_gross') {
+          amount = Math.round(grossSalary * (i.value / 100));
+        } else if (i.calcMode === 'hourly') {
+          amount = Math.round((i.hours || 1) * i.value);
+        } else {
+          amount = i.value;
+        }
         return { ...i, calculatedAmount: amount };
       });
     const customDeductionsTotal = calculatedCustomDeductions.reduce(
@@ -331,68 +602,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
       0
     );
 
-    // ۲. نرخ مزد پایه ساعتی و روزانه
-    // اگر گزینه «مزد مبنا شامل مزایای مستمر» فعال باشد، آیتم‌های مزایای درصدی (مثل جذب/فنی) در مزد مبنا اضافه می‌شوند
-    const wageBaseForHourly = overtimeBaseIncludeAdditions
-      ? baseSalary + customEarningsTotal
-      : baseSalary;
-
-    const hourlyBaseRate = Math.round(wageBaseForHourly / safeMonthlyHours);
-    const dailyBaseRate = Math.round(baseSalary / 30);
-
-    // ۳. فوق‌العاده نوبت‌کاری (حق شیفت)
-    const safeShiftPercent = Math.max(0, shiftPercent);
-    const shiftAllowanceAmount = Math.round(baseSalary * (safeShiftPercent / 100));
-
-    // ۴. مبلغ اضافه‌کاری
-    const overtimeHourlyRate = Math.round(hourlyBaseRate * overtimeMultiplier);
-    const overtimeTotalAmount = Math.round(overtimeHours * overtimeHourlyRate);
-
-    // ۵. فوق‌العاده جمعه‌کاری و تعطیل‌کاری (طبق روش انتخابی)
-    let fridayWorkTotalAmount = 0;
-    let fridayMethodDescription = '';
-
-    if (fridayCalcMethod === 'statutory_percent') {
-      // ماده ۶۲ قانون کار: ۴۰٪ مازاد بر مزد روزانه
-      const ratePerFriday = Math.round(dailyBaseRate * (fridayStatutoryPercent / 100));
-      fridayWorkTotalAmount = Math.round(fridayWorkDays * ratePerFriday);
-      fridayMethodDescription = `ماده ۶۲ قانون کار (${toPersianDigits(fridayStatutoryPercent)}٪ مازاد روزانه)`;
-    } else if (fridayCalcMethod === 'overtime_multiplier') {
-      // عرف صنایع: ساعات حضور در جمعه با ضریب تعطیل‌کاری (مثلاً ۱.۸×)
-      const hourlyFridayRate = Math.round(hourlyBaseRate * fridayHolidayMultiplier);
-      const totalFridayHours = fridayWorkDays * fridayShiftHoursPerDay;
-      fridayWorkTotalAmount = Math.round(totalFridayHours * hourlyFridayRate);
-      fridayMethodDescription = `اضافه‌کار تعطیل (${toPersianDigits(fridayHolidayMultiplier)}× نرخ ساعتی، روزی ${toPersianDigits(fridayShiftHoursPerDay)} ساعت)`;
-    } else {
-      // مبلغ مقطوع ثابت کارگاهی
-      fridayWorkTotalAmount = Math.round(fridayWorkDays * fridayFixedAmountPerDay);
-      fridayMethodDescription = `مبلغ مقطوع ثابت کارگاهی (روزی ${toPersianDigits(fridayFixedAmountPerDay.toLocaleString('fa-IR'))} ت)`;
-    }
-
-    // ۶. مزایای قانونی
-    const childAllowancePerChild = Math.round(dailyBaseRate * 3);
-    const totalChildAllowance = includeBenefits ? childrenCount * childAllowancePerChild : 0;
-    const totalHousing = includeBenefits ? housingAllowance : 0;
-    const totalGrocery = includeBenefits ? groceryAllowance : 0;
-    const totalBenefits = totalHousing + totalGrocery + totalChildAllowance;
-
-    // ۷. ناخالص کل
-    const grossSalary =
-      baseSalary +
-      shiftAllowanceAmount +
-      overtimeTotalAmount +
-      fridayWorkTotalAmount +
-      totalBenefits +
-      customEarningsTotal;
-
-    // ۸. کسورات
-    const insurableGross = grossSalary;
-    const insuranceDeduction = includeDeductions ? Math.round(insurableGross * 0.07) : 0;
-    const taxableBase = Math.max(0, grossSalary - 12000000);
-    const taxDeduction = includeDeductions ? Math.round(taxableBase * 0.1) : 0;
     const totalDeductions = insuranceDeduction + taxDeduction + customDeductionsTotal;
-
-    // ۹. خالص دریافتی
     const netSalary = grossSalary - totalDeductions;
 
     return {
@@ -402,13 +612,16 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
       shiftAllowanceAmount,
       overtimeHourlyRate,
       overtimeTotalAmount,
+      holidayHourlyRate,
+      holidayTotalAmount,
       fridayWorkTotalAmount,
       fridayMethodDescription,
       childAllowancePerChild,
       totalChildAllowance,
       totalHousing,
       totalGrocery,
-      totalBenefits,
+      totalMarriage,
+      totalStatutoryBenefits,
       calculatedCustomEarnings,
       customEarningsTotal,
       calculatedCustomDeductions,
@@ -425,6 +638,8 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
     monthlyDutyHours,
     overtimeHours,
     overtimeMultiplier,
+    holidayWorkHours,
+    holidayMultiplier,
     overtimeBaseIncludeAdditions,
     fridayWorkDays,
     fridayCalcMethod,
@@ -434,6 +649,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
     fridayFixedAmountPerDay,
     housingAllowance,
     groceryAllowance,
+    marriageAllowance,
     childrenCount,
     includeBenefits,
     includeDeductions,
@@ -442,982 +658,1083 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
 
   if (!isOpen) return null;
 
+  // تابع قالب‌بندی مبلغ متناسب با واحد تومان/ریال
+  const formatMoney = (amountInToman: number): string => {
+    const finalVal = Math.round(amountInToman * unitMultiplier);
+    return toPersianDigits(finalVal.toLocaleString('fa-IR'));
+  };
+
+  // مبلغ خالص به حروف فارسی
+  const netSalaryWords = numberToPersianWords(Math.round(calculations.netSalary * unitMultiplier));
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/70 backdrop-blur-xs animate-in fade-in overflow-y-auto">
-      <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-3xl w-full border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col my-6 max-h-[92vh] overflow-hidden text-right">
-        {/* Header */}
-        <div className="p-4 sm:p-5 bg-gradient-to-r from-emerald-800 via-teal-800 to-cyan-800 text-white flex items-center justify-between shrink-0">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/75 backdrop-blur-xs animate-in fade-in overflow-y-auto">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-4xl w-full border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col my-4 max-h-[94vh] overflow-hidden text-right">
+        {/* Header Bar */}
+        <div className="p-4 sm:p-5 bg-gradient-to-r from-emerald-900 via-teal-900 to-slate-900 text-white flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-2xl bg-white/15 backdrop-blur-md">
-              <Calculator className="w-6 h-6 text-emerald-200" />
+            <div className="w-10 h-10 rounded-2xl bg-white/10 flex items-center justify-center backdrop-blur-xs border border-white/10">
+              <Calculator className="w-5 h-5 text-emerald-300" />
             </div>
             <div>
-              <h2 className="text-base sm:text-lg font-black tracking-tight">
-                ماشین‌حساب فیش حقوقی با فرمول‌های کاملاً منعطف
-              </h2>
-              <p className="text-[11px] text-emerald-200 mt-0.5">
-                تنظیم دقیق ضرایب حق شیفت، اضافه‌کاری شرکتی، جمعه‌کاری و آیتم‌های اختصاصی
+              <div className="flex items-center gap-2">
+                <h2 className="text-base sm:text-lg font-black tracking-tight">
+                  برآورد حقوق و فیش نوبت‌کاری
+                </h2>
+                <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold border border-emerald-500/30">
+                  {MONTH_NAMES_FA[month - 1]} {toPersianDigits(year)}
+                </span>
+              </div>
+              <p className="text-xs text-emerald-200/80 mt-0.5">
+                شبیه‌سازی دقیق فیش حقوقی با آیتم‌ها و فرمول‌های کارگاه یا شرکت شما
               </p>
             </div>
           </div>
 
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-xl bg-black/10 hover:bg-black/20 text-white transition cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        {/* Modal Scrollable Body */}
-        <div className="p-4 sm:p-6 overflow-y-auto space-y-5 text-slate-800 dark:text-slate-100 text-xs flex-1">
-          {/* Top Banner with Toggle Button */}
-          <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-slate-700 dark:text-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <div className="flex items-start gap-2.5">
-              <Info className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-              <div className="text-[11px] leading-relaxed">
-                <strong>سازگار با تمام صنایع و کارگاه‌ها:</strong> شما می‌توانید درصد حق شیفت، ضریب اضافه‌کاری (۱.۲× تا ۲×)، روش جمعه‌کاری و ساعات موظفی را بر اساس آیین‌نامه شرکت خود تغییر دهید.
-              </div>
+          <div className="flex items-center gap-2">
+            {/* Currency Switcher */}
+            <div className="flex items-center bg-black/30 rounded-xl p-0.5 border border-white/10 text-xs">
+              <button
+                type="button"
+                onClick={() => setCurrencyUnit('toman')}
+                className={`px-2.5 py-1 rounded-lg font-bold transition cursor-pointer ${
+                  currencyUnit === 'toman'
+                    ? 'bg-emerald-500 text-white shadow-xs'
+                    : 'text-white/70 hover:text-white'
+                }`}
+              >
+                تومان
+              </button>
+              <button
+                type="button"
+                onClick={() => setCurrencyUnit('rial')}
+                className={`px-2.5 py-1 rounded-lg font-bold transition cursor-pointer ${
+                  currencyUnit === 'rial'
+                    ? 'bg-emerald-500 text-white shadow-xs'
+                    : 'text-white/70 hover:text-white'
+                }`}
+              >
+                ریال
+              </button>
             </div>
 
             <button
-              type="button"
-              onClick={() => setShowFormulaCustomizer(!showFormulaCustomizer)}
-              className="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold transition flex items-center gap-1.5 shrink-0 self-end sm:self-auto cursor-pointer shadow-xs"
+              onClick={onClose}
+              className="p-2 text-white/70 hover:text-white hover:bg-white/10 rounded-xl transition cursor-pointer"
+              title="بستن"
             >
-              <Settings2 className="w-3.5 h-3.5" />
-              <span>{showFormulaCustomizer ? 'بستن تنظیمات پیشرفته' : 'شخصی‌سازی ضرایب کارگاهی'}</span>
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        {/* View Switcher Tabs */}
+        <div className="flex items-center justify-between px-5 pt-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 shrink-0">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveViewTab('calculator')}
+              className={`pb-2.5 px-3 font-black text-xs border-b-2 transition flex items-center gap-1.5 cursor-pointer ${
+                activeViewTab === 'calculator'
+                  ? 'border-emerald-600 text-emerald-700 dark:text-emerald-400'
+                  : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>تنظیم پارامترها و آیتم‌ها</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveViewTab('payslip')}
+              className={`pb-2.5 px-3 font-black text-xs border-b-2 transition flex items-center gap-1.5 cursor-pointer ${
+                activeViewTab === 'payslip'
+                  ? 'border-emerald-600 text-emerald-700 dark:text-emerald-400'
+                  : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+              }`}
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>پیش‌نمایش رسمی فیش حقوقی (۳ ستونه)</span>
             </button>
           </div>
 
-          {/* Advanced Formula Customizer (Collapsible) */}
+          <div className="flex items-center gap-2 pb-2">
+            <button
+              type="button"
+              onClick={() => setShowFormulaCustomizer(!showFormulaCustomizer)}
+              className="px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition flex items-center gap-1 cursor-pointer"
+            >
+              <Settings2 className="w-3.5 h-3.5" />
+              <span>ضرایب محاسباتی</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Scrollable Body Content */}
+        <div className="p-4 sm:p-6 overflow-y-auto space-y-5">
+          {/* Formula Customizer Drawer */}
           {showFormulaCustomizer && (
-            <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-50/90 to-orange-50/50 dark:from-slate-800 dark:to-slate-800/80 border-2 border-amber-300 dark:border-amber-700/60 space-y-4 animate-in fade-in">
-              <div className="flex items-center justify-between flex-wrap gap-2 pb-2 border-b border-amber-200 dark:border-slate-700">
+            <div className="p-4 rounded-2xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/60 space-y-3 animate-in slide-in-from-top-2">
+              <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <SlidersHorizontal className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                  <span className="font-black text-xs text-slate-800 dark:text-slate-100">
-                    تنظیمات پیشرفته ضرایب کارگاهی (متناسب با عرف شرکت شما):
-                  </span>
+                  <Sparkles className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                  <h4 className="font-bold text-xs text-amber-900 dark:text-amber-200">
+                    تنظیمات ضرایب اضافه‌کاری و جمعه‌کاری
+                  </h4>
                 </div>
                 <button
                   type="button"
                   onClick={handleResetToLaborLaw}
-                  className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 hover:bg-slate-100 text-slate-700 dark:text-slate-200 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                  className="text-[11px] text-amber-700 dark:text-amber-400 font-bold hover:underline flex items-center gap-1 cursor-pointer"
                 >
-                  <RotateCcw className="w-3 h-3 text-amber-600" />
+                  <RotateCcw className="w-3 h-3" />
                   <span>بازنشانی به استاندارد قانون کار</span>
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {/* 1. Shift Percent Customizer */}
-                <div className="bg-white dark:bg-slate-900 p-3 rounded-xl border border-amber-200 dark:border-slate-700 space-y-1.5">
-                  <label className="text-[11px] font-black text-slate-800 dark:text-slate-200 block">
-                    درصد حق شیفت (نوبت‌کاری):
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                <div>
+                  <label className="text-[10px] text-slate-500 block mb-1">
+                    ساعات موظفی استاندارد ماه:
                   </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={monthlyDutyHoursInput}
+                    onChange={(e) => setMonthlyDutyHoursInput(e.target.value)}
+                    className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 font-mono text-center"
+                  />
+                  <span className="text-[9px] text-slate-400">قانون کار: ۲۲۰ ساعت ماهانه</span>
+                </div>
+
+                <div>
+                  <label className="text-[10px] text-slate-500 block mb-1">
+                    ضریب اضافه‌کاری عادی:
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={overtimeMultiplierInput}
+                    onChange={(e) => setOvertimeMultiplierInput(e.target.value)}
+                    className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 font-mono text-center"
+                  />
+                  <span className="text-[9px] text-slate-400">قانون کار: ۱.۴ (۴۰٪ مازاد)</span>
+                </div>
+
+                <div>
+                  <label className="text-[10px] text-slate-500 block mb-1">
+                    ضریب تعطیل‌کاری رسمی:
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={holidayMultiplierInput}
+                    onChange={(e) => setHolidayMultiplierInput(e.target.value)}
+                    className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 font-mono text-center"
+                  />
+                  <span className="text-[9px] text-slate-400">عرف صنایع: ۱.۴× یا ۱.۸×</span>
+                </div>
+              </div>
+
+              <div className="pt-2 border-t border-amber-200/60 dark:border-amber-800/40">
+                <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-700 dark:text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={overtimeBaseIncludeAdditions}
+                    onChange={(e) => setOvertimeBaseIncludeAdditions(e.target.checked)}
+                    className="rounded accent-amber-600"
+                  />
+                  <span>
+                    محاسبه نرخ ساعتی اضافه‌کار با احتساب فوق‌العاده جذب و تخصص (مزد مبنای کارگاهی)
+                  </span>
+                </label>
+              </div>
+            </div>
+          )}
+
+          {/* VIEW TAB 1: CALCULATOR & CUSTOM ITEMS FORM */}
+          {activeViewTab === 'calculator' && (
+            <div className="space-y-5">
+              {/* Quantities & Base Form Grid */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                {/* 1. Base Salary */}
+                <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="font-black text-slate-800 dark:text-slate-200 text-xs">
+                      مزد رده شغل (حقوق پایه ماه):
+                    </label>
+                    <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold font-mono">
+                      {formatMoney(baseSalary)} {unitLabel}
+                    </span>
+                  </div>
+                  <div className="relative flex items-center">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      dir="ltr"
+                      value={baseSalaryInput}
+                      onChange={(e) => setBaseSalaryInput(e.target.value.replace(/^\./, ''))}
+                      placeholder="15000000"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono text-sm font-black text-emerald-700 dark:text-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 pl-8"
+                    />
+                    {baseSalaryInput && (
+                      <button
+                        type="button"
+                        onClick={() => setBaseSalaryInput('')}
+                        className="absolute left-2.5 text-xs text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+                        title="پاک کردن"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between text-[10px] text-slate-500 pt-0.5">
+                    <span>مزد هر ساعت عادی:</span>
+                    <span className="font-bold text-slate-700 dark:text-slate-300 font-mono">
+                      {formatMoney(calculations.hourlyBaseRate)} {unitLabel}
+                    </span>
+                  </div>
+                </div>
+
+                {/* 2. Shift Percentage */}
+                <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="font-black text-slate-800 dark:text-slate-200 text-xs">
+                      فوق‌العاده نوبت‌کاری (حق شیفت):
+                    </label>
+                    <span className="text-[11px] font-black text-emerald-600 dark:text-emerald-400 font-mono">
+                      {toPersianDigits(shiftPercent)}٪
+                    </span>
+                  </div>
                   <div className="flex items-center gap-2">
                     <input
                       type="text"
                       inputMode="decimal"
                       value={shiftPercentInput}
                       onChange={(e) => setShiftPercentInput(e.target.value)}
-                      onBlur={() => {
-                        if (!shiftPercentInput.trim()) setShiftPercentInput('0');
-                      }}
-                      className="w-20 px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-amber-50/50 dark:bg-slate-800 font-mono font-black text-sm text-amber-700 dark:text-amber-400 text-center"
+                      className="w-18 px-2 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono text-xs font-black text-emerald-700 dark:text-emerald-400 text-center"
                     />
-                    <span className="text-xs font-bold text-slate-500">درصد (٪)</span>
+                    <div className="flex flex-wrap gap-1 flex-1">
+                      {[
+                        { label: '۲۲.۵٪ (۱۲س)', val: 22.5 },
+                        { label: '۱۸.۵٪ (شرکتی)', val: 18.5 },
+                        { label: '۱۵٪ (۳شیفت)', val: 15 },
+                        { label: '۱۰٪', val: 10 },
+                      ].map((chip) => (
+                        <button
+                          key={chip.val}
+                          type="button"
+                          onClick={() => setShiftPercentInput(String(chip.val))}
+                          className={`px-1.5 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
+                            shiftPercent === chip.val
+                              ? 'bg-emerald-600 text-white border-emerald-600'
+                              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          {chip.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <div className="flex flex-wrap gap-1 pt-1">
-                    {[18.5, 22.5, 15, 10, 0].map((pct) => (
-                      <button
-                        key={pct}
-                        type="button"
-                        onClick={() => setShiftPercentInput(String(pct))}
-                        className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition cursor-pointer ${
-                          shiftPercent === pct
-                            ? 'bg-amber-600 text-white border-amber-600'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                        }`}
-                      >
-                        {toPersianDigits(pct)}٪
-                      </button>
-                    ))}
+                  <div className="flex items-center justify-between text-[10px] text-slate-500 pt-0.5">
+                    <span>مبلغ نوبت‌کاری:</span>
+                    <span className="font-black text-emerald-600 dark:text-emerald-400 font-mono">
+                      +{formatMoney(calculations.shiftAllowanceAmount)} {unitLabel}
+                    </span>
                   </div>
                 </div>
 
-                {/* 2. Monthly Duty Hours */}
-                <div className="bg-white dark:bg-slate-900 p-3 rounded-xl border border-amber-200 dark:border-slate-700 space-y-1.5">
-                  <label className="text-[11px] font-black text-slate-800 dark:text-slate-200 block">
-                    ساعات موظفی ماهانه (مبنای مزد ساعتی):
-                  </label>
+                {/* 3. Work Days & Shift Days */}
+                <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="font-black text-slate-800 dark:text-slate-200 text-xs">
+                      روزهای کارکرد و نوبت‌کاری:
+                    </label>
+                    <span className="text-[10px] text-slate-400">کمیت‌های ماه</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[10px] text-slate-500 block mb-1">روز کارکرد:</label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={workDaysCountInput}
+                        onChange={(e) => setWorkDaysCountInput(e.target.value)}
+                        className="w-full px-2 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono text-center text-xs font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] text-slate-500 block mb-1">روز نوبت‌کاری:</label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={shiftWorkDaysCountInput}
+                        onChange={(e) => setShiftWorkDaysCountInput(e.target.value)}
+                        className="w-full px-2 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono text-center text-xs font-bold"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between text-[10px] text-slate-500 pt-0.5">
+                    <span>مزد روزانه عادی:</span>
+                    <span className="font-bold text-slate-700 dark:text-slate-300 font-mono">
+                      {formatMoney(calculations.dailyBaseRate)} {unitLabel}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Overtime, Holiday, and Friday Work Section */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                {/* Overtime */}
+                <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="font-black text-slate-800 dark:text-slate-200 text-xs">
+                      ساعات اضافه‌کاری عادی:
+                    </label>
+                    <span className="text-[11px] font-black text-blue-600 dark:text-sky-400 font-mono">
+                      {toPersianDigits(overtimeHours)} ساعت
+                    </span>
+                  </div>
                   <div className="flex items-center gap-2">
                     <input
                       type="text"
                       inputMode="numeric"
-                      value={monthlyDutyHoursInput}
-                      onChange={(e) => setMonthlyDutyHoursInput(e.target.value)}
-                      onBlur={() => {
-                        if (!monthlyDutyHoursInput.trim() || parseFlexibleNumber(monthlyDutyHoursInput) <= 0) {
-                          setMonthlyDutyHoursInput('220');
-                        }
-                      }}
-                      className="w-20 px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-amber-50/50 dark:bg-slate-800 font-mono font-black text-sm text-amber-700 dark:text-amber-400 text-center"
+                      value={overtimeHoursInput}
+                      onChange={(e) => setOvertimeHoursInput(e.target.value)}
+                      placeholder="24"
+                      className="w-20 px-2 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono text-center text-xs font-bold"
                     />
-                    <span className="text-xs font-bold text-slate-500">ساعت در ماه</span>
+                    <span className="text-[10px] text-slate-500">
+                      نرخ ساعتی: {formatMoney(calculations.overtimeHourlyRate)} {unitLabel}
+                    </span>
                   </div>
-                  <div className="flex flex-wrap gap-1 pt-1">
-                    {[
-                      { label: '۲۲۰ (قانون کار)', val: 220 },
-                      { label: '۱۹۲ (۴۴س هفته)', val: 192 },
-                      { label: '۱۷۶ (اداری)', val: 176 },
-                    ].map((item) => (
-                      <button
-                        key={item.val}
-                        type="button"
-                        onClick={() => setMonthlyDutyHoursInput(String(item.val))}
-                        className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition cursor-pointer ${
-                          monthlyDutyHours === item.val
-                            ? 'bg-amber-600 text-white border-amber-600'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                        }`}
-                      >
-                        {item.label}
-                      </button>
-                    ))}
+                  <div className="flex items-center justify-between text-[10px] text-slate-500 pt-0.5">
+                    <span>مبلغ اضافه‌کاری:</span>
+                    <span className="font-black text-blue-600 dark:text-sky-400 font-mono">
+                      +{formatMoney(calculations.overtimeTotalAmount)} {unitLabel}
+                    </span>
                   </div>
                 </div>
 
-                {/* 3. Overtime Multiplier & Wage Base */}
-                <div className="bg-white dark:bg-slate-900 p-3 rounded-xl border border-amber-200 dark:border-slate-700 space-y-1.5">
-                  <label className="text-[11px] font-black text-slate-800 dark:text-slate-200 block">
-                    ضریب هر ساعت اضافه‌کاری:
-                  </label>
+                {/* Holiday Work (تعطیل‌کاری غیر جمعه) */}
+                <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="font-black text-slate-800 dark:text-slate-200 text-xs">
+                      ساعات تعطیل‌کاری (تعطیل رسمی):
+                    </label>
+                    <span className="text-[11px] font-black text-indigo-600 dark:text-indigo-400 font-mono">
+                      {toPersianDigits(holidayWorkHours)} ساعت
+                    </span>
+                  </div>
                   <div className="flex items-center gap-2">
                     <input
                       type="text"
-                      inputMode="decimal"
-                      value={overtimeMultiplierInput}
-                      onChange={(e) => setOvertimeMultiplierInput(e.target.value)}
-                      onBlur={() => {
-                        if (!overtimeMultiplierInput.trim() || parseFlexibleNumber(overtimeMultiplierInput) <= 0) {
-                          setOvertimeMultiplierInput('1.4');
-                        }
-                      }}
-                      className="w-20 px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-amber-50/50 dark:bg-slate-800 font-mono font-black text-sm text-amber-700 dark:text-amber-400 text-center"
+                      inputMode="numeric"
+                      value={holidayWorkHoursInput}
+                      onChange={(e) => setHolidayWorkHoursInput(e.target.value)}
+                      placeholder="12"
+                      className="w-20 px-2 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono text-center text-xs font-bold"
                     />
-                    <span className="text-xs font-bold text-slate-500">برابر مزد عادی</span>
+                    <span className="text-[10px] text-slate-500">
+                      ضریب: {toPersianDigits(holidayMultiplier)}×
+                    </span>
                   </div>
-                  <div className="flex flex-wrap gap-1 pt-1">
-                    {[
-                      { label: '۱.۴× (قانون کار)', val: 1.4 },
-                      { label: '۱.۳۵×', val: 1.35 },
-                      { label: '۱.۵×', val: 1.5 },
-                      { label: '۱.۸×', val: 1.8 },
-                      { label: '۱.۲×', val: 1.2 },
-                    ].map((item) => (
+                  <div className="flex items-center justify-between text-[10px] text-slate-500 pt-0.5">
+                    <span>مبلغ تعطیل‌کاری:</span>
+                    <span className="font-black text-indigo-600 dark:text-indigo-400 font-mono">
+                      +{formatMoney(calculations.holidayTotalAmount)} {unitLabel}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Friday Work (جمعه‌کاری) */}
+                <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="font-black text-slate-800 dark:text-slate-200 text-xs">
+                      جمعه‌کاری (حضور در جمعه‌ها):
+                    </label>
+                    <span className="text-[11px] font-black text-purple-600 dark:text-purple-400 font-mono">
+                      {toPersianDigits(fridayWorkDays)} روز
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={fridayWorkDaysInput}
+                      onChange={(e) => setFridayWorkDaysInput(e.target.value)}
+                      placeholder="2"
+                      className="w-20 px-2 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono text-center text-xs font-bold"
+                    />
+                    <span className="text-[10px] text-slate-500 truncate">
+                      {calculations.fridayMethodDescription}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[10px] text-slate-500 pt-0.5">
+                    <span>مبلغ جمعه‌کاری:</span>
+                    <span className="font-black text-purple-600 dark:text-purple-400 font-mono">
+                      +{formatMoney(calculations.fridayWorkTotalAmount)} {unitLabel}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Statutory Allowances Section */}
+              <div className="bg-slate-50 dark:bg-slate-800/40 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                    <span className="font-black text-xs text-slate-800 dark:text-slate-200">
+                      مزایای قانونی کارگری (مسکن، بن، تأهل، حق اولاد)
+                    </span>
+                  </div>
+                  <label className="flex items-center gap-1.5 cursor-pointer text-xs text-slate-700 dark:text-slate-300 font-bold">
+                    <input
+                      type="checkbox"
+                      checked={includeBenefits}
+                      onChange={(e) => setIncludeBenefits(e.target.checked)}
+                      className="rounded accent-emerald-600"
+                    />
+                    <span>محاسبه مزایای قانونی</span>
+                  </label>
+                </div>
+
+                {includeBenefits && (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1 border-t border-slate-200/80 dark:border-slate-700/80">
+                    <div>
+                      <label className="text-[10px] text-slate-500 block mb-1">حق مسکن:</label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={housingAllowanceInput}
+                        onChange={(e) => setHousingAllowanceInput(e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-mono text-center"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] text-slate-500 block mb-1">بن خواروبار:</label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={groceryAllowanceInput}
+                        onChange={(e) => setGroceryAllowanceInput(e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-mono text-center"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] text-slate-500 block mb-1">حق تأهل:</label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={marriageAllowanceInput}
+                        onChange={(e) => setMarriageAllowanceInput(e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-mono text-center"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] text-slate-500 block mb-1">
+                        تعداد فرزند (اولاد):
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={childrenCountInput}
+                        onChange={(e) => setChildrenCountInput(e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-mono text-center"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* CUSTOM SALARY ITEMS (THE REAL POWERHOUSE REQUESTED BY USER) */}
+              <div className="p-4 sm:p-5 rounded-3xl bg-slate-50 dark:bg-slate-800/40 border-2 border-emerald-500/30 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <SlidersHorizontal className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                      <h3 className="font-black text-sm text-slate-900 dark:text-white">
+                        آیتم‌های اختصاصی فیش حقوقی (مزایا و کسورات کارگاه شما)
+                      </h3>
+                    </div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      آیتم‌ها کاملاً دست شماست؛ هر عنوانی را به عنوان «پرداختی» یا «کسورات» با فرمول ثابت، درصدی یا ساعتی بیفزایید.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingItemId(null);
+                      setNewItemTitle('');
+                      setIsAddingItem(!isAddingItem);
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs transition flex items-center justify-center gap-1.5 cursor-pointer shadow-sm active:scale-95"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>{isAddingItem ? 'بستن فرم افزودن' : 'افزودن آیتم جدید به فیش'}</span>
+                  </button>
+                </div>
+
+                {/* Real-world presets shortcuts */}
+                <div className="space-y-1.5">
+                  <span className="text-[10px] text-slate-400 font-bold block">
+                    الگوهای آماده بر اساس فیش‌های حقوقی رسمی صنایع و شرکت‌ها:
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {PRESET_SUGGESTIONS.map((preset, idx) => (
                       <button
-                        key={item.val}
+                        key={idx}
                         type="button"
-                        onClick={() => setOvertimeMultiplierInput(String(item.val))}
-                        className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition cursor-pointer ${
-                          overtimeMultiplier === item.val
-                            ? 'bg-amber-600 text-white border-amber-600'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                        onClick={() => handleApplyPreset(preset)}
+                        className={`px-2 py-1 rounded-xl text-[10px] font-bold border transition cursor-pointer flex items-center gap-1 hover:shadow-xs ${
+                          preset.type === 'earning'
+                            ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100'
+                            : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-100'
                         }`}
+                        title={preset.tip}
                       >
-                        {item.label}
+                        <span className="font-mono font-black">{preset.type === 'earning' ? '+' : '-'}</span>
+                        <span>{preset.title}</span>
                       </button>
                     ))}
                   </div>
                 </div>
+
+                {/* Form to Add / Edit Custom Item */}
+                {isAddingItem && (
+                  <form
+                    onSubmit={handleSaveCustomItemSubmit}
+                    className="p-4 rounded-2xl bg-white dark:bg-slate-900 border-2 border-emerald-400 dark:border-emerald-600 space-y-3.5 shadow-md animate-in fade-in"
+                  >
+                    <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
+                      <div className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+                        <Tag className="w-4 h-4 text-emerald-600" />
+                        <span>{editingItemId ? 'ویرایش آیتم فیش حقوقی' : 'ثبت آیتم جدید در فیش حقوقی'}</span>
+                      </div>
+                      {editingItemId && (
+                        <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">
+                          در حال ویرایش
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="space-y-1 sm:col-span-1">
+                        <label className="text-[10px] text-slate-500 font-bold block">
+                          عنوان / ردیف در فیش: *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="مثلاً: فوق‌العاده جذب، حق آلایندگی، اقساط وام..."
+                          value={newItemTitle}
+                          onChange={(e) => setNewItemTitle(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                          autoFocus
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-[10px] text-slate-500 font-bold block">
+                          ماهیت در فیش:
+                        </label>
+                        <select
+                          value={newItemType}
+                          onChange={(e) => setNewItemType(e.target.value as 'earning' | 'deduction')}
+                          className="w-full px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-xs font-bold focus:outline-none"
+                        >
+                          <option value="earning">پرداختی‌ها / مزایا (افزودن به حقوق +)</option>
+                          <option value="deduction">کسورات ماهانه (کسر از حقوق -)</option>
+                        </select>
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-[10px] text-slate-500 font-bold block">
+                          نحوه محاسبه:
+                        </label>
+                        <select
+                          value={newItemCalcMode}
+                          onChange={(e) => {
+                            const mode = e.target.value as CustomSalaryItem['calcMode'];
+                            setNewItemCalcMode(mode);
+                            if (mode === 'percentage_base' || mode === 'percentage_gross') {
+                              if (parseFlexibleNumber(newItemValueInput) > 100) {
+                                setNewItemValueInput('10');
+                              }
+                            }
+                          }}
+                          className="w-full px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-xs font-bold focus:outline-none"
+                        >
+                          <option value="fixed">مبلغ ثابت ماهانه (تومان)</option>
+                          <option value="percentage_base">درصدی از مزد پایه (٪)</option>
+                          <option value="percentage_gross">درصدی از کل ناخالص پرداختی (٪)</option>
+                          <option value="hourly">محاسبه ساعتی (ساعت کارکرد × نرخ ساعتی)</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pt-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {newItemCalcMode === 'hourly' ? (
+                          <>
+                            <div className="flex items-center gap-1">
+                              <span className="text-[10px] text-slate-500 font-bold">ساعت:</span>
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                value={newItemHoursInput}
+                                onChange={(e) => setNewItemHoursInput(e.target.value)}
+                                className="w-16 px-2 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-xs font-mono text-center font-bold"
+                              />
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <span className="text-[10px] text-slate-500 font-bold">نرخ هر ساعت (تومان):</span>
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                value={newItemValueInput}
+                                onChange={(e) => setNewItemValueInput(e.target.value)}
+                                className="w-28 px-2 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-xs font-mono text-center font-bold"
+                              />
+                            </div>
+                            <span className="text-[11px] text-slate-500 font-mono">
+                              = {formatMoney(newItemHours * newItemValue)} {unitLabel}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <span className="text-[10px] text-slate-500 font-bold">
+                              {newItemCalcMode === 'percentage_base' || newItemCalcMode === 'percentage_gross'
+                                ? 'درصد (٪):'
+                                : 'مبلغ به تومان:'}
+                            </span>
+                            <input
+                              type="text"
+                              inputMode={
+                                newItemCalcMode === 'percentage_base' || newItemCalcMode === 'percentage_gross'
+                                  ? 'decimal'
+                                  : 'numeric'
+                              }
+                              value={newItemValueInput}
+                              onChange={(e) => setNewItemValueInput(e.target.value)}
+                              className="w-32 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-xs font-mono font-bold text-center"
+                            />
+                            <span className="text-[11px] text-slate-500 font-mono">
+                              {newItemCalcMode === 'percentage_base'
+                                ? `معادل ${formatMoney(Math.round(baseSalary * (newItemValue / 100)))} ${unitLabel}`
+                                : `${formatMoney(newItemValue)} ${unitLabel}`}
+                            </span>
+                          </>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2 self-end sm:self-auto">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsAddingItem(false);
+                            setEditingItemId(null);
+                          }}
+                          className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-bold hover:bg-slate-100 cursor-pointer"
+                        >
+                          انصراف
+                        </button>
+                        <button
+                          type="submit"
+                          className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black transition flex items-center gap-1.5 cursor-pointer shadow-xs"
+                        >
+                          <Check className="w-4 h-4" />
+                          <span>{editingItemId ? 'ثبت تغییرات' : 'افزودن به فیش'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+                )}
+
+                {/* List of Custom Items Cards */}
+                {customItems.length === 0 ? (
+                  <div className="text-center py-6 text-slate-400 text-xs border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-2xl">
+                    هنوز آیتم اختصاصی ثبت نکرده‌اید. با دکمه «افزودن آیتم جدید» می‌توانید آیتم اضافه کنید.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {customItems.map((item) => {
+                      let calcAmount = 0;
+                      if (item.calcMode === 'percentage_base') {
+                        calcAmount = Math.round(baseSalary * (item.value / 100));
+                      } else if (item.calcMode === 'percentage_gross') {
+                        calcAmount = Math.round(calculations.grossSalary * (item.value / 100));
+                      } else if (item.calcMode === 'hourly') {
+                        calcAmount = Math.round((item.hours || 1) * item.value);
+                      } else {
+                        calcAmount = item.value;
+                      }
+
+                      return (
+                        <div
+                          key={item.id}
+                          className={`p-3 rounded-2xl border transition flex items-center justify-between gap-3 ${
+                            item.enabled
+                              ? item.type === 'earning'
+                                ? 'bg-emerald-50/70 dark:bg-emerald-950/20 border-emerald-300 dark:border-emerald-800/60'
+                                : 'bg-rose-50/70 dark:bg-rose-950/20 border-rose-300 dark:border-rose-800/60'
+                              : 'bg-slate-100/60 dark:bg-slate-800/30 border-slate-200 dark:border-slate-700 opacity-60'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={item.enabled}
+                              onChange={() => handleToggleCustomItem(item.id)}
+                              className="rounded accent-emerald-600 cursor-pointer shrink-0 w-4 h-4"
+                              title="فعال یا غیرفعال در محاسبه"
+                            />
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span
+                                  className={`font-black text-xs truncate ${
+                                    item.enabled
+                                      ? 'text-slate-800 dark:text-slate-100'
+                                      : 'line-through text-slate-400'
+                                  }`}
+                                >
+                                  {item.title}
+                                </span>
+                                <span
+                                  className={`text-[9px] font-black px-1.5 py-0.5 rounded-full shrink-0 ${
+                                    item.type === 'earning'
+                                      ? 'bg-emerald-200 dark:bg-emerald-900 text-emerald-900 dark:text-emerald-200'
+                                      : 'bg-rose-200 dark:bg-rose-900 text-rose-900 dark:text-rose-200'
+                                  }`}
+                                >
+                                  {item.type === 'earning' ? 'پرداختی (+)' : 'کسورات (-)'}
+                                </span>
+                              </div>
+                              <div className="text-[11px] font-mono mt-0.5 text-slate-600 dark:text-slate-400 font-bold">
+                                {formatMoney(calcAmount)} {unitLabel}{' '}
+                                <span className="text-[10px] font-sans font-normal text-slate-400">
+                                  {item.calcMode === 'percentage_base'
+                                    ? `(${toPersianDigits(item.value)}٪ پایه)`
+                                    : item.calcMode === 'percentage_gross'
+                                    ? `(${toPersianDigits(item.value)}٪ کل ناخالص)`
+                                    : item.calcMode === 'hourly'
+                                    ? `(${toPersianDigits(item.hours || 0)}س × ${formatMoney(item.value)})`
+                                    : ''}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEditItem(item)}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-white dark:hover:bg-slate-800 transition cursor-pointer"
+                              title="ویرایش این آیتم"
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteCustomItem(item.id)}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-white dark:hover:bg-slate-800 transition cursor-pointer"
+                              title="حذف آیتم"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
-              {/* Overtime Base Checkbox */}
-              <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-slate-700 flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  id="chk-wage-base"
-                  checked={overtimeBaseIncludeAdditions}
-                  onChange={(e) => setOvertimeBaseIncludeAdditions(e.target.checked)}
-                  className="rounded accent-amber-600 cursor-pointer"
-                />
-                <label htmlFor="chk-wage-base" className="text-[11px] font-bold text-slate-700 dark:text-slate-300 cursor-pointer">
-                  محاسبه نرخ اضافه‌کاری بر اساس «مزد مبنا» (پایه + حق جذب و سختی کار) طبق ماده ۳۶ قانون کار (در غیراینصورت فقط پایه)
-                </label>
-              </div>
-
-              {/* Friday Work Method Selector */}
-              <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-slate-700 space-y-2">
-                <div className="flex items-center justify-between flex-wrap gap-1">
-                  <span className="text-[11px] font-black text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                    <Sun className="w-3.5 h-3.5 text-amber-600" />
-                    <span>روش محاسبه جمعه‌کاری و تعطیلات در کارگاه شما:</span>
+              {/* Legal Deductions (بیمه و مالیات) */}
+              <div className="bg-slate-50 dark:bg-slate-800/40 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-black text-xs text-slate-800 dark:text-slate-200">
+                    کسورات قانونی (بیمه تأمین اجتماعی سهم کارگر ۷٪ و مالیات حقوق)
                   </span>
+                  <label className="flex items-center gap-1.5 cursor-pointer text-xs text-slate-700 dark:text-slate-300 font-bold">
+                    <input
+                      type="checkbox"
+                      checked={includeDeductions}
+                      onChange={(e) => setIncludeDeductions(e.target.checked)}
+                      className="rounded accent-rose-600"
+                    />
+                    <span>محاسبه بیمه و مالیات</span>
+                  </label>
+                </div>
+                {includeDeductions && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-1 border-t border-slate-200/80 dark:border-slate-700/80">
+                    <div className="flex justify-between py-1">
+                      <span className="text-slate-500">بیمه تأمین اجتماعی کارگر (۷٪):</span>
+                      <span className="font-mono font-bold text-rose-600">
+                        -{formatMoney(calculations.insuranceDeduction)} {unitLabel}
+                      </span>
+                    </div>
+                    <div className="flex justify-between py-1">
+                      <span className="text-slate-500">مالیات بر درآمد حقوق:</span>
+                      <span className="font-mono font-bold text-rose-600">
+                        -{formatMoney(calculations.taxDeduction)} {unitLabel}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* VIEW TAB 2: OFFICIAL 3-COLUMN INDUSTRIAL PAYSLIP PREVIEW */}
+          {activeViewTab === 'payslip' && (
+            <div
+              id="printable-payslip"
+              className="bg-white dark:bg-slate-900 border-2 border-slate-800 dark:border-slate-700 rounded-3xl p-5 sm:p-6 shadow-md space-y-5 text-slate-900 dark:text-slate-100"
+            >
+              {/* Payslip Official Header */}
+              <div className="border-b-2 border-slate-800 dark:border-slate-700 pb-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-right">
+                <div className="space-y-1">
+                  <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                    سامانه هوشمند مدیریت شیفت شیفت‌یار
+                  </div>
+                  <h3 className="text-base sm:text-lg font-black tracking-tight">
+                    فیش برآورد حقوق و دستمزد نوبت‌کاری
+                  </h3>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <label
-                    className={`p-2 rounded-xl border cursor-pointer transition flex flex-col justify-between ${
-                      fridayCalcMethod === 'statutory_percent'
-                        ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-400 font-bold'
-                        : 'border-slate-200 dark:border-slate-700 opacity-80'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="radio"
-                        name="fridayMethod"
-                        checked={fridayCalcMethod === 'statutory_percent'}
-                        onChange={() => setFridayCalcMethod('statutory_percent')}
-                        className="accent-amber-600"
-                      />
-                      <span className="text-xs">قانون کار (درصدی از مزد روز)</span>
-                    </div>
-                    <div className="mt-2 flex items-center gap-1">
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        value={fridayStatutoryPercentInput}
-                        onChange={(e) => setFridayStatutoryPercentInput(e.target.value)}
-                        onBlur={() => {
-                          if (!fridayStatutoryPercentInput.trim()) setFridayStatutoryPercentInput('40');
-                        }}
-                        className="w-16 px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-600 text-center font-mono text-xs bg-white dark:bg-slate-800"
-                      />
-                      <span className="text-[10px] text-slate-500">٪ مازاد روزانه (قانون: ۴۰٪)</span>
-                    </div>
-                  </label>
+                <div className="flex items-center gap-4 text-xs font-bold">
+                  <div className="bg-slate-100 dark:bg-slate-800 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                    دوره: {MONTH_NAMES_FA[month - 1]} {toPersianDigits(year)}
+                  </div>
+                  <div className="bg-slate-100 dark:bg-slate-800 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                    واحد مبالغ: {unitLabel}
+                  </div>
+                </div>
+              </div>
 
-                  <label
-                    className={`p-2 rounded-xl border cursor-pointer transition flex flex-col justify-between ${
-                      fridayCalcMethod === 'overtime_multiplier'
-                        ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-400 font-bold'
-                        : 'border-slate-200 dark:border-slate-700 opacity-80'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="radio"
-                        name="fridayMethod"
-                        checked={fridayCalcMethod === 'overtime_multiplier'}
-                        onChange={() => setFridayCalcMethod('overtime_multiplier')}
-                        className="accent-amber-600"
-                      />
-                      <span className="text-xs">اضافه‌کار تعطیلات (ساعتی)</span>
+              {/* THREE INDUSTRIAL COLUMNS: سایر (کمیت‌ها) | پرداختی‌ها (مزایا) | کسورات */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {/* COLUMN 1: کارکردها و سایر کمیت‌ها */}
+                <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden flex flex-col">
+                  <div className="bg-slate-100 dark:bg-slate-800 px-3 py-2 border-b border-slate-200 dark:border-slate-700 font-black text-xs text-slate-800 dark:text-slate-200 text-center">
+                    سایر (کارکردها و کمیت‌ها)
+                  </div>
+                  <div className="p-3 text-xs space-y-2.5 flex-1 font-mono">
+                    <div className="flex justify-between border-b border-slate-100 dark:border-slate-800/60 pb-1">
+                      <span className="text-slate-500 font-sans">روزهای کارکرد ماه:</span>
+                      <span className="font-bold">{toPersianDigits(workDaysCount)} روز</span>
                     </div>
-                    <div className="mt-2 flex items-center gap-1.5 text-[10px]">
-                      <span>ضریب:</span>
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        value={fridayHolidayMultiplierInput}
-                        onChange={(e) => setFridayHolidayMultiplierInput(e.target.value)}
-                        onBlur={() => {
-                          if (!fridayHolidayMultiplierInput.trim()) setFridayHolidayMultiplierInput('1.8');
-                        }}
-                        className="w-14 px-1 py-0.5 rounded border border-slate-300 dark:border-slate-600 text-center font-mono text-xs bg-white dark:bg-slate-800"
-                      />
-                      <span>× ساعت:</span>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        value={fridayShiftHoursPerDayInput}
-                        onChange={(e) => setFridayShiftHoursPerDayInput(e.target.value)}
-                        onBlur={() => {
-                          if (!fridayShiftHoursPerDayInput.trim()) setFridayShiftHoursPerDayInput('12');
-                        }}
-                        className="w-12 px-1 py-0.5 rounded border border-slate-300 dark:border-slate-600 text-center font-mono text-xs bg-white dark:bg-slate-800"
-                      />
+                    <div className="flex justify-between border-b border-slate-100 dark:border-slate-800/60 pb-1">
+                      <span className="text-slate-500 font-sans">روزهای نوبت‌کاری:</span>
+                      <span className="font-bold">{toPersianDigits(shiftWorkDaysCount)} روز</span>
                     </div>
-                  </label>
+                    <div className="flex justify-between border-b border-slate-100 dark:border-slate-800/60 pb-1">
+                      <span className="text-slate-500 font-sans">درصد نوبت‌کاری:</span>
+                      <span className="font-bold">{toPersianDigits(shiftPercent)}٪</span>
+                    </div>
+                    <div className="flex justify-between border-b border-slate-100 dark:border-slate-800/60 pb-1">
+                      <span className="text-slate-500 font-sans">ساعات اضافه‌کاری:</span>
+                      <span className="font-bold">{toPersianDigits(overtimeHours)} ساعت</span>
+                    </div>
+                    <div className="flex justify-between border-b border-slate-100 dark:border-slate-800/60 pb-1">
+                      <span className="text-slate-500 font-sans">ساعات تعطیل‌کاری:</span>
+                      <span className="font-bold">{toPersianDigits(holidayWorkHours)} ساعت</span>
+                    </div>
+                    <div className="flex justify-between border-b border-slate-100 dark:border-slate-800/60 pb-1">
+                      <span className="text-slate-500 font-sans">روزهای جمعه‌کاری:</span>
+                      <span className="font-bold">{toPersianDigits(fridayWorkDays)} روز</span>
+                    </div>
+                    <div className="flex justify-between border-b border-slate-100 dark:border-slate-800/60 pb-1">
+                      <span className="text-slate-500 font-sans">تعداد فرزند:</span>
+                      <span className="font-bold">{toPersianDigits(childrenCount)} نفر</span>
+                    </div>
+                    <div className="flex justify-between pb-1">
+                      <span className="text-slate-500 font-sans">مزد ساعت عادی:</span>
+                      <span className="font-bold">{formatMoney(calculations.hourlyBaseRate)}</span>
+                    </div>
+                  </div>
+                </div>
 
-                  <label
-                    className={`p-2 rounded-xl border cursor-pointer transition flex flex-col justify-between ${
-                      fridayCalcMethod === 'fixed_amount'
-                        ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-400 font-bold'
-                        : 'border-slate-200 dark:border-slate-700 opacity-80'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="radio"
-                        name="fridayMethod"
-                        checked={fridayCalcMethod === 'fixed_amount'}
-                        onChange={() => setFridayCalcMethod('fixed_amount')}
-                        className="accent-amber-600"
-                      />
-                      <span className="text-xs">مبلغ مقطوع پاداش جمعه</span>
+                {/* COLUMN 2: پرداختی‌ها (مزایا) */}
+                <div className="border border-emerald-200 dark:border-emerald-800/60 rounded-2xl overflow-hidden flex flex-col bg-emerald-50/20 dark:bg-emerald-950/10">
+                  <div className="bg-emerald-100/70 dark:bg-emerald-900/40 px-3 py-2 border-b border-emerald-200 dark:border-emerald-800 font-black text-xs text-emerald-900 dark:text-emerald-200 text-center">
+                    پرداختی‌ها (مزایا و ارقام ناخالص)
+                  </div>
+                  <div className="p-3 text-xs space-y-2 flex-1 font-mono">
+                    <div className="flex justify-between border-b border-slate-100 dark:border-slate-800/60 pb-1">
+                      <span className="text-slate-600 dark:text-slate-300 font-sans">مزد رده شغل (پایه):</span>
+                      <span className="font-bold">{formatMoney(baseSalary)}</span>
                     </div>
-                    <div className="mt-2 flex items-center gap-1">
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        value={fridayFixedAmountPerDayInput}
-                        onChange={(e) => setFridayFixedAmountPerDayInput(e.target.value)}
-                        className="w-24 px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-600 text-center font-mono text-xs bg-white dark:bg-slate-800"
-                      />
-                      <span className="text-[10px] text-slate-500">تومان در روز</span>
+                    <div className="flex justify-between border-b border-slate-100 dark:border-slate-800/60 pb-1">
+                      <span className="text-slate-600 dark:text-slate-300 font-sans">فوق‌العاده نوبت‌کاری:</span>
+                      <span className="font-bold text-emerald-600">{formatMoney(calculations.shiftAllowanceAmount)}</span>
                     </div>
-                  </label>
+                    <div className="flex justify-between border-b border-slate-100 dark:border-slate-800/60 pb-1">
+                      <span className="text-slate-600 dark:text-slate-300 font-sans">اضافه‌کاری عادی:</span>
+                      <span className="font-bold text-blue-600">{formatMoney(calculations.overtimeTotalAmount)}</span>
+                    </div>
+                    {calculations.holidayTotalAmount > 0 && (
+                      <div className="flex justify-between border-b border-slate-100 dark:border-slate-800/60 pb-1">
+                        <span className="text-slate-600 dark:text-slate-300 font-sans">تعطیل‌کاری رسمی:</span>
+                        <span className="font-bold text-indigo-600">{formatMoney(calculations.holidayTotalAmount)}</span>
+                      </div>
+                    )}
+                    {calculations.fridayWorkTotalAmount > 0 && (
+                      <div className="flex justify-between border-b border-slate-100 dark:border-slate-800/60 pb-1">
+                        <span className="text-slate-600 dark:text-slate-300 font-sans">فوق‌العاده جمعه‌کاری:</span>
+                        <span className="font-bold text-purple-600">{formatMoney(calculations.fridayWorkTotalAmount)}</span>
+                      </div>
+                    )}
+                    {includeBenefits && (
+                      <>
+                        <div className="flex justify-between border-b border-slate-100 dark:border-slate-800/60 pb-1">
+                          <span className="text-slate-600 dark:text-slate-300 font-sans">کمک‌هزینه مسکن:</span>
+                          <span className="font-bold">{formatMoney(calculations.totalHousing)}</span>
+                        </div>
+                        <div className="flex justify-between border-b border-slate-100 dark:border-slate-800/60 pb-1">
+                          <span className="text-slate-600 dark:text-slate-300 font-sans">بن خواروبار:</span>
+                          <span className="font-bold">{formatMoney(calculations.totalGrocery)}</span>
+                        </div>
+                        {marriageAllowance > 0 && (
+                          <div className="flex justify-between border-b border-slate-100 dark:border-slate-800/60 pb-1">
+                            <span className="text-slate-600 dark:text-slate-300 font-sans">حق تأهل:</span>
+                            <span className="font-bold">{formatMoney(calculations.totalMarriage)}</span>
+                          </div>
+                        )}
+                        {calculations.totalChildAllowance > 0 && (
+                          <div className="flex justify-between border-b border-slate-100 dark:border-slate-800/60 pb-1">
+                            <span className="text-slate-600 dark:text-slate-300 font-sans">حق اولاد:</span>
+                            <span className="font-bold">{formatMoney(calculations.totalChildAllowance)}</span>
+                          </div>
+                        )}
+                      </>
+                    )}
+                    {/* آیتم‌های سفارشی پرداختی */}
+                    {calculations.calculatedCustomEarnings.map((item) => (
+                      <div key={item.id} className="flex justify-between border-b border-slate-100 dark:border-slate-800/60 pb-1">
+                        <span className="text-emerald-700 dark:text-emerald-300 font-sans">{item.title}:</span>
+                        <span className="font-bold text-emerald-600">{formatMoney(item.calculatedAmount)}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="bg-emerald-100/50 dark:bg-emerald-900/30 px-3 py-2 border-t border-emerald-200 dark:border-emerald-800 flex justify-between font-black text-xs font-mono">
+                    <span className="font-sans text-emerald-950 dark:text-emerald-100">جمع ناخالص پرداختی:</span>
+                    <span className="text-emerald-700 dark:text-emerald-300">
+                      {formatMoney(calculations.grossSalary)} {unitLabel}
+                    </span>
+                  </div>
+                </div>
+
+                {/* COLUMN 3: کسورات */}
+                <div className="border border-rose-200 dark:border-rose-800/60 rounded-2xl overflow-hidden flex flex-col bg-rose-50/20 dark:bg-rose-950/10">
+                  <div className="bg-rose-100/70 dark:bg-rose-900/40 px-3 py-2 border-b border-rose-200 dark:border-rose-800 font-black text-xs text-rose-900 dark:text-rose-200 text-center">
+                    کسورات ماهانه
+                  </div>
+                  <div className="p-3 text-xs space-y-2 flex-1 font-mono">
+                    {includeDeductions && (
+                      <>
+                        <div className="flex justify-between border-b border-slate-100 dark:border-slate-800/60 pb-1">
+                          <span className="text-slate-600 dark:text-slate-300 font-sans">بیمه سهم کارگر (۷٪):</span>
+                          <span className="font-bold text-rose-600">{formatMoney(calculations.insuranceDeduction)}</span>
+                        </div>
+                        {calculations.taxDeduction > 0 && (
+                          <div className="flex justify-between border-b border-slate-100 dark:border-slate-800/60 pb-1">
+                            <span className="text-slate-600 dark:text-slate-300 font-sans">مالیات حقوق:</span>
+                            <span className="font-bold text-rose-600">{formatMoney(calculations.taxDeduction)}</span>
+                          </div>
+                        )}
+                      </>
+                    )}
+                    {/* آیتم‌های سفارشی کسورات */}
+                    {calculations.calculatedCustomDeductions.map((item) => (
+                      <div key={item.id} className="flex justify-between border-b border-slate-100 dark:border-slate-800/60 pb-1">
+                        <span className="text-rose-700 dark:text-rose-300 font-sans">{item.title}:</span>
+                        <span className="font-bold text-rose-600">{formatMoney(item.calculatedAmount)}</span>
+                      </div>
+                    ))}
+                    {calculations.calculatedCustomDeductions.length === 0 && !includeDeductions && (
+                      <div className="text-slate-400 text-center py-4 font-sans text-[11px]">
+                        کسوراتی در این ماه ثبت نشده است.
+                      </div>
+                    )}
+                  </div>
+                  <div className="bg-rose-100/50 dark:bg-rose-900/30 px-3 py-2 border-t border-rose-200 dark:border-rose-800 flex justify-between font-black text-xs font-mono">
+                    <span className="font-sans text-rose-950 dark:text-rose-100">جمع کل کسورات:</span>
+                    <span className="text-rose-700 dark:text-rose-300">
+                      {formatMoney(calculations.totalDeductions)} {unitLabel}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* NET SALARY HIGHLIGHT BAR */}
+              <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-800 to-teal-800 text-white flex flex-col sm:flex-row items-center justify-between gap-3 shadow-md">
+                <div className="space-y-1 text-center sm:text-right">
+                  <div className="text-xs font-bold text-emerald-100">
+                    مبلغ خالص دریافتی قابل واریز (Net Pay):
+                  </div>
+                  <div className="text-xs text-emerald-200 font-medium">
+                    به حروف: {netSalaryWords} {unitLabel}
+                  </div>
+                </div>
+
+                <div className="text-2xl sm:text-3xl font-black font-mono tracking-tight text-white">
+                  {formatMoney(calculations.netSalary)}{' '}
+                  <span className="text-xs font-normal text-emerald-100">{unitLabel}</span>
                 </div>
               </div>
             </div>
           )}
 
-          {/* Form Inputs Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Input 1: Base Salary */}
-            <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="font-black text-slate-800 dark:text-slate-200 text-xs">
-                  حقوق پایه ماهانه (تومان):
-                </label>
-                {baseSalary > 0 ? (
-                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold font-mono">
-                    {toPersianDigits(baseSalary.toLocaleString('fa-IR'))} تومان
-                  </span>
-                ) : (
-                  <span className="text-[10px] text-slate-400 font-sans">
-                    (مبلغ را وارد کنید)
-                  </span>
-                )}
+          {/* Quick Net Summary Box (Always visible at bottom) */}
+          <div className="pt-2 flex flex-col sm:flex-row items-center justify-between bg-emerald-600 text-white p-4 rounded-2xl shadow-md gap-3">
+            <div>
+              <div className="text-xs font-bold text-emerald-100">
+                برآورد خالص دریافتی نوبت‌کاری {MONTH_NAMES_FA[month - 1]} {toPersianDigits(year)}:
               </div>
-              <div className="relative flex items-center">
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  dir="ltr"
-                  value={baseSalaryInput}
-                  onChange={(e) => {
-                    const cleaned = e.target.value.replace(/^\./, '');
-                    setBaseSalaryInput(cleaned);
-                  }}
-                  placeholder="مثلاً: 12000000"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono text-sm font-black text-emerald-700 dark:text-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 pl-8"
-                />
-                {baseSalaryInput && (
-                  <button
-                    type="button"
-                    onClick={() => setBaseSalaryInput('')}
-                    className="absolute left-2.5 text-xs text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-full cursor-pointer transition hover:bg-slate-100 dark:hover:bg-slate-800"
-                    title="پاک کردن کامل مبلغ"
-                  >
-                    ✕
-                  </button>
-                )}
-              </div>
-              <div className="flex items-center justify-between text-[10px] text-slate-500 pt-1">
-                <span>مزد هر ساعت عادی (÷ {toPersianDigits(monthlyDutyHours)} ساعت):</span>
-                <span className="font-bold text-slate-700 dark:text-slate-300 font-mono">
-                  {baseSalary > 0
-                    ? `${toPersianDigits(calculations.hourlyBaseRate.toLocaleString('fa-IR'))} تومان`
-                    : '۰ تومان'}
-                </span>
+              <div className="text-[11px] text-emerald-200 mt-0.5">
+                جمع ناخالص: {formatMoney(calculations.grossSalary)} | جمع کسورات: {formatMoney(calculations.totalDeductions)} {unitLabel}
               </div>
             </div>
-
-            {/* Input 2: Shift Allowance Percent */}
-            <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="font-black text-slate-800 dark:text-slate-200 text-xs block">
-                  درصد فوق‌العاده نوبت‌کاری (حق شیفت):
-                </label>
-                <span className="text-[11px] font-black text-emerald-600 dark:text-emerald-400 font-mono">
-                  {toPersianDigits(shiftPercent)}٪
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={shiftPercentInput}
-                  onChange={(e) => setShiftPercentInput(e.target.value)}
-                  onBlur={() => {
-                    if (!shiftPercentInput.trim()) setShiftPercentInput('0');
-                  }}
-                  className="w-20 px-2 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono text-xs font-black text-emerald-700 dark:text-emerald-400 text-center"
-                />
-                <div className="flex flex-wrap gap-1 flex-1">
-                  {[
-                    { label: '۱۸.۵٪ (شرکتی)', val: 18.5 },
-                    { label: '۲۲.۵٪ (۱۲س)', val: 22.5 },
-                    { label: '۱۵٪ (۳شیفت)', val: 15 },
-                    { label: '۰٪', val: 0 },
-                  ].map((chip) => (
-                    <button
-                      key={chip.val}
-                      type="button"
-                      onClick={() => setShiftPercentInput(String(chip.val))}
-                      className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
-                        shiftPercent === chip.val
-                          ? 'bg-emerald-600 text-white border-emerald-600'
-                          : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:bg-slate-100'
-                      }`}
-                    >
-                      {chip.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between text-[10px] text-slate-500 pt-1">
-                <span>مبلغ نوبت‌کاری ماهانه:</span>
-                <span className="font-black text-emerald-600 dark:text-emerald-400 font-mono">
-                  +{toPersianDigits(calculations.shiftAllowanceAmount.toLocaleString('fa-IR'))} تومان
-                </span>
-              </div>
-            </div>
-
-            {/* Input 3: Overtime Hours & Live Rate */}
-            <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="font-black text-slate-800 dark:text-slate-200 text-xs">
-                  ساعات اضافه‌کاری در این ماه:
-                </label>
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-black text-blue-600 dark:text-sky-400 font-mono">
-                    {toPersianDigits(overtimeHours)} ساعت
-                  </span>
-                  <span className="text-[10px] text-slate-400">
-                    (ضریب: {toPersianDigits(overtimeMultiplier)}×)
-                  </span>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <input
-                  type="range"
-                  min="0"
-                  max="120"
-                  step="1"
-                  value={overtimeHours}
-                  onChange={(e) => setOvertimeHoursInput(e.target.value)}
-                  className="flex-1 accent-emerald-600"
-                />
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={overtimeHoursInput}
-                  onChange={(e) => setOvertimeHoursInput(e.target.value)}
-                  onBlur={() => {
-                    if (!overtimeHoursInput.trim()) setOvertimeHoursInput('0');
-                  }}
-                  className="w-16 px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-center font-mono font-bold text-xs"
-                />
-              </div>
-              <div className="flex items-center justify-between text-[10px] text-slate-500 pt-1">
-                <span>نرخ هر ساعت ({toPersianDigits(overtimeMultiplier)}×):</span>
-                <span className="font-bold text-slate-700 dark:text-slate-300 font-mono">
-                  {toPersianDigits(calculations.overtimeHourlyRate.toLocaleString('fa-IR'))} تومان
-                </span>
-              </div>
-            </div>
-
-            {/* Input 4: Friday Work Days */}
-            <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="font-black text-slate-800 dark:text-slate-200 text-xs">
-                  تعداد جمعه‌کاری / تعطیل‌کاری:
-                </label>
-                <span className="text-[11px] font-black text-purple-600 dark:text-purple-400 font-mono">
-                  {toPersianDigits(fridayWorkDays)} روز
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <input
-                  type="range"
-                  min="0"
-                  max="5"
-                  step="1"
-                  value={fridayWorkDays}
-                  onChange={(e) => setFridayWorkDaysInput(e.target.value)}
-                  className="flex-1 accent-purple-600"
-                />
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={fridayWorkDaysInput}
-                  onChange={(e) => setFridayWorkDaysInput(e.target.value)}
-                  onBlur={() => {
-                    if (!fridayWorkDaysInput.trim()) setFridayWorkDaysInput('0');
-                  }}
-                  className="w-16 px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-center font-mono font-bold text-xs"
-                />
-              </div>
-              <div className="flex items-center justify-between text-[10px] text-slate-500 pt-1">
-                <span className="truncate max-w-[200px]" title={calculations.fridayMethodDescription}>
-                  {calculations.fridayMethodDescription}:
-                </span>
-                <span className="font-bold text-slate-700 dark:text-slate-300 font-mono shrink-0">
-                  +{toPersianDigits(calculations.fridayWorkTotalAmount.toLocaleString('fa-IR'))} تومان
-                </span>
-              </div>
+            <div className="text-xl sm:text-2xl font-black font-mono">
+              {formatMoney(calculations.netSalary)}{' '}
+              <span className="text-xs font-normal text-emerald-100">{unitLabel}</span>
             </div>
           </div>
+        </div>
 
-          {/* Optional Benefits Accordion */}
-          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 space-y-3">
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <span className="font-black text-xs text-slate-800 dark:text-slate-200">
-                مزایای رفاهی و بیمه قانون کار (اختیاری):
-              </span>
-              <div className="flex items-center gap-3">
-                <label className="flex items-center gap-1.5 cursor-pointer text-[11px] font-bold">
-                  <input
-                    type="checkbox"
-                    checked={includeBenefits}
-                    onChange={(e) => setIncludeBenefits(e.target.checked)}
-                    className="rounded accent-emerald-600"
-                  />
-                  <span>مزایای رفاهی (بن و مسکن و اولاد)</span>
-                </label>
-                <label className="flex items-center gap-1.5 cursor-pointer text-[11px] font-bold">
-                  <input
-                    type="checkbox"
-                    checked={includeDeductions}
-                    onChange={(e) => setIncludeDeductions(e.target.checked)}
-                    className="rounded accent-rose-600"
-                  />
-                  <span>کسر بیمه (۷٪) و مالیات</span>
-                </label>
-              </div>
-            </div>
+        {/* Footer Actions */}
+        <div className="p-4 bg-slate-50 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={handleSavePreferences}
+            className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs transition flex items-center gap-1.5 cursor-pointer"
+          >
+            {savedSuccessToast ? <Check className="w-4 h-4 text-emerald-600" /> : null}
+            <span>{savedSuccessToast ? 'تنظیمات و آیتم‌ها ذخیره شد!' : 'ذخیره دائمی آیتم‌ها و ضرایب'}</span>
+          </button>
 
-            {includeBenefits && (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-200 dark:border-slate-700">
-                <div>
-                  <label className="text-[10px] text-slate-500 block mb-1">حق مسکن (تومان):</label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={housingAllowanceInput}
-                    onChange={(e) => setHousingAllowanceInput(e.target.value)}
-                    className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] text-slate-500 block mb-1">بن خواروبار (تومان):</label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={groceryAllowanceInput}
-                    onChange={(e) => setGroceryAllowanceInput(e.target.value)}
-                    className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] text-slate-500 block mb-1">تعداد فرزند (حق اولاد):</label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={childrenCountInput}
-                    onChange={(e) => setChildrenCountInput(e.target.value)}
-                    className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-mono"
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Custom Items Section */}
-          <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 space-y-3.5">
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <div className="flex items-center gap-2">
-                <SlidersHorizontal className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                <h3 className="font-black text-xs text-slate-800 dark:text-slate-200">
-                  آیتم‌های اختصاصی فیش حقوقی (مزایا و کسورات دلخواه کارگاه شما)
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsAddingItem(!isAddingItem)}
-                className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition flex items-center gap-1.5 cursor-pointer shadow-xs"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>{isAddingItem ? 'بستن فرم افزودن' : 'افزودن آیتم جدید'}</span>
-              </button>
-            </div>
-
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              هرگونه درآمد ثابت، پاداش، حق جذب، سختی کار یا اقساط وام را با مبلغ ثابت یا درصدی از حقوق پایه تعریف کنید:
-            </p>
-
-            {/* Quick Presets */}
-            <div className="flex flex-wrap items-center gap-1.5 pt-1">
-              <span className="text-[10px] text-slate-400 font-bold ml-1">پیشنهادهای سریع:</span>
-              {PRESET_SUGGESTIONS.map((preset, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => handleApplyPreset(preset)}
-                  className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border transition cursor-pointer flex items-center gap-1 ${
-                    preset.type === 'earning'
-                      ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100'
-                      : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-100'
-                  }`}
-                >
-                  <span>{preset.type === 'earning' ? '+' : '-'}</span>
-                  <span>{preset.title}</span>
-                </button>
-              ))}
-            </div>
-
-            {/* Inline Add Form */}
-            {isAddingItem && (
-              <form
-                onSubmit={handleAddCustomItem}
-                className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-700 space-y-3 animate-in fade-in"
-              >
-                <div className="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-                  <Tag className="w-4 h-4 text-emerald-600" />
-                  <span>تعریف آیتم جدید در فیش حقوقی:</span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
-                  <div className="sm:col-span-2 space-y-1">
-                    <label className="text-[10px] text-slate-500 font-bold block">
-                      نام / عنوان آیتم:
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="مثال: حق جذب، سختی کار، قسط وام..."
-                      value={newItemTitle}
-                      onChange={(e) => setNewItemTitle(e.target.value)}
-                      className="w-full px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                      autoFocus
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[10px] text-slate-500 font-bold block">
-                      ماهیت در فیش:
-                    </label>
-                    <select
-                      value={newItemType}
-                      onChange={(e) => setNewItemType(e.target.value as 'earning' | 'deduction')}
-                      className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-xs font-bold focus:outline-none"
-                    >
-                      <option value="earning">مزایا (افزودن به حقوق +)</option>
-                      <option value="deduction">کسورات (کسر از حقوق -)</option>
-                    </select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[10px] text-slate-500 font-bold block">
-                      نوع محاسبه:
-                    </label>
-                    <select
-                      value={newItemCalcMode}
-                      onChange={(e) => {
-                        const mode = e.target.value as 'fixed' | 'percentage';
-                        setNewItemCalcMode(mode);
-                        if (mode === 'percentage' && parseFlexibleNumber(newItemValueInput) > 100) {
-                          setNewItemValueInput('10');
-                        } else if (mode === 'fixed' && parseFlexibleNumber(newItemValueInput) < 1000) {
-                          setNewItemValueInput('1000000');
-                        }
-                      }}
-                      className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-xs font-bold focus:outline-none"
-                    >
-                      <option value="fixed">مبلغ ثابت (تومان)</option>
-                      <option value="percentage">درصدی از حقوق پایه (٪)</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pt-1">
-                  <div className="flex items-center gap-2 w-full sm:w-auto">
-                    <label className="text-[10px] text-slate-500 font-bold shrink-0">
-                      {newItemCalcMode === 'percentage' ? 'درصد (٪):' : 'مبلغ (تومان):'}
-                    </label>
-                    <input
-                      type="text"
-                      inputMode={newItemCalcMode === 'percentage' ? 'decimal' : 'numeric'}
-                      value={newItemValueInput}
-                      onChange={(e) => setNewItemValueInput(e.target.value)}
-                      className="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-xs font-mono font-bold w-40"
-                    />
-                    <span className="text-[11px] text-slate-400 font-mono">
-                      {newItemCalcMode === 'percentage'
-                        ? `${toPersianDigits(newItemValue)}٪ پایه = ${toPersianDigits(
-                            Math.round(baseSalary * (newItemValue / 100)).toLocaleString('fa-IR')
-                          )} تومان`
-                        : `${toPersianDigits(newItemValue.toLocaleString('fa-IR'))} تومان`}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2 self-end sm:self-auto">
-                    <button
-                      type="button"
-                      onClick={() => setIsAddingItem(false)}
-                      className="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                    >
-                      انصراف
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={!newItemTitle.trim()}
-                      className="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-black transition flex items-center gap-1 cursor-pointer"
-                    >
-                      <Check className="w-3.5 h-3.5" />
-                      <span>ثبت و اضافه به فیش</span>
-                    </button>
-                  </div>
-                </div>
-              </form>
-            )}
-
-            {/* List of Custom Items */}
-            {customItems.length === 0 ? (
-              <div className="text-center py-4 text-slate-400 text-[11px] border border-dashed border-slate-200 dark:border-slate-700 rounded-xl">
-                هیچ آیتم اختصاصی ثبت نشده است. با زدن دکمه «افزودن آیتم جدید» می‌توانید آیتم اضافه کنید.
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {customItems.map((item) => {
-                  const calculatedVal =
-                    item.calcMode === 'percentage'
-                      ? Math.round(baseSalary * (item.value / 100))
-                      : item.value;
-
-                  return (
-                    <div
-                      key={item.id}
-                      className={`p-2.5 rounded-xl border transition flex items-center justify-between gap-2 ${
-                        item.enabled
-                          ? item.type === 'earning'
-                            ? 'bg-emerald-50/70 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/60'
-                            : 'bg-rose-50/70 dark:bg-rose-950/20 border-rose-200 dark:border-rose-800/60'
-                          : 'bg-slate-100/60 dark:bg-slate-800/30 border-slate-200 dark:border-slate-700 opacity-60'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <input
-                          type="checkbox"
-                          checked={item.enabled}
-                          onChange={() => handleToggleCustomItem(item.id)}
-                          className="rounded accent-emerald-600 cursor-pointer shrink-0"
-                          title="فعال یا غیرفعال کردن در فیش"
-                        />
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span
-                              className={`font-bold text-xs truncate ${
-                                item.enabled
-                                  ? 'text-slate-800 dark:text-slate-100'
-                                  : 'line-through text-slate-400'
-                              }`}
-                            >
-                              {item.title}
-                            </span>
-                            <span
-                              className={`text-[9px] font-black px-1.5 py-0.2 rounded-full shrink-0 ${
-                                item.type === 'earning'
-                                  ? 'bg-emerald-200 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-200'
-                                  : 'bg-rose-200 dark:bg-rose-900 text-rose-800 dark:text-rose-200'
-                              }`}
-                            >
-                              {item.type === 'earning' ? 'مزایا (+)' : 'کسورات (-)'}
-                            </span>
-                          </div>
-                          <div className="text-[10px] text-slate-500 font-mono mt-0.5">
-                            {item.calcMode === 'percentage'
-                              ? `${toPersianDigits(item.value)}٪ پایه = ${toPersianDigits(
-                                  calculatedVal.toLocaleString('fa-IR')
-                                )} ت`
-                              : `${toPersianDigits(calculatedVal.toLocaleString('fa-IR'))} تومان`}
-                          </div>
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteCustomItem(item.id)}
-                        className="p-1 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition cursor-pointer shrink-0"
-                        title="حذف این آیتم"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* Payslip Card (فیش حقوقی برآوردی) */}
-          <div className="rounded-3xl border-2 border-emerald-500/40 bg-gradient-to-b from-emerald-50/50 to-white dark:from-emerald-950/20 dark:to-slate-900 p-5 shadow-sm space-y-4">
-            <div className="flex items-center justify-between border-b border-emerald-200 dark:border-emerald-800/80 pb-3">
-              <div>
-                <span className="text-[10px] font-black text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
-                  پیش‌نمایش فیش حقوقی نوبت‌کاری
-                </span>
-                <h3 className="text-sm font-black text-slate-900 dark:text-white mt-0.5">
-                  برآورد دریافتی نوبت‌کاری {MONTH_NAMES_FA[month - 1]} ماه {toPersianDigits(year)}
-                </h3>
-              </div>
-              <span className="px-3 py-1 rounded-xl bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200 text-xs font-black">
-                حق شیفت {toPersianDigits(shiftPercent)}٪
-              </span>
-            </div>
-
-            {/* Detailed Table */}
-            <div className="space-y-2 text-xs">
-              <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
-                <span className="text-slate-600 dark:text-slate-300">۱. حقوق پایه مصوب ماهانه:</span>
-                <span className="font-mono font-bold text-slate-900 dark:text-white">
-                  {toPersianDigits(baseSalary.toLocaleString('fa-IR'))} تومان
-                </span>
-              </div>
-
-              <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
-                <span className="text-slate-600 dark:text-slate-300">
-                  ۲. فوق‌العاده نوبت‌کاری (حق شیفت {toPersianDigits(shiftPercent)}٪):
-                </span>
-                <span className="font-mono font-black text-emerald-600 dark:text-emerald-400">
-                  +{toPersianDigits(calculations.shiftAllowanceAmount.toLocaleString('fa-IR'))} تومان
-                </span>
-              </div>
-
-              <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
-                <span className="text-slate-600 dark:text-slate-300">
-                  ۳. مبلغ اضافه‌کاری ({toPersianDigits(overtimeHours)} ساعت با ضریب {toPersianDigits(overtimeMultiplier)}× - هر ساعت {toPersianDigits(calculations.overtimeHourlyRate.toLocaleString('fa-IR'))} ت):
-                </span>
-                <span className="font-mono font-black text-blue-600 dark:text-sky-400">
-                  +{toPersianDigits(calculations.overtimeTotalAmount.toLocaleString('fa-IR'))} تومان
-                </span>
-              </div>
-
-              {calculations.fridayWorkTotalAmount > 0 && (
-                <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
-                  <span className="text-slate-600 dark:text-slate-300">
-                    ۴. فوق‌العاده جمعه‌کاری / تعطیل‌کاری ({toPersianDigits(fridayWorkDays)} روز - {calculations.fridayMethodDescription}):
-                  </span>
-                  <span className="font-mono font-black text-purple-600 dark:text-purple-400">
-                    +{toPersianDigits(calculations.fridayWorkTotalAmount.toLocaleString('fa-IR'))} تومان
-                  </span>
-                </div>
-              )}
-
-              {includeBenefits && calculations.totalBenefits > 0 && (
-                <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
-                  <span className="text-slate-600 dark:text-slate-300">
-                    ۵. مزایای قانونی (مسکن + بن + اولاد):
-                  </span>
-                  <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
-                    +{toPersianDigits(calculations.totalBenefits.toLocaleString('fa-IR'))} تومان
-                  </span>
-                </div>
-              )}
-
-              {/* Custom Active Earnings List */}
-              {calculations.calculatedCustomEarnings.length > 0 && (
-                <div className="bg-emerald-50/50 dark:bg-emerald-950/20 p-2.5 rounded-xl space-y-1.5 border border-emerald-200/60 dark:border-emerald-800/40">
-                  <div className="font-bold text-emerald-800 dark:text-emerald-300 text-[11px] mb-1">
-                    مزایای اختصاصی و توافقی کارگاه:
-                  </div>
-                  {calculations.calculatedCustomEarnings.map((item) => (
-                    <div key={item.id} className="flex justify-between text-[11px]">
-                      <span className="text-slate-700 dark:text-slate-300 flex items-center gap-1">
-                        <span className="text-emerald-600">+</span>
-                        <span>{item.title}</span>
-                        {item.calcMode === 'percentage' && (
-                          <span className="text-[10px] text-slate-400">
-                            ({toPersianDigits(item.value)}٪ پایه)
-                          </span>
-                        )}
-                      </span>
-                      <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
-                        +{toPersianDigits(item.calculatedAmount.toLocaleString('fa-IR'))} تومان
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Custom Active Deductions List */}
-              {calculations.calculatedCustomDeductions.length > 0 && (
-                <div className="bg-rose-50/50 dark:bg-rose-950/20 p-2.5 rounded-xl space-y-1.5 border border-rose-200/60 dark:border-rose-800/40">
-                  <div className="font-bold text-rose-800 dark:text-rose-300 text-[11px] mb-1">
-                    کسورات اختصاصی و اقساط:
-                  </div>
-                  {calculations.calculatedCustomDeductions.map((item) => (
-                    <div key={item.id} className="flex justify-between text-[11px]">
-                      <span className="text-slate-700 dark:text-slate-300 flex items-center gap-1">
-                        <span className="text-rose-600">-</span>
-                        <span>{item.title}</span>
-                        {item.calcMode === 'percentage' && (
-                          <span className="text-[10px] text-slate-400">
-                            ({toPersianDigits(item.value)}٪ پایه)
-                          </span>
-                        )}
-                      </span>
-                      <span className="font-mono font-bold text-rose-700 dark:text-rose-400">
-                        -{toPersianDigits(item.calculatedAmount.toLocaleString('fa-IR'))} تومان
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Legal Deductions Summary */}
-              {includeDeductions && (
-                <div className="bg-slate-100 dark:bg-slate-800/70 p-2.5 rounded-xl space-y-1 text-[11px] text-slate-700 dark:text-slate-300">
-                  <div className="flex justify-between">
-                    <span>کسر بیمه تأمین اجتماعی سهم کارگر (۷٪):</span>
-                    <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
-                      -{toPersianDigits(calculations.insuranceDeduction.toLocaleString('fa-IR'))} تومان
-                    </span>
-                  </div>
-                  {calculations.taxDeduction > 0 && (
-                    <div className="flex justify-between">
-                      <span>مالیات بر درآمد حقوق (مازاد بر معافیت):</span>
-                      <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
-                        -{toPersianDigits(calculations.taxDeduction.toLocaleString('fa-IR'))} تومان
-                      </span>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Total Net Card */}
-              <div className="pt-2 flex items-center justify-between bg-emerald-600 text-white p-4 rounded-2xl shadow-md">
-                <div>
-                  <div className="text-xs font-medium text-emerald-100">
-                    خالص تخمینی دریافتی (واریز به حساب):
-                  </div>
-                  <div className="text-[10px] text-emerald-200 mt-0.5">
-                    جمع کل ناخالص: {toPersianDigits(calculations.grossSalary.toLocaleString('fa-IR'))} تومان
-                  </div>
-                </div>
-                <div className="text-xl sm:text-2xl font-black font-mono">
-                  {toPersianDigits(calculations.netSalary.toLocaleString('fa-IR'))}{' '}
-                  <span className="text-xs font-normal text-emerald-100">تومان</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Action Buttons */}
-          <div className="flex items-center justify-between gap-3 pt-2">
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={handleSavePreferences}
-              className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs transition flex items-center gap-1.5 cursor-pointer"
+              onClick={() => {
+                setActiveViewTab('payslip');
+                setTimeout(() => window.print(), 100);
+              }}
+              className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600 text-white font-black text-xs transition flex items-center gap-1.5 cursor-pointer shadow-sm active:scale-95"
             >
-              {savedSuccessToast ? <Check className="w-4 h-4 text-emerald-600" /> : null}
-              <span>{savedSuccessToast ? 'تنظیمات ذخیره شد!' : 'ذخیره تنظیمات و ضرایب برای ماه‌های بعد'}</span>
+              <Printer className="w-4 h-4" />
+              <span>چاپ فیش حقوقی</span>
             </button>
 
             <button
               type="button"
-              onClick={() => window.print()}
-              className="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-xs transition flex items-center gap-2 cursor-pointer shadow-sm active:scale-95"
+              onClick={onClose}
+              className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs transition cursor-pointer shadow-sm active:scale-95"
             >
-              <Printer className="w-4 h-4" />
-              <span>چاپ فیش برآوردی</span>
+              تأیید و بستن
             </button>
           </div>
         </div>

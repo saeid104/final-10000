@@ -53,6 +53,25 @@ interface GraphicCalendarTabProps {
   onMonthChange?: (year: number, month: number) => void;
 }
 
+// Helper to get clean pill label (with clear readable text alongside the short letter code)
+const getCalendarPillTitle = (resolved: ReturnType<typeof resolveShiftForDate>): string => {
+  if (resolved.isLeave) {
+    return 'مرخصی';
+  }
+  if (resolved.isOff) {
+    return 'استراحت';
+  }
+  const title = (resolved.displayTitle || '').trim();
+  if (title === 'استراحت' || title === 'استراحت / آف' || title === 'آف') {
+    return 'استراحت';
+  }
+  if (title.includes('عصر')) return 'عصرکار';
+  if (title.includes('شب')) return 'شب‌کار';
+  if (title.includes('روز')) return 'روزکار';
+  if (title.includes('۲۴') || title.includes('24')) return '۲۴س';
+  return title;
+};
+
 export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
   profiles,
   activeProfileId,
@@ -412,8 +431,8 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
               <span className="w-4 h-4 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px] font-black">ر</span>
               <span>روزکار</span>
             </span>
-            <span className="inline-flex items-center gap-1 bg-indigo-100 dark:bg-indigo-950/80 text-indigo-900 dark:text-indigo-200 px-2 py-0.5 rounded-lg font-black" title="شیفت شب‌کار">
-              <span className="w-4 h-4 rounded-full bg-indigo-600 text-white flex items-center justify-center text-[10px] font-black">ش</span>
+            <span className="inline-flex items-center gap-1 bg-blue-100 dark:bg-blue-950/80 text-blue-950 dark:text-blue-200 px-2 py-0.5 rounded-lg font-black" title="شیفت شب‌کار">
+              <span className="w-4 h-4 rounded-full bg-blue-900 text-white flex items-center justify-center text-[10px] font-black">ش</span>
               <span>شب‌کار</span>
             </span>
             <span className="inline-flex items-center gap-1 bg-amber-100 dark:bg-amber-950/80 text-amber-900 dark:text-amber-200 px-2 py-0.5 rounded-lg font-black" title="شیفت عصرکار">
@@ -439,6 +458,14 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
             <span className="inline-flex items-center gap-1 bg-orange-100 dark:bg-orange-950/80 text-orange-900 dark:text-orange-200 px-2 py-0.5 rounded-lg font-black" title="اضافه‌کاری">
               <span className="px-1 h-4 rounded-full bg-orange-600 text-white flex items-center justify-center text-[9px] font-black">اض</span>
               <span>اضافه‌کاری</span>
+            </span>
+            <span className="inline-flex items-center gap-1 bg-rose-100 dark:bg-rose-950/80 text-rose-950 dark:text-rose-200 px-2 py-0.5 rounded-lg font-black" title="مأموریت اداری و کاری">
+              <span className="px-1 h-4 rounded-full bg-rose-800 text-white flex items-center justify-center text-[9px] font-black">ما</span>
+              <span>مأموریت</span>
+            </span>
+            <span className="inline-flex items-center gap-1 bg-sky-100 dark:bg-sky-950/80 text-sky-900 dark:text-sky-200 px-2 py-0.5 rounded-lg font-black" title="پاس ساعتی و کارکرد موظف">
+              <span className="w-4 h-4 rounded-full bg-sky-600 text-white flex items-center justify-center text-[10px] font-black">س</span>
+              <span>پاس ساعتی</span>
             </span>
           </div>
 
@@ -515,9 +542,9 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
                     : `${resolved.displayColor}55`,
                 }}
               >
-                {/* Day Header: Number + Shift Short Code Badge + Holiday */}
+                {/* Day Header: Number + Today indicator + Holiday */}
                 <div className="flex items-center justify-between w-full">
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1.5">
                     <span
                       className={`text-xs sm:text-sm font-black font-mono ${
                         isRedDay
@@ -527,17 +554,11 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
                     >
                       {toPersianDigits(day)}
                     </span>
-
-                    {/* Shift Letter / Number Symbol Badge («ر»، «ش»، «ع»، «ا»، «۲۴»، «م») */}
-                    <span
-                      className="min-w-[18px] h-[18px] sm:min-w-[20px] sm:h-[20px] px-1 rounded-full flex items-center justify-center text-[10px] sm:text-[11px] font-black text-white shadow-2xs transition-transform group-hover:scale-110 select-none"
-                      style={{
-                        backgroundColor: resolved.displayColor,
-                      }}
-                      title={`${resolved.codeDescription}: ${resolved.displayTitle}`}
-                    >
-                      {resolved.shortCode}
-                    </span>
+                    {isToday && (
+                      <span className="text-[8px] font-bold text-blue-800 dark:text-sky-300 bg-blue-100 dark:bg-blue-950/80 px-1 py-0.2 rounded">
+                        امروز
+                      </span>
+                    )}
                   </div>
 
                   {/* Holiday / Event Indicator */}
@@ -558,18 +579,19 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
                   ) : null}
                 </div>
 
-                {/* Shift Pill / Content */}
+                {/* Shift Pill / Content (شامل دایره حرف اختصاری و عنوان نوبت) */}
                 <div className="space-y-1 w-full my-auto">
                   <div
-                    className="text-[10px] sm:text-[11px] font-black px-1.5 py-0.5 rounded-lg text-white truncate shadow-2xs flex items-center gap-1"
+                    className="text-[10px] sm:text-[11px] font-black px-1.5 py-0.5 rounded-lg text-white truncate shadow-2xs flex items-center justify-center gap-1 text-center"
                     style={{
                       backgroundColor: resolved.displayColor,
                     }}
+                    title={`${resolved.codeDescription}: ${resolved.displayTitle}`}
                   >
-                    <span className="w-3.5 h-3.5 rounded bg-black/25 flex items-center justify-center text-[9px] font-black shrink-0">
+                    <span className="w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full bg-white/25 flex items-center justify-center text-[9px] sm:text-[10px] font-black shrink-0">
                       {resolved.shortCode}
                     </span>
-                    <span className="truncate">{resolved.displayTitle}</span>
+                    <span className="truncate">{getCalendarPillTitle(resolved)}</span>
                   </div>
 
                   {resolved.displayTime && !resolved.isOff && (
@@ -594,17 +616,11 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
                         <span>⚡ اضافه‌کار {resolved.override.overtimeHours ? `(${toPersianDigits(resolved.override.overtimeHours)}س)` : ''}</span>
                       )}
                       {resolved.override.type === 'hourly_work' && <span>⏱️ ساعتی</span>}
+                      {resolved.override.type === 'mission' && <span>🏢 مأموریت</span>}
                       {resolved.override.type === 'note' && <span>📝 تغییر نوبت</span>}
                     </div>
                   )}
                 </div>
-
-                {/* Today Indicator */}
-                {isToday && (
-                  <span className="text-[8px] sm:text-[9px] font-bold text-blue-800 dark:text-sky-400 block text-center bg-blue-100 dark:bg-blue-950/80 rounded-md py-0.5 mt-0.5">
-                    امروز
-                  </span>
-                )}
               </button>
             );
           })}

@@ -111,6 +111,7 @@ export interface DayOverride {
   hasSubstitute?: boolean; // آیا مرخصی با تعیین جانشین است یا بدون جانشین
   substituteName?: string; // نام همکار جانشین برای مرخصی
   substituteProfileId?: string; // آیدی پروفایل همکار جانشین
+  substituteForProfileId?: string; // آیدی پروفایل همکار صاحب مرخصی که این شیفت برای پوشش اوست
   substituteOvertimeCalculated?: boolean; // آیا برای جانشین اضافه کار منظور شده است
   swapPerson?: string; // نام همکار جابجاشونده
   swapPartnerProfileId?: string; // آیدی پروفایل همکار در صورت انتخاب از لیست
@@ -302,6 +303,7 @@ export interface DriverServiceItem {
   driverName: string;
   driverPhone: string;
   routeTitle?: string; // مثلا مسیر غرب تهران، خط ۱، شیفت روز
+  shiftTypeTag?: 'all' | 'morning' | 'evening' | 'night' | 'holiday';
   pickupStation: string;
   pickupTime: string; // e.g. "05:45"
   returnStation: string;
@@ -331,7 +333,7 @@ export interface TransitExpense {
   jalaliMonth: number;
   jalaliDay: number;
   amount: number; // مبلغ به تومان
-  serviceType: 'snapp' | 'tapsi' | 'agency' | 'other';
+  serviceType: 'snapp' | 'tapsi' | 'agency' | 'personal_car' | 'other';
   reason: 'service_missed' | 'no_service' | 'overtime' | 'emergency' | 'other';
   origin: string; // مبدا
   destination: string; // مقصد

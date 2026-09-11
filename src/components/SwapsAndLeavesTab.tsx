@@ -18,6 +18,8 @@ import {
   Sparkles,
   Printer,
   FileDown,
+  List,
+  LayoutGrid,
 } from 'lucide-react';
 import { ShiftProfile, DayOverride } from '../types';
 import {
@@ -34,6 +36,7 @@ import { LeaveBalanceTracker } from './LeaveBalanceTracker';
 import { SwapsReportModal } from './SwapsReportModal';
 import { getPatternSummaryLabel, arePatternsEqual, resolveShiftForDate } from '../utils/patternEngine';
 import { resolveSwapPersonName, resolveSubstituteName } from '../utils/profileNameResolver';
+import { findRelatedOverrideIds } from '../utils/overrideIntegrity';
 
 interface SwapsAndLeavesTabProps {
   profiles: ShiftProfile[];
@@ -57,6 +60,25 @@ interface SwapsAndLeavesTabProps {
   onMonthChange?: (year: number, month: number) => void;
 }
 
+// Helper to get clean pill label (displaying clear recognizable shift names matching pattern calendar)
+const getCalendarPillTitle = (resolved: ReturnType<typeof resolveShiftForDate>): string => {
+  if (resolved.isLeave) {
+    return 'مرخصی';
+  }
+  if (resolved.isOff) {
+    return 'استراحت';
+  }
+  const title = (resolved.displayTitle || '').trim();
+  if (title === 'استراحت' || title === 'استراحت / آف' || title === 'آف') {
+    return 'استراحت';
+  }
+  if (title.includes('عصر')) return 'عصرکار';
+  if (title.includes('شب')) return 'شب‌کار';
+  if (title.includes('روز')) return 'روزکار';
+  if (title.includes('۲۴') || title.includes('24')) return '۲۴س';
+  return title;
+};
+
 export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
   profiles,
   activeProfileId,
@@ -74,7 +96,7 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
 }) => {
   const today = getTodayJalali();
   const [viewMode, setViewMode] = useState<'calendar' | 'list'>('calendar');
-  const [filterType, setFilterType] = useState<'all' | 'leave' | 'swap' | 'overtime'>('all');
+  const [filterType, setFilterType] = useState<'all' | 'leave' | 'swap' | 'overtime' | 'mission' | 'hourly_work'>('all');
   const [isColleagueMenuOpen, setIsColleagueMenuOpen] = useState(false);
   const [colleagueSearch, setColleagueSearch] = useState('');
   const colleagueMenuRef = useRef<HTMLDivElement>(null);
@@ -114,7 +136,7 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingOverride, setEditingOverride] = useState<DayOverride | undefined>(undefined);
   const [modalInitialAction, setModalInitialAction] = useState<
-    'view' | 'leave' | 'swap' | 'overtime' | 'hourly_work' | 'note'
+    'view' | 'leave' | 'swap' | 'overtime' | 'hourly_work' | 'mission' | 'note'
   >('swap');
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
 
@@ -339,34 +361,78 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
               برای {activeProfile.personName}: روی هر روز از تقویم زیر کلیک کنید تا مرخصی یا تعویض نوبت آن روز ثبت شود.
             </p>
           </div>
+
+          {/* View Mode Toggle: Interactive Calendar vs Event List */}
+          <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl border border-slate-200 dark:border-slate-700">
+            <button
+              type="button"
+              onClick={() => setViewMode('calendar')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+                viewMode === 'calendar'
+                  ? 'bg-white dark:bg-slate-700 text-blue-900 dark:text-white shadow-xs'
+                  : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+              }`}
+              title="مشاهده به صورت تقویم ماهانه"
+            >
+              <Calendar className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400" />
+              <span>تقویم ماهانه</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('list')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+                viewMode === 'list'
+                  ? 'bg-white dark:bg-slate-700 text-blue-900 dark:text-white shadow-xs'
+                  : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+              }`}
+              title="مشاهده لیست کامل جابجایی‌ها و مرخصی‌ها با فیلترها"
+            >
+              <List className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span>لیست رویدادها ({toPersianDigits(profileOverrides.length)})</span>
+            </button>
+          </div>
         </div>
 
         {/* Month Navigation & Action Controls */}
         <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800 flex-wrap gap-2">
-          {/* Month Switcher */}
-          <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800/80 px-2.5 py-1.5 rounded-2xl border border-slate-200 dark:border-slate-700">
+          {/* Month Switcher + Today button */}
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800/80 px-2.5 py-1.5 rounded-2xl border border-slate-200 dark:border-slate-700">
+              <button
+                onClick={handleNextMonth}
+                className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition cursor-pointer"
+                title="ماه بعد"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+              <span className="text-xs font-black text-slate-900 dark:text-white px-2">
+                {MONTH_NAMES_FA[selectedMonth - 1]} {toPersianDigits(selectedYear)}
+              </span>
+              <button
+                onClick={handlePrevMonth}
+                className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition cursor-pointer"
+                title="ماه قبل"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+            </div>
+
             <button
-              onClick={handleNextMonth}
-              className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition"
-              title="ماه بعد"
+              type="button"
+              onClick={() => {
+                setSelectedYearAndMonth(today.year, today.month);
+                setSelectedDay(today.day);
+              }}
+              className="px-3 py-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl transition cursor-pointer border border-slate-200 dark:border-slate-700"
+              title="بازگشت سریع به امروز"
             >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-            <span className="text-xs font-black text-slate-900 dark:text-white px-2">
-              {MONTH_NAMES_FA[selectedMonth - 1]} {toPersianDigits(selectedYear)}
-            </span>
-            <button
-              onClick={handlePrevMonth}
-              className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition"
-              title="ماه قبل"
-            >
-              <ChevronLeft className="w-4 h-4" />
+              برو به امروز ({toPersianDigits(today.day)} {MONTH_NAMES_FA[today.month - 1]})
             </button>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
             <button
-              onClick={() => handleOpenAddForDate(today.day)}
+              onClick={() => handleOpenAddForDate(selectedDay || today.day)}
               className="flex items-center gap-1.5 px-4 py-2 bg-blue-900 hover:bg-blue-800 text-white text-xs font-black rounded-2xl shadow-sm transition-all active:scale-95 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
@@ -389,6 +455,53 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
             <span className="text-[11px] text-slate-400">
               {toPersianDigits(profileOverrides.filter((o) => o.jalaliMonth === selectedMonth && o.jalaliYear === selectedYear).length)} رویداد ثبت‌شده
             </span>
+          </div>
+
+          {/* Calendar Guide / Legend (علائم اختصاری نوبت‌ها مشابه تقویم الگو) */}
+          <div className="space-y-2 bg-slate-50 dark:bg-slate-800/50 p-2.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 text-[11px]">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="font-bold text-slate-600 dark:text-slate-300 ml-1">علائم اختصاری نوبت‌ها:</span>
+              <span className="inline-flex items-center gap-1 bg-emerald-100 dark:bg-emerald-950/80 text-emerald-900 dark:text-emerald-200 px-2 py-0.5 rounded-lg font-black" title="شیفت روزکار">
+                <span className="w-4 h-4 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px] font-black">ر</span>
+                <span>روزکار</span>
+              </span>
+              <span className="inline-flex items-center gap-1 bg-blue-100 dark:bg-blue-950/80 text-blue-950 dark:text-blue-200 px-2 py-0.5 rounded-lg font-black" title="شیفت شب‌کار">
+                <span className="w-4 h-4 rounded-full bg-blue-900 text-white flex items-center justify-center text-[10px] font-black">ش</span>
+                <span>شب‌کار</span>
+              </span>
+              <span className="inline-flex items-center gap-1 bg-amber-100 dark:bg-amber-950/80 text-amber-900 dark:text-amber-200 px-2 py-0.5 rounded-lg font-black" title="شیفت عصرکار">
+                <span className="w-4 h-4 rounded-full bg-amber-600 text-white flex items-center justify-center text-[10px] font-black">ع</span>
+                <span>عصرکار</span>
+              </span>
+              <span className="inline-flex items-center gap-1 bg-cyan-100 dark:bg-cyan-950/80 text-cyan-900 dark:text-cyan-200 px-2 py-0.5 rounded-lg font-black" title="استراحت و آف">
+                <span className="w-4 h-4 rounded-full bg-cyan-600 text-white flex items-center justify-center text-[10px] font-black">ا</span>
+                <span>استراحت</span>
+              </span>
+              <span className="inline-flex items-center gap-1 bg-purple-100 dark:bg-purple-950/80 text-purple-900 dark:text-purple-200 px-2 py-0.5 rounded-lg font-black" title="شیفت ۲۴ ساعته">
+                <span className="px-1.5 h-4 rounded-full bg-purple-600 text-white flex items-center justify-center text-[9px] font-black font-mono">۲۴</span>
+                <span>۲۴ ساعته</span>
+              </span>
+              <span className="inline-flex items-center gap-1 bg-pink-100 dark:bg-pink-950/80 text-pink-900 dark:text-pink-200 px-2 py-0.5 rounded-lg font-black" title="مرخصی">
+                <span className="w-4 h-4 rounded-full bg-pink-600 text-white flex items-center justify-center text-[10px] font-black">م</span>
+                <span>مرخصی</span>
+              </span>
+              <span className="inline-flex items-center gap-1 bg-yellow-100 dark:bg-yellow-950/80 text-yellow-900 dark:text-yellow-200 px-2 py-0.5 rounded-lg font-black" title="جابجایی شیفت">
+                <span className="w-4 h-4 rounded-full bg-yellow-600 text-white flex items-center justify-center text-[10px] font-black">ج</span>
+                <span>جابجایی</span>
+              </span>
+              <span className="inline-flex items-center gap-1 bg-orange-100 dark:bg-orange-950/80 text-orange-900 dark:text-orange-200 px-2 py-0.5 rounded-lg font-black" title="اضافه‌کاری">
+                <span className="px-1 h-4 rounded-full bg-orange-600 text-white flex items-center justify-center text-[9px] font-black">اض</span>
+                <span>اضافه‌کاری</span>
+              </span>
+              <span className="inline-flex items-center gap-1 bg-rose-100 dark:bg-rose-950/80 text-rose-950 dark:text-rose-200 px-2 py-0.5 rounded-lg font-black" title="مأموریت اداری و کاری">
+                <span className="px-1 h-4 rounded-full bg-rose-800 text-white flex items-center justify-center text-[9px] font-black">ما</span>
+                <span>مأموریت</span>
+              </span>
+              <span className="inline-flex items-center gap-1 bg-sky-100 dark:bg-sky-950/80 text-sky-900 dark:text-sky-200 px-2 py-0.5 rounded-lg font-black" title="پاس ساعتی و کارکرد موظف">
+                <span className="w-4 h-4 rounded-full bg-sky-600 text-white flex items-center justify-center text-[10px] font-black">س</span>
+                <span>پاس ساعتی</span>
+              </span>
+            </div>
           </div>
 
           {/* Weekday headers */}
@@ -446,6 +559,8 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
                   className={`min-h-[92px] p-2 rounded-2xl border flex flex-col justify-between transition cursor-pointer hover:border-blue-500 hover:shadow-md relative group ${
                     dayOverride?.type === 'leave'
                       ? 'bg-pink-50/90 dark:bg-pink-950/40 border-pink-300 dark:border-pink-800 ring-1 ring-pink-400/50'
+                      : dayOverride?.type === 'mission'
+                      ? 'bg-rose-50/90 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800 ring-1 ring-rose-400/50'
                       : isOvertimeTake
                       ? 'bg-amber-50/95 dark:bg-amber-950/50 border-amber-400 dark:border-amber-600 ring-2 ring-amber-400/70 shadow-xs'
                       : isGiveShiftOff
@@ -493,14 +608,8 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
                                 } اطمینان دارید؟`
                               )
                             ) {
-                              const ids: string[] = [dayOverride.id];
-                              if (dayOverride.swapPartnerProfileId) {
-                                ids.push(`override-${dayOverride.swapPartnerProfileId}-${selectedYear}-${selectedMonth}-${day}`);
-                              }
-                              if (dayOverride.substituteProfileId) {
-                                ids.push(`override-${dayOverride.substituteProfileId}-${selectedYear}-${selectedMonth}-${day}`);
-                              }
-                              onDeleteOverride(ids.length === 1 ? ids[0] : ids);
+                              const relatedIds = findRelatedOverrideIds(dayOverride.id, dayOverrides);
+                              onDeleteOverride(relatedIds.length === 1 ? relatedIds[0] : relatedIds);
                             }
                           }}
                           className="opacity-80 group-hover:opacity-100 p-1 text-rose-500 hover:text-rose-700 hover:bg-rose-100 dark:hover:bg-rose-950/80 rounded-md transition cursor-pointer"
@@ -512,7 +621,7 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
                     </div>
                   </div>
 
-                  {/* Override tag or scheduled shift */}
+                  {/* Override tag or scheduled shift with clear shorthand letter symbols */}
                   {dayOverride ? (
                     <div className="space-y-1">
                       <div
@@ -524,8 +633,12 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
                             : isGiveShiftOff
                             ? 'bg-sky-600 text-white font-bold'
                             : dayOverride.type === 'swap'
-                            ? 'bg-amber-500 text-slate-950'
-                            : 'bg-indigo-600 text-white'
+                            ? 'bg-amber-500 text-slate-950 font-black'
+                            : dayOverride.type === 'mission'
+                            ? 'bg-rose-800 text-white'
+                            : dayOverride.type === 'hourly_work'
+                            ? 'bg-sky-600 text-white'
+                            : 'bg-blue-900 text-white'
                         }`}
                       >
                         {dayOverride.type === 'leave'
@@ -536,25 +649,41 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
                           ? `🏖️ آف جابجایی (بجای من: ${resolveSwapPersonName(dayOverride, profiles)})`
                           : dayOverride.type === 'swap'
                           ? `🔄 جابجایی: ${resolveSwapPersonName(dayOverride, profiles)}`
+                          : dayOverride.type === 'mission'
+                          ? `🏢 مأموریت کاری`
+                          : dayOverride.type === 'hourly_work'
+                          ? `⏱️ پاس ساعتی (${toPersianDigits(dayOverride.neutralWorkHours || 0)}س)`
                           : '📝 یادداشت'}
                       </div>
 
-                      {/* Display current active shift under the swap */}
+                      {/* Display current active shift under the swap with shortCode letter circle */}
                       <div
-                        className="text-[8px] font-bold px-1 py-0.5 rounded-md text-white truncate text-center shadow-2xs"
+                        className="text-[8.5px] sm:text-[9px] font-black px-1.5 py-0.5 rounded-lg text-white truncate text-center shadow-2xs flex items-center justify-center gap-1"
                         style={{ backgroundColor: resolvedShift.displayColor }}
+                        title={`${resolvedShift.codeDescription}: ${resolvedShift.displayTitle}`}
                       >
-                        {resolvedShift.displayTitle}
+                        <span className="w-3.5 h-3.5 rounded-full bg-white/30 flex items-center justify-center text-[9px] font-black shrink-0">
+                          {resolvedShift.shortCode}
+                        </span>
+                        <span className="truncate">
+                          {getCalendarPillTitle(resolvedShift)}
+                        </span>
                       </div>
                     </div>
                   ) : (
                     <div className="space-y-0.5 text-center">
-                      <span
-                        className="text-[9px] font-bold px-1.5 py-0.5 rounded-md text-white truncate block text-center shadow-2xs"
+                      <div
+                        className="text-[9px] sm:text-[10px] font-black px-1.5 py-1 rounded-xl text-white truncate shadow-2xs flex items-center justify-center gap-1 transition group-hover:scale-102"
                         style={{ backgroundColor: resolvedShift.displayColor }}
+                        title={`${resolvedShift.codeDescription}: ${resolvedShift.displayTitle}`}
                       >
-                        {resolvedShift.displayTitle}
-                      </span>
+                        <span className="w-4 h-4 rounded-full bg-white/25 flex items-center justify-center text-[10px] font-black shrink-0">
+                          {resolvedShift.shortCode}
+                        </span>
+                        <span className="truncate">
+                          {getCalendarPillTitle(resolvedShift)}
+                        </span>
+                      </div>
                       <span className="text-[8px] text-slate-400 dark:text-slate-500 block font-normal group-hover:text-blue-600">
                         کلیک برای جابجایی
                       </span>
@@ -606,6 +735,18 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
             </button>
 
             <button
+              onClick={() => setFilterType('mission')}
+              className={`px-3 py-1.5 rounded-xl font-bold transition-all flex items-center gap-1 cursor-pointer ${
+                filterType === 'mission'
+                  ? 'bg-rose-800 text-white shadow-xs'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200'
+              }`}
+            >
+              <span>🏢 مأموریت</span>
+              <span>({toPersianDigits(profileOverrides.filter((o) => o.type === 'mission').length)})</span>
+            </button>
+
+            <button
               onClick={() => setFilterType('overtime')}
               className={`px-3 py-1.5 rounded-xl font-bold transition-all flex items-center gap-1 cursor-pointer ${
                 filterType === 'overtime'
@@ -624,6 +765,18 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
                 )
               </span>
             </button>
+
+            <button
+              onClick={() => setFilterType('hourly_work')}
+              className={`px-3 py-1.5 rounded-xl font-bold transition-all flex items-center gap-1 cursor-pointer ${
+                filterType === 'hourly_work'
+                  ? 'bg-sky-600 text-white shadow-xs'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200'
+              }`}
+            >
+              <span>⏱️ پاس ساعتی</span>
+              <span>({toPersianDigits(profileOverrides.filter((o) => o.type === 'hourly_work').length)})</span>
+            </button>
           </div>
 
           {filteredOverrides.length > 0 ? (
@@ -633,6 +786,12 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
                   item.type === 'overtime' || (item.type === 'swap' && item.swapDirection === 'take_shift');
                 const isGiveShiftOff = item.type === 'swap' && item.swapDirection === 'give_shift';
 
+                const itemResolved = resolveShiftForDate(
+                  activeProfile,
+                  { year: item.jalaliYear, month: item.jalaliMonth, day: item.jalaliDay },
+                  dayOverrides
+                );
+
                 return (
                   <div
                     key={item.id}
@@ -640,6 +799,10 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
                   >
                     <div className="space-y-1.5 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
+                        <span className="w-5 h-5 rounded-full text-white text-[10px] font-black flex items-center justify-center shrink-0 shadow-2xs" style={{ backgroundColor: itemResolved.displayColor }} title={`${itemResolved.codeDescription}: ${itemResolved.displayTitle}`}>
+                          {itemResolved.shortCode}
+                        </span>
+
                         <span className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
                           <Calendar className="w-4 h-4 text-blue-900 dark:text-sky-400" />
                           <span>
@@ -650,8 +813,21 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
 
                         {item.type === 'leave' && (
                           <span className="px-2.5 py-0.5 rounded-xl bg-pink-100 dark:bg-pink-950/60 text-pink-700 dark:text-pink-300 font-bold text-[11px] border border-pink-200 dark:border-pink-800">
-                            مرخصی {item.leaveType === 'sick' ? 'استعلاجی' : item.leaveType === 'unpaid' ? 'بدون حقوق' : 'استحقاقی'}
-                            {item.hasSubstitute && ` (جانشین: ${resolveSubstituteName(item, profiles)})`}
+                            مرخصی {item.leaveType === 'sick' ? 'استعلاجی' : item.leaveType === 'hourly' ? `ساعتی (${toPersianDigits(item.hourlyLeaveHours || 0)} ساعت)` : item.leaveType === 'unpaid' ? 'بدون حقوق' : 'استحقاقی'}
+                            {item.hasSubstitute && ` (جانشین: ${resolveSubstituteName(item, profiles)}${item.substituteOvertimeCalculated ? ' - اضافه‌کار جانشینی' : ''})`}
+                          </span>
+                        )}
+
+                        {item.type === 'mission' && (
+                          <span className="px-2.5 py-0.5 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 font-bold text-[11px] border border-rose-200 dark:border-rose-800">
+                            🏢 مأموریت کاری {item.missionType === 'hourly' ? `(ساعتی: ${toPersianDigits(item.missionHours || 0)} س)` : '(روزانه تمام‌وقت)'}
+                            {item.missionDestination ? ` - مقصد: ${item.missionDestination}` : ''}
+                          </span>
+                        )}
+
+                        {item.type === 'hourly_work' && (
+                          <span className="px-2.5 py-0.5 rounded-xl bg-sky-100 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 font-bold text-[11px] border border-sky-200 dark:border-sky-800">
+                            ⏱️ پاس ساعتی / کارکرد موظف ({toPersianDigits(item.neutralWorkHours || 0)} ساعت - بدون کسر مرخصی)
                           </span>
                         )}
 
@@ -702,14 +878,8 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
                               } اطمینان دارید؟`
                             )
                           ) {
-                            const ids: string[] = [item.id];
-                            if (item.swapPartnerProfileId) {
-                              ids.push(`override-${item.swapPartnerProfileId}-${item.jalaliYear}-${item.jalaliMonth}-${item.jalaliDay}`);
-                            }
-                            if (item.substituteProfileId) {
-                              ids.push(`override-${item.substituteProfileId}-${item.jalaliYear}-${item.jalaliMonth}-${item.jalaliDay}`);
-                            }
-                            onDeleteOverride(ids.length === 1 ? ids[0] : ids);
+                            const relatedIds = findRelatedOverrideIds(item.id, dayOverrides);
+                            onDeleteOverride(relatedIds.length === 1 ? relatedIds[0] : relatedIds);
                           }
                         }}
                         className="p-2 text-slate-400 hover:text-rose-600 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"

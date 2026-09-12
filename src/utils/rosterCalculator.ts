@@ -390,23 +390,36 @@ export function getGroupShiftForDate(
   },
   targetDate: JalaliDateObj
 ): GroupShiftKind {
-  const dateKey = `${targetDate.year}-${String(targetDate.month).padStart(2, '0')}-${String(targetDate.day).padStart(2, '0')}_${group.id}`;
+  const normTargetDate: JalaliDateObj = {
+    year: Math.floor(Number(targetDate.year)),
+    month: Math.floor(Number(targetDate.month)),
+    day: Math.floor(Number(targetDate.day)),
+  };
+
+  const dateKey = `${normTargetDate.year}-${String(normTargetDate.month).padStart(2, '0')}-${String(normTargetDate.day).padStart(2, '0')}_${group.id}`;
   if (config.overrides && config.overrides[dateKey]) {
     return config.overrides[dateKey];
   }
 
   // Resolve sequence: Check group custom sequence -> group patternId -> config patternSequence
-  let seq = config.patternSequence;
-  if (group.customSequence && group.customSequence.length > 0) {
+  let seq = config?.patternSequence;
+  if (group?.customSequence && group.customSequence.length > 0) {
     seq = group.customSequence;
-  } else if (group.patternId) {
+  } else if (group?.patternId) {
     const allPatterns = getAllShiftPatterns();
     const found = allPatterns.find((p) => p.id === group.patternId);
-    if (found && found.sequence.length > 0) {
+    if (found && found.sequence && found.sequence.length > 0) {
       seq = found.sequence;
     } else if (PRESET_PATTERNS[group.patternId]) {
       seq = PRESET_PATTERNS[group.patternId].sequence;
     }
+  }
+
+  // Fallback if seq is missing, empty or corrupted to guarantee reliable calculation
+  if (!seq || seq.length === 0) {
+    seq = PRESET_PATTERNS['2D_2N_4OFF']?.sequence || [
+      'DAY_12H', 'DAY_12H', 'NIGHT_12H', 'NIGHT_12H', 'OFF', 'OFF', 'OFF', 'OFF'
+    ];
   }
 
   const cycleLen = seq.length;
@@ -414,7 +427,12 @@ export function getGroupShiftForDate(
 
   // Check if group has a specific Jalali calendar start date defined
   if (group.startDate && group.startDate.year && group.startDate.month && group.startDate.day) {
-    const daysDiff = getJalaliDaysDiff(group.startDate, targetDate);
+    const normStartDate: JalaliDateObj = {
+      year: Math.floor(Number(group.startDate.year)),
+      month: Math.floor(Number(group.startDate.month)),
+      day: Math.floor(Number(group.startDate.day)),
+    };
+    const daysDiff = getJalaliDaysDiff(normStartDate, normTargetDate);
     
     // Find initial starting shift index in pattern sequence if startShiftKind is selected
     let startIdx = 0;
@@ -422,7 +440,7 @@ export function getGroupShiftForDate(
       const foundIdx = seq.findIndex((s) => s === group.startShiftKind);
       if (foundIdx >= 0) startIdx = foundIdx;
     } else if (group.startDayInCycle && group.startDayInCycle >= 1) {
-      startIdx = (group.startDayInCycle - 1) % cycleLen;
+      startIdx = (Math.floor(Number(group.startDayInCycle)) - 1) % cycleLen;
     }
 
     const rawIdx = (daysDiff + startIdx) % cycleLen;
@@ -432,17 +450,19 @@ export function getGroupShiftForDate(
 
   // Fallback to global base date with offset
   const baseDate: JalaliDateObj = {
-    year: config.baseYear || 1404,
-    month: config.baseMonth || 1,
-    day: config.baseDay || 1,
+    year: Math.floor(Number(config.baseYear || 1404)),
+    month: Math.floor(Number(config.baseMonth || 1)),
+    day: Math.floor(Number(config.baseDay || 1)),
   };
 
-  const daysDiff = getJalaliDaysDiff(baseDate, targetDate);
+  const daysDiff = getJalaliDaysDiff(baseDate, normTargetDate);
 
   // Calculate modulo with offset (support startOffsetDays, patternOffset, or startDayInCycle)
   const offset = group.startOffsetDays !== undefined
-    ? group.startOffsetDays
-    : (group.patternOffset || (group.startDayInCycle ? group.startDayInCycle - 1 : 0));
+    ? Math.floor(Number(group.startOffsetDays))
+    : (group.patternOffset !== undefined
+        ? Math.floor(Number(group.patternOffset))
+        : (group.startDayInCycle ? Math.floor(Number(group.startDayInCycle)) - 1 : 0));
   const rawIdx = (daysDiff + offset) % cycleLen;
   const normalizedIdx = (rawIdx + cycleLen) % cycleLen;
 
@@ -549,6 +569,17 @@ export function resolveDayAttendanceForGroup(
           hours: memberOverride.overtimeHours,
         });
         workingStaff.push(`${member.name} (اضافه‌کار)`);
+        processedWorkingStaffIds.add(member.id);
+      } else if (memberOverride.type === 'repair') {
+        const repairLabel =
+          memberOverride.repairType === 'overhaul'
+            ? 'اورهال'
+            : memberOverride.repairType === 'emergency'
+            ? 'تعمیر اضطراری'
+            : memberOverride.repairType === 'on_call'
+            ? 'کشیک تعمیرات'
+            : 'تعمیرات PM';
+        workingStaff.push(`${member.name} (🛠️ ${repairLabel})`);
         processedWorkingStaffIds.add(member.id);
       }
     } else {

@@ -40,6 +40,7 @@ import {
   getTodayJalali,
 } from '../utils/jalali';
 import { getGroupShiftForDate } from '../utils/rosterCalculator';
+import { useModalBackButton } from '../utils/backButtonManager';
 import { RosterOverrideModal } from './RosterOverrideModal';
 import { SalaryEstimatorModal } from './SalaryEstimatorModal';
 
@@ -76,6 +77,8 @@ export const PersonnelIndividualReport: React.FC<PersonnelIndividualReportProps>
   onSaveOverride,
   onDeleteOverride,
 }) => {
+  useModalBackButton(isOpen, onClose);
+
   if (!isOpen || !staff) return null;
 
   const today = getTodayJalali();
@@ -105,10 +108,18 @@ export const PersonnelIndividualReport: React.FC<PersonnelIndividualReportProps>
   }, [initialMonth, propMonth]);
 
   const workshop = workshops.find((w) => w.id === staff.workshopId);
-  const group =
+  const rawGroup =
     rosterConfig.groups.find((g) => g.id === staff.groupId) ||
     rosterConfig.groups.find((g) => g.workshopId === staff.workshopId) ||
     rosterConfig.groups[0];
+
+  const group = useMemo(() => {
+    if (!rawGroup) return undefined;
+    return {
+      ...rawGroup,
+      patternId: rawGroup.patternId || workshop?.defaultPatternId || '2D_2N_4OFF',
+    };
+  }, [rawGroup, workshop?.defaultPatternId]);
 
   const daysInMonth = getDaysInJalaliMonth(year, month);
 

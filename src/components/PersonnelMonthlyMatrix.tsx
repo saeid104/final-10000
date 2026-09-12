@@ -23,6 +23,13 @@ import {
   X,
   Phone,
   Wrench,
+  ClipboardList,
+  UserCheck,
+  Eye,
+  AlertTriangle,
+  Star,
+  CheckCircle2,
+  SlidersHorizontal,
 } from 'lucide-react';
 import {
   Workshop,
@@ -42,6 +49,7 @@ import {
 import { getGroupShiftForDate } from '../utils/rosterCalculator';
 import { RosterOverrideModal } from './RosterOverrideModal';
 import { IranMobileInput, validateIranMobile } from './IranMobileInput';
+import { DailyDutyAttendanceModal } from './DailyDutyAttendanceModal';
 
 interface PersonnelMonthlyMatrixProps {
   workshops: Workshop[];
@@ -83,6 +91,32 @@ export const PersonnelMonthlyMatrix: React.FC<PersonnelMonthlyMatrixProps> = ({
   const today = getTodayJalali();
   const daysInMonth = getDaysInJalaliMonth(currentYear, currentMonth);
 
+  // Daily Duty Attendance Modal State
+  const [isDailyDutyModalOpen, setIsDailyDutyModalOpen] = useState<boolean>(false);
+
+  // Worker Identity & Personal Filter (My Shift)
+  const [myStaffId, setMyStaffId] = useState<string>(() => {
+    return localStorage.getItem('shiftyar_my_workshop_staff_id') || '';
+  });
+  const [showOnlyMyRow, setShowOnlyMyRow] = useState<boolean>(false);
+
+  // Minimum required shift capacity (Supervisor Quorum Warning)
+  const [minQuorum, setMinQuorum] = useState<number>(() => {
+    const saved = localStorage.getItem('shiftyar_workshop_min_quorum');
+    return saved ? Math.max(1, Number(saved)) : 2;
+  });
+
+  const handleSetMyStaff = (id: string) => {
+    setMyStaffId(id);
+    localStorage.setItem('shiftyar_my_workshop_staff_id', id);
+  };
+
+  const handleSetMinQuorum = (val: number) => {
+    const clamped = Math.max(1, Math.min(20, val));
+    setMinQuorum(clamped);
+    localStorage.setItem('shiftyar_workshop_min_quorum', String(clamped));
+  };
+
   // Filters
   const [selectedWorkshopId, setSelectedWorkshopId] = useState<string>('all');
   const [selectedGroupId, setSelectedGroupId] = useState<string>('all');
@@ -112,9 +146,152 @@ export const PersonnelMonthlyMatrix: React.FC<PersonnelMonthlyMatrixProps> = ({
   // Delete Confirm Dialog State
   const [deleteConfirmStaff, setDeleteConfirmStaff] = useState<WorkshopStaffMember | null>(null);
 
-  // Filtered Staff List
+  // Active Staff object for the current logged-in shift worker
+  const myStaff = useMemo(() => {
+    return staffList.find((s) => s.id === myStaffId) || null;
+  }, [staffList, myStaffId]);
+
+  // Tomorrow Jalali Date
+  const tomorrow = useMemo(() => {
+    const daysInCurrentMonth = getDaysInJalaliMonth(today.year, today.month);
+    if (today.day < daysInCurrentMonth) {
+      return { year: today.year, month: today.month, day: today.day + 1 };
+    } else if (today.month < 12) {
+      return { year: today.year, month: today.month + 1, day: 1 };
+    } else {
+      return { year: today.year + 1, month: 1, day: 1 };
+    }
+  }, [today]);
+
+  // Shift status today for the worker
+  const myShiftToday = useMemo(() => {
+    if (!myStaff) return null;
+    const grp = rosterConfig.groups.find((g) => g.id === myStaff.groupId);
+    const scheduled = grp ? getGroupShiftForDate(rosterConfig, grp, today) : 'OFF';
+    const override = workshopOverrides.find(
+      (o) =>
+        o.staffId === myStaff.id &&
+        Number(o.jalaliYear) === Number(today.year) &&
+        Number(o.jalaliMonth) === Number(today.month) &&
+        Number(o.jalaliDay) === Number(today.day)
+    );
+    let eff = scheduled;
+    let label = 'شیفت عادی سازمانی';
+    if (override) {
+      if (override.type === 'swap') {
+        eff = override.swapShiftKind || 'OFF';
+        label = override.hasSubstitute ? `جابه‌جایی نوبت با ${override.swapWithStaffName || 'همکار'}` : 'جابه‌جایی نوبت انفرادی';
+      } else if (override.type === 'leave') {
+        eff = 'OFF';
+        label = `مرخصی (${override.leaveType === 'sick' ? 'استعلاجی' : 'استحقاقی'})`;
+      } else if (override.type === 'repair') {
+        eff = override.repairShiftKind || 'DAY_12H';
+        label = 'شیفت تعمیرات و اورهال';
+      } else if (override.type === 'overtime') {
+        label = `اضافه‌کاری (${toPersianDigits(override.overtimeHours || 0)} ساعت)`;
+      }
+    }
+    return { effectiveShift: eff, label, scheduled, override };
+  }, [myStaff, rosterConfig, today, workshopOverrides]);
+
+  // Shift status tomorrow for the worker
+  const myShiftTomorrow = useMemo(() => {
+    if (!myStaff) return null;
+    const grp = rosterConfig.groups.find((g) => g.id === myStaff.groupId);
+    const scheduled = grp ? getGroupShiftForDate(rosterConfig, grp, tomorrow) : 'OFF';
+    const override = workshopOverrides.find(
+      (o) =>
+        o.staffId === myStaff.id &&
+        Number(o.jalaliYear) === Number(tomorrow.year) &&
+        Number(o.jalaliMonth) === Number(tomorrow.month) &&
+        Number(o.jalaliDay) === Number(tomorrow.day)
+    );
+    let eff = scheduled;
+    let label = 'شیفت عادی سازمانی';
+    if (override) {
+      if (override.type === 'swap') {
+        eff = override.swapShiftKind || 'OFF';
+        label = override.hasSubstitute ? `جابه‌جایی نوبت با ${override.swapWithStaffName || 'همکار'}` : 'جابه‌جایی نوبت انفرادی';
+      } else if (override.type === 'leave') {
+        eff = 'OFF';
+        label = `مرخصی (${override.leaveType === 'sick' ? 'استعلاجی' : 'استحقاقی'})`;
+      } else if (override.type === 'repair') {
+        eff = override.repairShiftKind || 'DAY_12H';
+        label = 'تعمیرات و اورهال';
+      } else if (override.type === 'overtime') {
+        label = `اضافه‌کاری (${toPersianDigits(override.overtimeHours || 0)} ساعت)`;
+      }
+    }
+    return { effectiveShift: eff, label, scheduled, override };
+  }, [myStaff, rosterConfig, tomorrow, workshopOverrides]);
+
+  // Daily Coverage & Quorum map for the month
+  const dailyCoverage = useMemo(() => {
+    const coverageMap: {
+      [day: number]: {
+        totalWorking: number;
+        dayShift: number;
+        nightShift: number;
+        repair: number;
+        overtime: number;
+        leave: number;
+      };
+    } = {};
+
+    for (let d = 1; d <= daysInMonth; d++) {
+      const dDate = { year: currentYear, month: currentMonth, day: d };
+      let totalWorking = 0;
+      let dayShift = 0;
+      let nightShift = 0;
+      let repair = 0;
+      let overtime = 0;
+      let leave = 0;
+
+      staffList.forEach((staff) => {
+        if (selectedWorkshopId !== 'all' && staff.workshopId !== selectedWorkshopId) return;
+        const grp = rosterConfig.groups.find((g) => g.id === staff.groupId);
+        const scheduled = grp ? getGroupShiftForDate(rosterConfig, grp, dDate) : 'OFF';
+
+        const override = workshopOverrides.find(
+          (o) =>
+            o.staffId === staff.id &&
+            Number(o.jalaliYear) === Number(currentYear) &&
+            Number(o.jalaliMonth) === Number(currentMonth) &&
+            Number(o.jalaliDay) === Number(d)
+        );
+
+        let eff = scheduled;
+        if (override) {
+          if (override.type === 'repair') {
+            repair++;
+            eff = override.repairShiftKind || 'DAY_12H';
+          } else if (override.type === 'swap') {
+            eff = override.swapShiftKind || 'OFF';
+          } else if (override.type === 'leave') {
+            leave++;
+            eff = 'OFF';
+          } else if (override.type === 'overtime') {
+            overtime++;
+          }
+        }
+
+        if (eff === 'DAY_12H') dayShift++;
+        if (eff === 'NIGHT_12H') nightShift++;
+        if (eff !== 'OFF') totalWorking++;
+      });
+
+      coverageMap[d] = { totalWorking, dayShift, nightShift, repair, overtime, leave };
+    }
+
+    return coverageMap;
+  }, [daysInMonth, currentYear, currentMonth, staffList, selectedWorkshopId, rosterConfig, workshopOverrides]);
+
+  // Filtered Staff List (incorporates showOnlyMyRow)
   const filteredStaff = useMemo(() => {
     return staffList.filter((staff) => {
+      if (showOnlyMyRow && myStaffId) {
+        return staff.id === myStaffId;
+      }
       if (selectedWorkshopId !== 'all' && staff.workshopId !== selectedWorkshopId) return false;
       if (selectedGroupId !== 'all' && staff.groupId !== selectedGroupId) return false;
       if (searchQuery.trim()) {
@@ -125,7 +302,7 @@ export const PersonnelMonthlyMatrix: React.FC<PersonnelMonthlyMatrixProps> = ({
       }
       return true;
     });
-  }, [staffList, selectedWorkshopId, selectedGroupId, searchQuery]);
+  }, [staffList, selectedWorkshopId, selectedGroupId, searchQuery, showOnlyMyRow, myStaffId]);
 
   // Handle cell click
   const handleCellClick = (staff: WorkshopStaffMember, day: number) => {
@@ -308,15 +485,24 @@ export const PersonnelMonthlyMatrix: React.FC<PersonnelMonthlyMatrixProps> = ({
             </button>
           </div>
 
-          {/* Action Buttons: Register Override & Add Staff */}
+          {/* Action Buttons: Register Override & Add Staff & Daily Duty */}
           <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
+            <button
+              onClick={() => setIsDailyDutyModalOpen(true)}
+              className="flex-1 sm:flex-none px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-black shadow-md transition flex items-center justify-center gap-1.5 cursor-pointer"
+              title="مشاهده و چاپ لوحه نگهبانی و شیفت روزانه کارگاه‌ها"
+            >
+              <ClipboardList className="w-4 h-4" />
+              <span>لوحه نگهبانی روزانه</span>
+            </button>
+
             <button
               onClick={() => handleOpenGlobalOverrideModal(activeSelectedDay, 'repair')}
               className="flex-1 sm:flex-none px-3.5 py-2.5 rounded-2xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-black shadow-md transition flex items-center justify-center gap-1.5 cursor-pointer"
               title="ثبت روز تعمیرات و نگهداری یا اورهال"
             >
               <Wrench className="w-4 h-4" />
-              <span>+ ثبت روز تعمیرات و اورهال</span>
+              <span>+ ثبت تعمیرات و اورهال</span>
             </button>
 
             <button
@@ -324,7 +510,7 @@ export const PersonnelMonthlyMatrix: React.FC<PersonnelMonthlyMatrixProps> = ({
               className="flex-1 sm:flex-none px-3.5 py-2.5 rounded-2xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-black shadow-md transition flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <ArrowLeftRight className="w-4 h-4" />
-              <span>+ ثبت مرخصی یا جابه‌جایی نوبت</span>
+              <span>+ ثبت مرخصی / جابه‌جایی</span>
             </button>
 
             {onSaveStaff && (
@@ -369,6 +555,8 @@ export const PersonnelMonthlyMatrix: React.FC<PersonnelMonthlyMatrixProps> = ({
               );
               const hasRepairDay = dayOverrides.some((o) => o.type === 'repair');
               const hasOtherOverride = dayOverrides.some((o) => o.type !== 'repair');
+              const cov = dailyCoverage[d];
+              const isUnderstaffed = (cov?.totalWorking ?? 0) < minQuorum;
 
               return (
                 <button
@@ -377,29 +565,41 @@ export const PersonnelMonthlyMatrix: React.FC<PersonnelMonthlyMatrixProps> = ({
                   className={`relative shrink-0 flex flex-col items-center justify-center min-w-[42px] py-1.5 px-2 rounded-xl transition cursor-pointer text-xs ${
                     isSelected
                       ? 'bg-purple-600 text-white font-black shadow-md ring-2 ring-purple-400'
+                      : isUnderstaffed
+                      ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-700 font-bold'
                       : hasRepairDay
                       ? 'bg-teal-50 dark:bg-teal-950/70 text-teal-800 dark:text-teal-200 border border-teal-300 dark:border-teal-700 font-bold'
                       : isToday
                       ? 'bg-blue-100 dark:bg-blue-950/80 text-blue-900 dark:text-blue-300 font-bold border border-blue-300 dark:border-blue-700'
                       : isFriday
-                      ? 'bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 hover:bg-rose-100 font-bold'
+                      ? 'bg-rose-50/60 dark:bg-rose-950/20 text-rose-600 dark:text-rose-400 hover:bg-rose-100 font-bold'
                       : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-750 font-bold border border-slate-200 dark:border-slate-700'
                   }`}
-                  title={`روز ${toPersianDigits(d)} (${WEEKDAY_NAMES_FA[dWeekdayIdx]})${hasRepairDay ? ' - دارای شیفت تعمیرات' : ''}`}
+                  title={`روز ${toPersianDigits(d)} (${WEEKDAY_NAMES_FA[dWeekdayIdx]})${hasRepairDay ? ' - تعمیرات' : ''}${isUnderstaffed ? ` (⚠️ کسری نفرات: ${toPersianDigits(cov?.totalWorking || 0)} حاضر)` : ''}`}
                 >
                   <span className="text-[13px] leading-tight">{toPersianDigits(d)}</span>
                   <span
                     className={`text-[9px] ${
-                      isSelected ? 'text-purple-200' : hasRepairDay ? 'text-teal-600 dark:text-teal-300 font-black' : isFriday ? 'text-rose-400' : 'text-slate-400'
+                      isSelected
+                        ? 'text-purple-200'
+                        : isUnderstaffed
+                        ? 'text-rose-600 dark:text-rose-300 font-black'
+                        : hasRepairDay
+                        ? 'text-teal-600 dark:text-teal-300 font-black'
+                        : isFriday
+                        ? 'text-rose-400'
+                        : 'text-slate-400'
                     }`}
                   >
                     {WEEKDAY_NAMES_FA[dWeekdayIdx].slice(0, 1)}
                   </span>
+                  {isUnderstaffed && !isSelected ? (
+                    <span className="w-2 h-2 rounded-full bg-rose-500 absolute top-1 right-1 ring-1 ring-white animate-pulse" title="کسری نفرات شیفت" />
+                  ) : hasOtherOverride && !isSelected ? (
+                    <span className="w-1.5 h-1.5 rounded-full bg-purple-500 absolute top-1 right-1" />
+                  ) : null}
                   {hasRepairDay && !isSelected && (
                     <span className="w-2 h-2 rounded-full bg-teal-500 absolute top-1 left-1 ring-1 ring-white" title="تعمیرات" />
-                  )}
-                  {hasOtherOverride && !isSelected && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-purple-500 absolute top-1 right-1" />
                   )}
                 </button>
               );
@@ -494,34 +694,238 @@ export const PersonnelMonthlyMatrix: React.FC<PersonnelMonthlyMatrixProps> = ({
           </div>
         </div>
 
-        {/* 4. Legend Bar */}
-        <div className="flex items-center gap-3 flex-wrap pt-2 text-[11px] font-bold text-slate-600 dark:text-slate-400">
-          <span className="text-slate-400">راهنما:</span>
-          <span className="flex items-center gap-1 bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 px-2 py-0.5 rounded-lg border border-amber-200 dark:border-amber-800">
-            <Sun className="w-3 h-3" /> روزکار
-          </span>
-          <span className="flex items-center gap-1 bg-sky-50 dark:bg-sky-950/30 text-sky-700 dark:text-sky-400 px-2 py-0.5 rounded-lg border border-sky-200 dark:border-sky-800">
-            <Moon className="w-3 h-3" /> شب‌کار
-          </span>
-          <span className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700">
-            <Coffee className="w-3 h-3" /> استراحت (OFF)
-          </span>
-          <span className="flex items-center gap-1 bg-teal-100 dark:bg-teal-950 text-teal-800 dark:text-teal-300 px-2.5 py-0.5 rounded-lg border border-teal-300 dark:border-teal-700 font-black shadow-2xs">
-            <Wrench className="w-3 h-3 text-teal-600" /> تعمیرات و اورهال
-          </span>
-          <span className="flex items-center gap-1 bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-300 px-2.5 py-0.5 rounded-lg border border-purple-300 dark:border-purple-700 shadow-2xs font-black">
-            <ArrowLeftRight className="w-3 h-3 text-purple-600" /> جابه‌جایی نوبت
-          </span>
-          <span className="flex items-center gap-1 bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 px-2.5 py-0.5 rounded-lg border border-amber-300 dark:border-amber-700 font-black">
-            <Coffee className="w-3 h-3 text-amber-600" /> مرخصی
-          </span>
-          <span className="flex items-center gap-1 bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 px-2.5 py-0.5 rounded-lg border border-emerald-300 dark:border-emerald-700 font-black">
-            <Clock className="w-3 h-3 text-emerald-600" /> اضافه‌کار
-          </span>
-          <span className="text-slate-400 text-[10px] mr-auto">
-            (روی هر سلول کلیک کنید تا جزئیات تغییر یا تعمیرات ثبت و ویرایش شود)
-          </span>
+        {/* 4. Legend & Supervisor Quorum Regulator Bar */}
+        <div className="flex items-center justify-between gap-3 flex-wrap pt-2 text-[11px] font-bold text-slate-600 dark:text-slate-400">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-slate-400">راهنما:</span>
+            <span className="flex items-center gap-1 bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 px-2 py-0.5 rounded-lg border border-amber-200 dark:border-amber-800">
+              <Sun className="w-3 h-3" /> روزکار
+            </span>
+            <span className="flex items-center gap-1 bg-sky-50 dark:bg-sky-950/30 text-sky-700 dark:text-sky-400 px-2 py-0.5 rounded-lg border border-sky-200 dark:border-sky-800">
+              <Moon className="w-3 h-3" /> شب‌کار
+            </span>
+            <span className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700">
+              <Coffee className="w-3 h-3" /> استراحت (OFF)
+            </span>
+            <span className="flex items-center gap-1 bg-teal-100 dark:bg-teal-950 text-teal-800 dark:text-teal-300 px-2.5 py-0.5 rounded-lg border border-teal-300 dark:border-teal-700 font-black shadow-2xs">
+              <Wrench className="w-3 h-3 text-teal-600" /> تعمیرات
+            </span>
+            <span className="flex items-center gap-1 bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-300 px-2.5 py-0.5 rounded-lg border border-purple-300 dark:border-purple-700 shadow-2xs font-black">
+              <ArrowLeftRight className="w-3 h-3 text-purple-600" /> جابه‌جایی
+            </span>
+            <span className="flex items-center gap-1 bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 px-2.5 py-0.5 rounded-lg border border-amber-300 dark:border-amber-700 font-black">
+              <Coffee className="w-3 h-3 text-amber-600" /> مرخصی
+            </span>
+          </div>
+
+          {/* Quorum Regulator for Supervisor */}
+          <div className="flex items-center gap-2 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700">
+            <SlidersHorizontal className="w-3.5 h-3.5 text-slate-500" />
+            <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300">حدنصاب حداقل شیفت:</span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => handleSetMinQuorum(minQuorum - 1)}
+                className="w-5 h-5 flex items-center justify-center rounded bg-white dark:bg-slate-700 hover:bg-slate-200 text-slate-700 dark:text-slate-200 font-black text-xs cursor-pointer"
+                title="کاهش حدنصاب"
+              >
+                -
+              </button>
+              <span className="text-xs font-black text-purple-700 dark:text-purple-300 min-w-[28px] text-center">
+                {toPersianDigits(minQuorum)} نفر
+              </span>
+              <button
+                type="button"
+                onClick={() => handleSetMinQuorum(minQuorum + 1)}
+                className="w-5 h-5 flex items-center justify-center rounded bg-white dark:bg-slate-700 hover:bg-slate-200 text-slate-700 dark:text-slate-200 font-black text-xs cursor-pointer"
+                title="افزایش حدنصاب"
+              >
+                +
+              </button>
+            </div>
+          </div>
         </div>
+      </div>
+
+      {/* 1.5. Worker Identity & Personal Shift Status Card (For the tired shift worker) */}
+      <div className="bg-gradient-to-r from-purple-50 via-indigo-50/50 to-blue-50/40 dark:from-purple-950/30 dark:via-slate-900 dark:to-blue-950/20 rounded-3xl p-4 sm:p-5 border border-purple-200/80 dark:border-purple-800/50 shadow-sm space-y-3">
+        {myStaff ? (
+          <div className="space-y-3">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-purple-200/60 dark:border-purple-800/40 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-2xl bg-purple-600 text-white flex items-center justify-center font-black shadow-sm">
+                  <Star className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-slate-500">هویت شما در کارگاه:</span>
+                    <strong className="text-sm font-black text-slate-900 dark:text-white">
+                      {myStaff.name} ({myStaff.role})
+                    </strong>
+                    <span className="px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-300 text-[10px] font-black">
+                      گروه {rosterConfig.groups.find((g) => g.id === myStaff.groupId)?.name || 'سازمانی'}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">
+                    کارگاه: {workshops.find((w) => w.id === myStaff.workshopId)?.name || 'عمومی'}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setShowOnlyMyRow(!showOnlyMyRow)}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black transition cursor-pointer ${
+                    showOnlyMyRow
+                      ? 'bg-purple-600 text-white shadow-sm'
+                      : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 hover:bg-slate-100'
+                  }`}
+                  title="محدود کردن جدول فقط به ردیف شیفت شما برای خستگی کمتر و تمرکز بالا"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>{showOnlyMyRow ? 'نمایش همه پرسنل' : 'فقط نمایش سطر من'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSetMyStaff('')}
+                  className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-white/60 dark:hover:bg-slate-800/60 transition cursor-pointer"
+                  title="تغییر هویت کاربری"
+                >
+                  تغییر پرسنل
+                </button>
+              </div>
+            </div>
+
+            {/* Glance Shift Cards: Today & Tomorrow */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {/* Today's Shift */}
+              <div className="bg-white dark:bg-slate-850 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-750 shadow-2xs space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-bold text-slate-500">
+                    شیفت امروز ({toPersianDigits(today.day)} {MONTH_NAMES_FA[today.month - 1]}):
+                  </span>
+                  <span className="text-[10px] text-slate-400 font-bold">وضعیت فعلی</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  {myShiftToday?.effectiveShift === 'DAY_12H' ? (
+                    <span className="px-3 py-1.5 rounded-xl bg-amber-500 text-white font-black text-xs flex items-center gap-1.5 shadow-xs">
+                      <Sun className="w-4 h-4" />
+                      <span>روزکار ۱۲ ساعته (۰۷:۰۰ الی ۱۹:۰۰)</span>
+                    </span>
+                  ) : myShiftToday?.effectiveShift === 'NIGHT_12H' ? (
+                    <span className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white font-black text-xs flex items-center gap-1.5 shadow-xs">
+                      <Moon className="w-4 h-4" />
+                      <span>شب‌کار ۱۲ ساعته (۱۹:۰۰ الی ۰۷:۰۰)</span>
+                    </span>
+                  ) : (
+                    <span className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-black text-xs flex items-center gap-1.5 shadow-xs">
+                      <Coffee className="w-4 h-4" />
+                      <span>استراحت کامل (OFF)</span>
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400 font-bold">
+                  {myShiftToday?.label}
+                </p>
+              </div>
+
+              {/* Tomorrow's Shift */}
+              <div className="bg-white dark:bg-slate-850 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-750 shadow-2xs space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-bold text-slate-500">
+                    شیفت فردا ({toPersianDigits(tomorrow.day)} {MONTH_NAMES_FA[tomorrow.month - 1]}):
+                  </span>
+                  <span className="text-[10px] text-slate-400 font-bold">پیش‌بینی نوبت</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  {myShiftTomorrow?.effectiveShift === 'DAY_12H' ? (
+                    <span className="px-3 py-1.5 rounded-xl bg-amber-500 text-white font-black text-xs flex items-center gap-1.5 shadow-xs">
+                      <Sun className="w-4 h-4" />
+                      <span>روزکار ۱۲ ساعته (۰۷:۰۰ الی ۱۹:۰۰)</span>
+                    </span>
+                  ) : myShiftTomorrow?.effectiveShift === 'NIGHT_12H' ? (
+                    <span className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white font-black text-xs flex items-center gap-1.5 shadow-xs">
+                      <Moon className="w-4 h-4" />
+                      <span>شب‌کار ۱۲ ساعته (۱۹:۰۰ الی ۰۷:۰۰)</span>
+                    </span>
+                  ) : (
+                    <span className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-black text-xs flex items-center gap-1.5 shadow-xs">
+                      <Coffee className="w-4 h-4" />
+                      <span>استراحت کامل (OFF)</span>
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400 font-bold">
+                  {myShiftTomorrow?.label}
+                </p>
+              </div>
+            </div>
+
+            {/* Quick Actions for My Shift */}
+            <div className="flex items-center gap-2 flex-wrap pt-1">
+              <button
+                type="button"
+                onClick={() => handleCellClick(myStaff, activeSelectedDay)}
+                className="px-3 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-black shadow-xs flex items-center gap-1.5 cursor-pointer transition"
+              >
+                <ArrowLeftRight className="w-3.5 h-3.5" />
+                <span>ثبت جابه‌جایی نوبت من (روز {toPersianDigits(activeSelectedDay)})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  handleCellClick(myStaff, activeSelectedDay);
+                  setModalInitialType('leave');
+                }}
+                className="px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-black shadow-xs flex items-center gap-1.5 cursor-pointer transition"
+              >
+                <Coffee className="w-3.5 h-3.5" />
+                <span>درخواست مرخصی برای روز {toPersianDigits(activeSelectedDay)}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onOpenIndividualReport(myStaff)}
+                className="px-3 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-black shadow-xs flex items-center gap-1.5 cursor-pointer transition"
+              >
+                <Award className="w-3.5 h-3.5 text-purple-600" />
+                <span>کارنامه عملکرد ماهانه من</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
+              <UserCheck className="w-5 h-5 text-purple-600 shrink-0" />
+              <div>
+                <strong className="block font-black text-slate-900 dark:text-white">
+                  شما در این کارگاه چه کسی هستید؟
+                </strong>
+                <span className="text-[11px] text-slate-500">
+                  برای دسترسی سریع به وضعیت شیفت امروز، فردا، درخواست جابه‌جایی و فیلتر تک‌کلیکی سطر خود، نامتان را انتخاب کنید:
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <select
+                value={myStaffId}
+                onChange={(e) => handleSetMyStaff(e.target.value)}
+                className="p-2 rounded-xl border border-purple-300 dark:border-purple-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 shadow-2xs"
+              >
+                <option value="">-- انتخاب نام شما در لیست پرسنل --</option>
+                {staffList.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} ({s.role})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* 5. Full Month Matrix Table */}
@@ -614,55 +1018,85 @@ export const PersonnelMonthlyMatrix: React.FC<PersonnelMonthlyMatrixProps> = ({
                   let swapActionsCount = 0;
                   let overtimeHoursTotal = 0;
 
+                  const isMyRow = staff.id === myStaffId;
+
                   return (
                     <tr
                       key={staff.id}
-                      className="hover:bg-slate-50/80 dark:hover:bg-slate-850/60 transition group"
+                      className={`transition group ${
+                        isMyRow
+                          ? 'bg-purple-50/80 dark:bg-purple-950/40 ring-2 ring-inset ring-purple-500 font-black'
+                          : 'hover:bg-slate-50/80 dark:hover:bg-slate-850/60'
+                      }`}
                     >
-                      {/* Sticky Staff Info with Edit & Delete Controls */}
-                      <td className="sticky right-0 z-10 bg-white dark:bg-slate-900 group-hover:bg-slate-50/95 dark:group-hover:bg-slate-850/95 p-2.5 border-l border-slate-200 dark:border-slate-700">
-                        <div className="flex items-center justify-between gap-1.5">
-                          <div className="truncate flex-1">
-                            <div className="font-black text-slate-900 dark:text-white text-xs flex items-center gap-1.5 truncate">
-                              <span
-                                className="w-2.5 h-2.5 rounded-full shrink-0"
-                                style={{ backgroundColor: group?.color || '#3b82f6' }}
-                              />
-                              <span className="truncate">{staff.name}</span>
-                            </div>
-                            <div className="text-[11px] text-slate-500 truncate mt-0.5">
-                              {staff.role} • گروه {group?.name || 'سازمانی'}
-                            </div>
-                          </div>
+                          {/* Sticky Staff Info with Edit & Delete Controls */}
+                          <td
+                            className={`sticky right-0 z-10 p-2.5 border-l border-slate-200 dark:border-slate-700 transition ${
+                              isMyRow
+                                ? 'bg-purple-100/90 dark:bg-purple-950/90 text-purple-900 dark:text-purple-100'
+                                : 'bg-white dark:bg-slate-900 group-hover:bg-slate-50/95 dark:group-hover:bg-slate-850/95'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-1.5">
+                              <div className="truncate flex-1">
+                                <div className="font-black text-slate-900 dark:text-white text-xs flex items-center gap-1.5 truncate">
+                                  <span
+                                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                                    style={{ backgroundColor: group?.color || '#3b82f6' }}
+                                  />
+                                  <span className="truncate">{staff.name}</span>
+                                  {isMyRow && (
+                                    <span className="px-1.5 py-0.5 rounded-full bg-purple-600 text-white text-[9px] font-black shrink-0">
+                                      ⭐ نوبت من
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                                  {staff.role} • گروه {group?.name || 'سازمانی'}
+                                </div>
+                              </div>
 
-                          {/* Staff Action Buttons (Edit & Delete) */}
-                          <div className="flex items-center gap-1 shrink-0 opacity-80 group-hover:opacity-100 transition">
-                            {onSaveStaff && (
-                              <button
-                                type="button"
-                                onClick={(e) => handleOpenEditStaff(staff, e)}
-                                className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                                title="ویرایش پرسنل"
-                              >
-                                <Edit2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                            {onDeleteStaff && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setDeleteConfirmStaff(staff);
-                                }}
-                                className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                                title="حذف پرسنل"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </td>
+                              {/* Staff Action Buttons (Identity, Edit & Delete) */}
+                              <div className="flex items-center gap-1 shrink-0 opacity-80 group-hover:opacity-100 transition">
+                                <button
+                                  type="button"
+                                  onClick={() => handleSetMyStaff(isMyRow ? '' : staff.id)}
+                                  className={`p-1 rounded-md transition cursor-pointer ${
+                                    isMyRow
+                                      ? 'text-purple-600 bg-purple-200 dark:bg-purple-900'
+                                      : 'text-slate-400 hover:text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950'
+                                  }`}
+                                  title={isMyRow ? 'لغو انتخاب به عنوان هویت من' : 'انتخاب به عنوان هویت من'}
+                                >
+                                  <UserCheck className="w-3.5 h-3.5" />
+                                </button>
+
+                                {onSaveStaff && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => handleOpenEditStaff(staff, e)}
+                                    className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                                    title="ویرایش پرسنل"
+                                  >
+                                    <Edit2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                                {onDeleteStaff && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setDeleteConfirmStaff(staff);
+                                    }}
+                                    className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                                    title="حذف پرسنل"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          </td>
 
                       {/* Daily Cells */}
                       {Array.from({ length: daysInMonth }).map((_, i) => {
@@ -886,6 +1320,54 @@ export const PersonnelMonthlyMatrix: React.FC<PersonnelMonthlyMatrixProps> = ({
                 })
               )}
             </tbody>
+
+            {/* Table Footer: Shift Quorum & Coverage summary per day */}
+            <tfoot className="bg-slate-100/90 dark:bg-slate-850/90 border-t-2 border-slate-300 dark:border-slate-700 font-bold text-xs">
+              <tr>
+                <td className="sticky right-0 z-20 bg-slate-100 dark:bg-slate-850 p-2.5 border-l border-slate-200 dark:border-slate-700 font-black text-slate-800 dark:text-slate-200">
+                  <div className="flex items-center justify-between">
+                    <span>مجموع شیفت / حدنصاب:</span>
+                    <span className="text-[10px] text-slate-500 font-normal">
+                      (کف: {toPersianDigits(minQuorum)})
+                    </span>
+                  </div>
+                </td>
+                {Array.from({ length: daysInMonth }).map((_, i) => {
+                  const d = i + 1;
+                  const cov = dailyCoverage[d];
+                  const total = cov?.totalWorking || 0;
+                  const isUnder = total < minQuorum;
+
+                  return (
+                    <td
+                      key={d}
+                      onClick={() => {
+                        setActiveSelectedDay(d);
+                        setIsDailyDutyModalOpen(true);
+                      }}
+                      className={`p-1 text-center border-l border-slate-200 dark:border-slate-700 font-black text-[11px] cursor-pointer transition select-none ${
+                        isUnder
+                          ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 hover:bg-rose-200'
+                          : 'text-emerald-700 dark:text-emerald-400 hover:bg-slate-200/60'
+                      }`}
+                      title={`روز ${toPersianDigits(d)}: ${toPersianDigits(total)} نفر در شیفت (${toPersianDigits(cov?.dayShift || 0)} روزکار، ${toPersianDigits(cov?.nightShift || 0)} شب‌کار)${isUnder ? ' - ⚠️ کسری حدنصاب' : ''} (کلیک جهت مشاهده لوحه حضور)`}
+                    >
+                      <div className="flex flex-col items-center justify-center">
+                        <span>{toPersianDigits(total)}</span>
+                        {isUnder && (
+                          <span className="text-[9px] text-rose-600 dark:text-rose-400 font-black flex items-center gap-0.5">
+                            <AlertTriangle className="w-2.5 h-2.5 inline" />
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                  );
+                })}
+                <td colSpan={6} className="p-2 text-center text-[11px] text-slate-500 dark:text-slate-400 font-bold">
+                  گزارش تراز نوبت‌کاری
+                </td>
+              </tr>
+            </tfoot>
           </table>
         </div>
       </div>
@@ -907,6 +1389,19 @@ export const PersonnelMonthlyMatrix: React.FC<PersonnelMonthlyMatrixProps> = ({
         onSaveOverride={onSaveOverride}
         onDeleteOverride={onDeleteOverride}
       />
+
+      {/* Daily Duty Attendance Modal */}
+      {isDailyDutyModalOpen && (
+        <DailyDutyAttendanceModal
+          isOpen={isDailyDutyModalOpen}
+          onClose={() => setIsDailyDutyModalOpen(false)}
+          workshops={workshops}
+          staffList={staffList}
+          workshopOverrides={workshopOverrides}
+          rosterConfig={rosterConfig}
+          initialDate={{ year: currentYear, month: currentMonth, day: activeSelectedDay }}
+        />
+      )}
 
       {/* Staff Edit / Create Modal */}
       {isStaffModalOpen && (

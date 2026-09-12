@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -13,6 +13,15 @@ import {
   LayoutGrid,
   Check,
   X,
+  Sun,
+  Moon,
+  Coffee,
+  ArrowRightLeft,
+  Clock,
+  Zap,
+  Calendar,
+  HeartHandshake,
+  Eye,
 } from 'lucide-react';
 import { ShiftProfile, DayOverride } from '../types';
 import {
@@ -139,6 +148,52 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
     month: currentMonth,
     day: 1,
   });
+
+  // Today and Tomorrow shift calculations for tired user hero banner
+  const todayShift = useMemo(() => {
+    return resolveShiftForDate(activeProfile, { year: today.year, month: today.month, day: today.day }, dayOverrides);
+  }, [activeProfile, today, dayOverrides]);
+
+  const tomorrowShift = useMemo(() => {
+    const tomorrowDay = today.day + 1 <= daysInMonth ? today.day + 1 : 1;
+    const tomorrowMonth = today.day + 1 <= daysInMonth ? today.month : (today.month % 12) + 1;
+    const tomorrowYear = (today.day + 1 > daysInMonth && today.month === 12) ? today.year + 1 : today.year;
+    return resolveShiftForDate(activeProfile, { year: tomorrowYear, month: tomorrowMonth, day: tomorrowDay }, dayOverrides);
+  }, [activeProfile, today, daysInMonth, dayOverrides]);
+
+  // Monthly breakdown stats for current selected month
+  const monthStats = useMemo(() => {
+    let dayCount = 0;
+    let nightCount = 0;
+    let eveningCount = 0;
+    let count24h = 0;
+    let offCount = 0;
+    let leaveCount = 0;
+    let overtimeCount = 0;
+
+    for (let d = 1; d <= daysInMonth; d++) {
+      const res = resolveShiftForDate(activeProfile, { year: currentYear, month: currentMonth, day: d }, dayOverrides);
+      if (res.override?.type === 'leave') {
+        leaveCount++;
+      } else if (res.override?.type === 'overtime') {
+        overtimeCount++;
+      } else if (res.isOff) {
+        offCount++;
+      } else if (res.shortCode === 'ر' || res.displayTitle.includes('روز')) {
+        dayCount++;
+      } else if (res.shortCode === 'ش' || res.displayTitle.includes('شب')) {
+        nightCount++;
+      } else if (res.shortCode === 'ع' || res.displayTitle.includes('عصر')) {
+        eveningCount++;
+      } else if (res.shortCode === '۲۴' || res.displayTitle.includes('۲۴')) {
+        count24h++;
+      } else {
+        dayCount++;
+      }
+    }
+
+    return { dayCount, nightCount, eveningCount, count24h, offCount, leaveCount, overtimeCount };
+  }, [activeProfile, currentYear, currentMonth, daysInMonth, dayOverrides]);
 
   return (
     <div className="space-y-4 pb-20">
@@ -374,7 +429,127 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
         )}
       </div>
 
-      {/* 2. Main Graphic Calendar Container */}
+      {/* 2. Fatigue-Friendly Hero Banner: Today's Shift & Next Shift at a Glance */}
+      <div className="bg-gradient-to-l from-slate-900 via-slate-800 to-blue-950 text-white border border-slate-700/60 rounded-3xl p-4 sm:p-5 shadow-md relative overflow-hidden">
+        {/* Subtle decorative glows */}
+        <div className="absolute -top-10 -left-10 w-40 h-40 bg-blue-500/15 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute -bottom-10 -right-10 w-40 h-40 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
+
+        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          {/* Today Shift status */}
+          <div className="flex items-center gap-3.5">
+            <div
+              className="w-14 h-14 rounded-2xl flex items-center justify-center shrink-0 shadow-lg text-white font-black text-xl border border-white/20"
+              style={{ backgroundColor: todayShift.displayColor || '#4f46e5' }}
+            >
+              {todayShift.shortCode === 'ر' ? (
+                <Sun className="w-7 h-7 text-white animate-spin-slow" />
+              ) : todayShift.shortCode === 'ش' ? (
+                <Moon className="w-7 h-7 text-white" />
+              ) : todayShift.isOff ? (
+                <Coffee className="w-7 h-7 text-white" />
+              ) : todayShift.override?.type === 'leave' ? (
+                <span className="text-2xl">✈️</span>
+              ) : (
+                <span>{todayShift.shortCode}</span>
+              )}
+            </div>
+
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-bold text-slate-300">
+                  امروز ({toPersianDigits(today.day)} {MONTH_NAMES_FA[today.month - 1]}):
+                </span>
+                <span
+                  className="px-2.5 py-0.5 rounded-full text-xs font-black shadow-xs"
+                  style={{
+                    backgroundColor: todayShift.displayColor,
+                    color: '#ffffff',
+                  }}
+                >
+                  {todayShift.displayTitle}
+                </span>
+                {todayShift.override && (
+                  <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-400/40 px-2 py-0.5 rounded-md font-bold">
+                    {todayShift.override.type === 'leave'
+                      ? 'مرخصی ثبت‌شده'
+                      : todayShift.override.type === 'swap'
+                      ? 'جابجایی شیفت'
+                      : 'تغییر دستی'}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-3 text-xs text-slate-300 flex-wrap">
+                {todayShift.displayTime ? (
+                  <span className="flex items-center gap-1 font-mono font-bold text-slate-200">
+                    <Clock className="w-3.5 h-3.5 text-sky-400" />
+                    <span>ساعت: {todayShift.displayTime}</span>
+                  </span>
+                ) : (
+                  <span className="text-emerald-400 font-bold flex items-center gap-1">
+                    <Coffee className="w-3.5 h-3.5" />
+                    <span>استراحت کامل / بدون شیفت کاری موظفی</span>
+                  </span>
+                )}
+                <span className="text-slate-400 text-[11px]">
+                  • نوبت فعال: {activeProfile.personName}
+                </span>
+              </div>
+
+              {/* Tomorrow quick preview */}
+              <div className="text-[11px] text-slate-400 pt-0.5 flex items-center gap-1.5">
+                <span className="text-slate-300 font-bold">نوبت فردا:</span>
+                <span className="text-slate-200 font-bold">
+                  {tomorrowShift.displayTitle} {tomorrowShift.displayTime ? `(${tomorrowShift.displayTime})` : ''}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Quick fatigue-friendly actions */}
+          <div className="flex items-center gap-2 flex-wrap border-t md:border-t-0 border-slate-700/60 pt-3 md:pt-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (onNavigateToSwapsTab) {
+                  onNavigateToSwapsTab(activeProfile.id, today.day, today.month, today.year, 'swap');
+                }
+              }}
+              className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs transition flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
+              title="تعویض شیفت امروز با یک همکار"
+            >
+              <ArrowRightLeft className="w-4 h-4" />
+              <span>ثبت جابجایی امروز</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (onNavigateToSwapsTab) {
+                  onNavigateToSwapsTab(activeProfile.id, today.day, today.month, today.year, 'leave');
+                }
+              }}
+              className="px-3 py-2 rounded-xl bg-slate-700/80 hover:bg-slate-700 text-slate-200 hover:text-white font-bold text-xs transition flex items-center gap-1.5 cursor-pointer border border-slate-600"
+              title="ثبت مرخصی ساعتی یا روزانه برای امروز"
+            >
+              <span>✈️</span>
+              <span>مرخصی امروز</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSelectedDayDetails(today.day)}
+              className="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white transition cursor-pointer border border-slate-700"
+              title="مشاهده مشخصات و شیفت سایر همکاران در امروز"
+            >
+              <Eye className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* 3. Main Graphic Calendar Container */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 sm:p-5 shadow-sm space-y-4">
         {/* Navigation Top */}
         <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -406,6 +581,49 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
               برو به امروز ({toPersianDigits(today.day)} {MONTH_NAMES_FA[today.month - 1]})
             </button>
           </div>
+        </div>
+
+        {/* Monthly Breakdown Stats for Tired Worker */}
+        <div className="flex items-center gap-2 flex-wrap bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 text-xs">
+          <span className="font-bold text-slate-600 dark:text-slate-300 text-[11px] px-1">
+            خلاصه شیفت‌های {MONTH_NAMES_FA[currentMonth - 1]}:
+          </span>
+          {monthStats.dayCount > 0 && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-black text-[11px] border border-emerald-200 dark:border-emerald-800/60 shadow-2xs">
+              <Sun className="w-3 h-3 text-emerald-600" />
+              <span>{toPersianDigits(monthStats.dayCount)} روزکار</span>
+            </span>
+          )}
+          {monthStats.nightCount > 0 && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-900 dark:text-blue-200 font-black text-[11px] border border-blue-200 dark:border-blue-800/60 shadow-2xs">
+              <Moon className="w-3 h-3 text-blue-600" />
+              <span>{toPersianDigits(monthStats.nightCount)} شب‌کار</span>
+            </span>
+          )}
+          {monthStats.eveningCount > 0 && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 font-black text-[11px] border border-amber-200 dark:border-amber-800/60 shadow-2xs">
+              <span>{toPersianDigits(monthStats.eveningCount)} عصرکار</span>
+            </span>
+          )}
+          {monthStats.count24h > 0 && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-purple-50 dark:bg-purple-950/60 text-purple-900 dark:text-purple-200 font-black text-[11px] border border-purple-200 dark:border-purple-800/60 shadow-2xs">
+              <span>{toPersianDigits(monthStats.count24h)} نوبت ۲۴س</span>
+            </span>
+          )}
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-cyan-50 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-300 font-black text-[11px] border border-cyan-200 dark:border-cyan-800/60 shadow-2xs">
+            <Coffee className="w-3 h-3 text-cyan-600" />
+            <span>{toPersianDigits(monthStats.offCount)} روز استراحت</span>
+          </span>
+          {monthStats.leaveCount > 0 && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-pink-50 dark:bg-pink-950/60 text-pink-800 dark:text-pink-300 font-black text-[11px] border border-pink-200 dark:border-pink-800/60 shadow-2xs">
+              <span>✈️ {toPersianDigits(monthStats.leaveCount)} مرخصی</span>
+            </span>
+          )}
+          {monthStats.overtimeCount > 0 && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-orange-50 dark:bg-orange-950/60 text-orange-800 dark:text-orange-300 font-black text-[11px] border border-orange-200 dark:border-orange-800/60 shadow-2xs">
+              <span>⚡ {toPersianDigits(monthStats.overtimeCount)} اضافه‌کار</span>
+            </span>
+          )}
         </div>
 
         {/* Calendar Weekday Names */}

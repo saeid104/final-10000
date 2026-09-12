@@ -33,6 +33,7 @@ import {
   getDaysInJalaliMonth,
 } from '../utils/jalali';
 import { getGroupShiftForDate } from '../utils/rosterCalculator';
+import { useModalBackButton } from '../utils/backButtonManager';
 
 interface RosterOverrideModalProps {
   isOpen: boolean;
@@ -67,7 +68,7 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
   onSaveOverride,
   onDeleteOverride,
 }) => {
-  if (!isOpen) return null;
+  useModalBackButton(isOpen, onClose);
 
   // Selected staff state
   const [selectedStaffId, setSelectedStaffId] = useState<string>(
@@ -79,6 +80,8 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
   const [selectedMonth, setSelectedMonth] = useState<number>(initialMonth);
   const [selectedDay, setSelectedDay] = useState<number>(initialDay);
   const [showCalendarGrid, setShowCalendarGrid] = useState<boolean>(false);
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const [isConfirmingDelete, setIsConfirmingDelete] = useState<boolean>(false);
 
   // Synchronize on props change
   useEffect(() => {
@@ -200,8 +203,46 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
     }
   }, [selectedDay, selectedMonth, selectedYear, selectedStaffId, currentOverride, defaultShift, initialOverrideType]);
 
-  // Eligible substitute candidates
-  const availableSubstitutes = allStaff.filter((s) => s.id !== activeStaff?.id);
+  // Eligible substitute candidates enriched with shift status on target date
+  const availableSubstitutesWithMeta = useMemo(() => {
+    return allStaff
+      .filter((s) => s.id !== activeStaff?.id)
+      .map((s) => {
+        const grp = rosterConfig.groups.find((g) => g.id === s.groupId);
+        const scheduled = grp ? getGroupShiftForDate(rosterConfig, grp, targetDate) : 'OFF';
+        const existingOvr = workshopOverrides.find(
+          (o) =>
+            o.staffId === s.id &&
+            Number(o.jalaliYear) === Number(selectedYear) &&
+            Number(o.jalaliMonth) === Number(selectedMonth) &&
+            Number(o.jalaliDay) === Number(selectedDay)
+        );
+        const effectiveShift: GroupShiftKind = existingOvr
+          ? existingOvr.type === 'swap' && existingOvr.swapShiftKind
+            ? existingOvr.swapShiftKind
+            : existingOvr.type === 'leave'
+            ? 'OFF'
+            : existingOvr.type === 'repair' && existingOvr.repairShiftKind
+            ? existingOvr.repairShiftKind
+            : scheduled
+          : scheduled;
+        const isOff = effectiveShift === 'OFF';
+        return {
+          ...s,
+          scheduledShift: scheduled,
+          effectiveShift,
+          isOff,
+        };
+      })
+      .sort((a, b) => {
+        // Prioritize colleagues who are OFF/Resting on this day so they can substitute!
+        if (a.isOff && !b.isOff) return -1;
+        if (!a.isOff && b.isOff) return 1;
+        return a.name.localeCompare(b.name, 'fa');
+      });
+  }, [allStaff, activeStaff?.id, rosterConfig, targetDate, workshopOverrides, selectedYear, selectedMonth, selectedDay]);
+
+  const availableSubstitutes = availableSubstitutesWithMeta;
 
   // Substitute details
   const selectedSubstituteStaff = availableSubstitutes.find((s) => s.id === swapWithStaffId);
@@ -270,7 +311,11 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
 
   // Handler: Save
   const handleSave = () => {
-    if (!activeStaff) return;
+    setValidationError(null);
+    if (!activeStaff) {
+      setValidationError('لطفاً ابتدا پرسنل مورد نظر را انتخاب نمایید.');
+      return;
+    }
     const overrideId = currentOverride
       ? currentOverride.id
       : `ov-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`;
@@ -280,7 +325,7 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
 
     if (overrideType === 'swap') {
       if (hasSwapSubstitute && !swapWithStaffId) {
-        alert('لطفاً همکار جانشین را برای جابه‌جایی نوبت انتخاب نمایید.');
+        setValidationError('لطفاً همکار جانشین را برای جابه‌جایی نوبت انتخاب نمایید.');
         return;
       }
 
@@ -412,15 +457,13 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
 
   const handleDelete = () => {
     if (!currentOverride) return;
-    if (confirm('آیا از حذف این تغییر و بازگشت پرسنل به نوبت‌کاری عادی اطمینان دارید؟')) {
-      onDeleteOverride(currentOverride.id, currentOverride.linkedOverrideId);
-      onClose();
-    }
+    onDeleteOverride(currentOverride.id, currentOverride.linkedOverrideId);
+    onClose();
   };
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-2 sm:p-4 bg-black/70 backdrop-blur-xs animate-in fade-in overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-2 sm:p-4 bg-black/75 backdrop-blur-xs animate-in fade-in overflow-y-auto"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -472,8 +515,24 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
 
         {/* Scrollable Body - Contained within modal */}
         <div className="p-4 sm:p-5 overflow-y-auto flex-1 space-y-4">
+          {/* Validation Error Banner */}
+          {validationError && (
+            <div className="p-3 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded-2xl flex items-center justify-between gap-2 text-xs text-rose-700 dark:text-rose-300 font-bold animate-in fade-in">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                <span>{validationError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setValidationError(null)}
+                className="p-1 text-rose-500 hover:text-rose-700 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
 
-        {/* 1. Personnel Selector Row */}
+          {/* 1. Personnel Selector Row */}
         <div className="bg-slate-50 dark:bg-slate-850 p-3 rounded-2xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2 flex-1">
             <User className="w-4 h-4 text-purple-600 shrink-0" />
@@ -790,9 +849,12 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
                     {availableSubstitutes.map((s) => {
                       const ws = workshops.find((w) => w.id === s.workshopId);
                       const grp = rosterConfig.groups.find((g) => g.id === s.groupId);
+                      const shiftName = s.isOff
+                        ? '🟢 استراحت (آزاد جهت جابه‌جایی)'
+                        : `⚪ مشغول: ${getShiftLabel(s.effectiveShift).split('(')[0].trim()}`;
                       return (
                         <option key={s.id} value={s.id}>
-                          {s.name} ({s.role}) - گروه {grp?.name || 'نامشخص'} - {ws?.name?.split('(')[0] || 'کارگاه'}
+                          {shiftName} | {s.name} ({s.role}) - گروه {grp?.name || 'نامشخص'} - {ws?.name?.split('(')[0] || 'کارگاه'}
                         </option>
                       );
                     })}
@@ -990,11 +1052,18 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
                     className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100"
                   >
                     <option value="">-- انتخاب همکار جانشین --</option>
-                    {availableSubstitutes.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} ({s.role})
-                      </option>
-                    ))}
+                    {availableSubstitutes.map((s) => {
+                      const ws = workshops.find((w) => w.id === s.workshopId);
+                      const grp = rosterConfig.groups.find((g) => g.id === s.groupId);
+                      const shiftName = s.isOff
+                        ? '🟢 استراحت (آماده جانشینی)'
+                        : `⚪ مشغول: ${getShiftLabel(s.effectiveShift).split('(')[0].trim()}`;
+                      return (
+                        <option key={s.id} value={s.id}>
+                          {shiftName} | {s.name} ({s.role}) - گروه {grp?.name || 'نامشخص'} - {ws?.name?.split('(')[0] || 'کارگاه'}
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
               )}
@@ -1046,26 +1115,65 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
                 <span>نوع عملیات تعمیرات و نگهداری برای این روز:</span>
               </label>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {[
-                  { id: 'overhaul', label: 'اورهال و شات‌دان' },
-                  { id: 'preventive', label: 'تعمیرات دوره‌ای (PM)' },
-                  { id: 'emergency', label: 'تعمیرات اضطراری (EM)' },
-                  { id: 'on_call', label: 'کشیک و آماده‌باش' },
-                ].map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setRepairType(item.id as any)}
-                    className={`p-2.5 rounded-xl text-xs font-bold transition cursor-pointer border text-center ${
-                      repairType === item.id
-                        ? 'bg-teal-600 text-white border-teal-700 font-black shadow-xs ring-2 ring-teal-400/40'
-                        : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-teal-50/60 dark:hover:bg-teal-950/40'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
+                  {
+                    id: 'overhaul',
+                    title: 'اورهال و شات‌دان (Major Overhaul)',
+                    desc: 'تعمیرات اساسی و نوسازی کلی خط تولید یا تجهیزات سنگین با توقف برنامه‌ریزی‌شده',
+                    badge: 'شات‌دان کامل',
+                  },
+                  {
+                    id: 'preventive',
+                    title: 'تعمیرات دوره‌ای (PM)',
+                    desc: 'سرویس‌های روتین، روغن‌کاری، کالیبراسیون و آچارکشی پیشگیرانه تجهیزات',
+                    badge: 'سرویس دوره‌ای',
+                  },
+                  {
+                    id: 'emergency',
+                    title: 'تعمیرات اضطراری (EM)',
+                    desc: 'رفع خرابی ناگهانی، توقف پیش‌بینی‌نشده، نشتی بحرانی یا نقص فنی غیرمنتظره',
+                    badge: 'فوری و بحرانی',
+                  },
+                  {
+                    id: 'on_call',
+                    title: 'کشیک و آماده‌باش (On-Call)',
+                    desc: 'حضور در محل یا آماده‌باش آنکال جهت پاسخگویی به فراخوان فوری خارج از نوبت',
+                    badge: 'آماده‌باش',
+                  },
+                ].map((item) => {
+                  const isSelected = repairType === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setRepairType(item.id as any)}
+                      className={`p-3 rounded-2xl text-right transition cursor-pointer border flex flex-col justify-between gap-1.5 ${
+                        isSelected
+                          ? 'bg-teal-600 text-white border-teal-700 shadow-sm ring-2 ring-teal-400/50'
+                          : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-teal-50/60 dark:hover:bg-teal-950/40'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`text-xs font-black ${isSelected ? 'text-white' : 'text-slate-900 dark:text-white'}`}>
+                          {item.title}
+                        </span>
+                        <span
+                          className={`text-[10px] px-2 py-0.5 rounded-md font-bold shrink-0 ${
+                            isSelected
+                              ? 'bg-teal-700 text-teal-100'
+                              : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          {item.badge}
+                        </span>
+                      </div>
+                      <p className={`text-[11px] leading-relaxed ${isSelected ? 'text-teal-100' : 'text-slate-500 dark:text-slate-400'}`}>
+                        {item.desc}
+                      </p>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -1138,14 +1246,34 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
         {/* Modal Actions - Sticky Footer */}
         <div className="p-3.5 sm:p-4 border-t border-slate-100 dark:border-slate-800 shrink-0 bg-slate-50 dark:bg-slate-900 flex items-center justify-between z-10">
           {currentOverride ? (
-            <button
-              type="button"
-              onClick={handleDelete}
-              className="px-3 py-2 rounded-xl text-xs font-black text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer flex items-center gap-1"
-            >
-              <Trash2 className="w-4 h-4" />
-              <span>حذف تغییر</span>
-            </button>
+            isConfirmingDelete ? (
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-rose-600 font-black">مطمئنید؟</span>
+                <button
+                  type="button"
+                  onClick={handleDelete}
+                  className="px-2.5 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-black hover:bg-rose-700 cursor-pointer"
+                >
+                  بله، حذف شود
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsConfirmingDelete(false)}
+                  className="px-2 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer"
+                >
+                  انصراف
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setIsConfirmingDelete(true)}
+                className="px-3 py-2 rounded-xl text-xs font-black text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer flex items-center gap-1"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>حذف تغییر</span>
+              </button>
+            )
           ) : (
             <div />
           )}

@@ -55,13 +55,16 @@ export function toEnglishDigits(input: string | number | null | undefined): stri
 }
 
 export function gregorianToJalali(gy: number, gm: number, gd: number): JalaliDateObj {
+  const gYear = Math.floor(Number(gy));
+  const gMonth = Math.floor(Number(gm));
+  const gDay = Math.floor(Number(gd));
   const gDaysInMonth = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-  const isLeap = (gy % 4 === 0 && gy % 100 !== 0) || gy % 400 === 0;
+  const isLeap = (gYear % 4 === 0 && gYear % 100 !== 0) || gYear % 400 === 0;
   if (isLeap) gDaysInMonth[1] = 29;
 
-  let g_y = gy - 1600;
-  let g_m = gm - 1;
-  let g_d = gd - 1;
+  let g_y = gYear - 1600;
+  let g_m = gMonth - 1;
+  let g_d = gDay - 1;
 
   let g_day_no =
     365 * g_y +
@@ -100,9 +103,13 @@ export function gregorianToJalali(gy: number, gm: number, gd: number): JalaliDat
 }
 
 export function jalaliToGregorian(jy: number, jm: number, jd: number): Date {
-  let j_y = jy - 979;
-  let j_m = jm - 1;
-  let j_d = jd - 1;
+  const jYear = Math.floor(Number(jy));
+  const jMonth = Math.floor(Number(jm));
+  const jDay = Math.floor(Number(jd));
+
+  let j_y = jYear - 979;
+  let j_m = jMonth - 1;
+  let j_d = jDay - 1;
 
   let j_day_no =
     365 * j_y + Math.floor(j_y / 33) * 8 + Math.floor(((j_y % 33) + 3) / 4);

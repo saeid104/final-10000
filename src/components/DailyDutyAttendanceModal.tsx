@@ -130,12 +130,19 @@ export const DailyDutyAttendanceModal: React.FC<DailyDutyAttendanceModalProps> =
           rosterConfig
         );
 
+        const meta = getShiftKindMeta(att.scheduledShiftKind);
         const kindLabel =
           att.scheduledShiftKind === 'DAY_12H'
-            ? '☀️ روزکار'
+            ? '☀️ روزکار (۱۲ ساعته)'
             : att.scheduledShiftKind === 'NIGHT_12H'
-            ? '🌙 شب‌کار'
-            : '🏖️ استراحت';
+            ? '🌙 شب‌کار (۱۲ ساعته)'
+            : att.scheduledShiftKind === 'SHIFT_24H'
+            ? '⏰ شیفت ۲۴ ساعته'
+            : att.scheduledShiftKind === 'EVENING_8H'
+            ? '🌇 عصرکار (۸ ساعته)'
+            : att.scheduledShiftKind === 'OFF'
+            ? '🏖️ استراحت / آف'
+            : meta?.label || 'شیفت کاری';
 
         text += `🔹 ${g.name} (${kindLabel}):\n`;
         if (att.workingStaff.length > 0) {
@@ -326,6 +333,8 @@ export const DailyDutyAttendanceModal: React.FC<DailyDutyAttendanceModalProps> =
 
                     const isDay = att.scheduledShiftKind === 'DAY_12H';
                     const isNight = att.scheduledShiftKind === 'NIGHT_12H';
+                    const is24h = att.scheduledShiftKind === 'SHIFT_24H';
+                    const isEvening = att.scheduledShiftKind === 'EVENING_8H';
                     const isOff = att.scheduledShiftKind === 'OFF';
 
                     return (
@@ -336,6 +345,10 @@ export const DailyDutyAttendanceModal: React.FC<DailyDutyAttendanceModalProps> =
                             ? 'border-amber-300 dark:border-amber-700 bg-amber-50/40 dark:bg-amber-950/20'
                             : isNight
                             ? 'border-indigo-300 dark:border-indigo-700 bg-indigo-50/40 dark:bg-indigo-950/20'
+                            : is24h
+                            ? 'border-purple-300 dark:border-purple-700 bg-purple-50/40 dark:bg-purple-950/20'
+                            : isEvening
+                            ? 'border-cyan-300 dark:border-cyan-700 bg-cyan-50/40 dark:bg-cyan-950/20'
                             : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50'
                         } print:border-black print:bg-transparent`}
                       >
@@ -357,6 +370,10 @@ export const DailyDutyAttendanceModal: React.FC<DailyDutyAttendanceModalProps> =
                                 ? 'bg-amber-100 text-amber-900 dark:bg-amber-900 dark:text-amber-200'
                                 : isNight
                                 ? 'bg-indigo-100 text-indigo-900 dark:bg-indigo-900 dark:text-indigo-200'
+                                : is24h
+                                ? 'bg-purple-100 text-purple-900 dark:bg-purple-900 dark:text-purple-200'
+                                : isEvening
+                                ? 'bg-cyan-100 text-cyan-900 dark:bg-cyan-900 dark:text-cyan-200'
                                 : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
                             }`}
                           >
@@ -370,10 +387,25 @@ export const DailyDutyAttendanceModal: React.FC<DailyDutyAttendanceModalProps> =
                                 <Moon className="w-3 h-3 text-indigo-600" />
                                 <span>🌙 شیفت شب‌کار</span>
                               </>
-                            ) : (
+                            ) : is24h ? (
+                              <>
+                                <Clock className="w-3 h-3 text-purple-600" />
+                                <span>⏰ شیفت ۲۴ ساعته</span>
+                              </>
+                            ) : isEvening ? (
+                              <>
+                                <Sun className="w-3 h-3 text-cyan-600" />
+                                <span>🌇 عصرکار (۸ ساعته)</span>
+                              </>
+                            ) : isOff ? (
                               <>
                                 <Palmtree className="w-3 h-3 text-emerald-600" />
                                 <span>🏖️ استراحت / آف</span>
+                              </>
+                            ) : (
+                              <>
+                                <CheckCircle2 className="w-3 h-3 text-blue-600" />
+                                <span>شیفت کاری</span>
                               </>
                             )}
                           </span>

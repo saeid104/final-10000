@@ -295,23 +295,64 @@ export const DayShiftPreviewModal: React.FC<DayShiftPreviewModalProps> = ({
         <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2 flex-wrap">
             {onNavigateToSwaps && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onNavigateToSwaps(
-                    activeProfile.id,
-                    day,
-                    month,
-                    year,
-                    hasOverride && resolved.override?.type === 'leave' ? 'leave' : 'swap'
-                  );
-                }}
-                className="px-3.5 py-2 text-xs font-bold text-amber-950 dark:text-amber-200 bg-amber-400 hover:bg-amber-500 rounded-xl transition flex items-center gap-1.5 cursor-pointer shadow-xs"
-              >
-                <ArrowRightLeft className="w-4 h-4 text-amber-950 dark:text-amber-900" />
-                <span>{hasOverride ? 'مدیریت جابجایی / مرخصی این روز' : 'ثبت جابجایی یا مرخصی برای این روز'}</span>
-              </button>
+              hasOverride ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onNavigateToSwaps(
+                      activeProfile.id,
+                      day,
+                      month,
+                      year,
+                      (resolved.override?.type as any) || 'swap'
+                    );
+                  }}
+                  className="px-3.5 py-2 text-xs font-black text-amber-950 dark:text-amber-200 bg-amber-400 hover:bg-amber-500 rounded-xl transition flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
+                >
+                  <ArrowRightLeft className="w-4 h-4" />
+                  <span>مدیریت و ویرایش این تغییر</span>
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onNavigateToSwaps(activeProfile.id, day, month, year, 'swap');
+                    }}
+                    className="px-3 py-2 text-xs font-black text-amber-950 dark:text-amber-200 bg-amber-400 hover:bg-amber-500 rounded-xl transition flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
+                    title="تعویض دوطرفه شیفت با یک همکار"
+                  >
+                    <ArrowRightLeft className="w-3.5 h-3.5" />
+                    <span>🔄 ثبت جابجایی</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onNavigateToSwaps(activeProfile.id, day, month, year, 'leave');
+                    }}
+                    className="px-3 py-2 text-xs font-black text-pink-900 dark:text-pink-200 bg-pink-100 dark:bg-pink-950/80 hover:bg-pink-200 dark:hover:bg-pink-900 rounded-xl transition flex items-center gap-1.5 cursor-pointer border border-pink-300 dark:border-pink-800 active:scale-95"
+                    title="ثبت مرخصی روزانه یا ساعتی"
+                  >
+                    <span>✈️ ثبت مرخصی</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onNavigateToSwaps(activeProfile.id, day, month, year, 'overtime');
+                    }}
+                    className="px-3 py-2 text-xs font-black text-orange-900 dark:text-orange-200 bg-orange-100 dark:bg-orange-950/80 hover:bg-orange-200 dark:hover:bg-orange-900 rounded-xl transition flex items-center gap-1.5 cursor-pointer border border-orange-300 dark:border-orange-800 active:scale-95"
+                    title="ثبت اضافه‌کاری شیفت"
+                  >
+                    <span>⚡ اضافه‌کار</span>
+                  </button>
+                </>
+              )
             )}
 
             {onNavigateToRoster && (

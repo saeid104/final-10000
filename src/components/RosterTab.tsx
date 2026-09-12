@@ -23,6 +23,7 @@ import {
   Plus,
   Edit3,
   Crown,
+  ClipboardList,
 } from 'lucide-react';
 import {
   GroupRosterConfig,
@@ -39,6 +40,7 @@ import { OfficialMonthlyShiftReport } from './OfficialMonthlyShiftReport';
 import { PersonnelIndividualReport } from './PersonnelIndividualReport';
 import { RosterOverrideModal } from './RosterOverrideModal';
 import { VipUpgradeModal } from './VipUpgradeModal';
+import { DailyDutyAttendanceModal } from './DailyDutyAttendanceModal';
 
 const STORAGE_WORKSHOPS_KEY = 'shiftyar_workshops_list';
 const STORAGE_STAFF_KEY = 'shiftyar_workshop_staff_list';
@@ -177,6 +179,7 @@ export const RosterTab: React.FC<RosterTabProps> = ({
 
   // Official Report Modal state
   const [isOfficialReportModalOpen, setIsOfficialReportModalOpen] = useState(false);
+  const [isDailyDutyModalOpen, setIsDailyDutyModalOpen] = useState(false);
 
   // VIP / License state
   const [licenseInfo, setLicenseInfo] = useState<LicenseInfo>(getLicenseInfo());
@@ -292,13 +295,38 @@ export const RosterTab: React.FC<RosterTabProps> = ({
   };
 
   const handleDeleteOverride = (overrideId: string, linkedOverrideId?: string) => {
-    setWorkshopOverrides((prev) =>
-      prev.filter(
-        (o) =>
-          o.id !== overrideId &&
-          (!linkedOverrideId || (o.id !== linkedOverrideId && o.linkedOverrideId !== overrideId))
-      )
-    );
+    setWorkshopOverrides((prev) => {
+      const target = prev.find((o) => o.id === overrideId);
+      const partnerId = linkedOverrideId || target?.linkedOverrideId;
+
+      return prev.filter((o) => {
+        // Drop the target itself
+        if (o.id === overrideId) return false;
+        // Drop if it matches partnerId directly
+        if (partnerId && o.id === partnerId) return false;
+        // Drop if this override explicitly points to overrideId as its linked partner
+        if (o.linkedOverrideId === overrideId) return false;
+        // Drop if it points to partnerId
+        if (partnerId && o.linkedOverrideId === partnerId) return false;
+        // Fallback safety: if target was a swap/leave with partner on same date
+        if (
+          target &&
+          Number(target.jalaliYear) === Number(o.jalaliYear) &&
+          Number(target.jalaliMonth) === Number(o.jalaliMonth) &&
+          Number(target.jalaliDay) === Number(o.jalaliDay)
+        ) {
+          const partnerStaffId = target.swapWithStaffId || target.substituteStaffId;
+          if (
+            partnerStaffId &&
+            o.staffId === partnerStaffId &&
+            (o.swapWithStaffId === target.staffId || o.linkedOverrideId === target.id)
+          ) {
+            return false;
+          }
+        }
+        return true;
+      });
+    });
   };
 
   // Month navigation
@@ -447,6 +475,16 @@ export const RosterTab: React.FC<RosterTabProps> = ({
               >
                 <FileSpreadsheet className="w-3.5 h-3.5" />
                 <span>سامانه صدور گزارش و کارنامه</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsDailyDutyModalOpen(true)}
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl font-black transition cursor-pointer bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-900 shadow-2xs"
+                title="مشاهده لوحه حضور و غیاب شیفت امروز (حراست و نگهبانی)"
+              >
+                <ClipboardList className="w-3.5 h-3.5 text-blue-600" />
+                <span>لوحه حضور نگهبانی (امروز)</span>
               </button>
             </div>
 
@@ -1272,6 +1310,19 @@ export const RosterTab: React.FC<RosterTabProps> = ({
         reasonMessage={vipReason}
         onLicenseChanged={() => setLicenseInfo(getLicenseInfo())}
       />
+
+      {/* Daily Duty Attendance Modal (Guardhouse / Shift Roster) */}
+      {isDailyDutyModalOpen && (
+        <DailyDutyAttendanceModal
+          isOpen={isDailyDutyModalOpen}
+          onClose={() => setIsDailyDutyModalOpen(false)}
+          workshops={workshops}
+          staffList={staffList}
+          workshopOverrides={workshopOverrides}
+          rosterConfig={config}
+          initialDate={today}
+        />
+      )}
     </div>
   );
 };

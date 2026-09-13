@@ -58,53 +58,65 @@ export const DayShiftPreviewModal: React.FC<DayShiftPreviewModalProps> = ({
 }) => {
   useModalBackButton(isOpen, onClose);
 
-  if (!isOpen) return null;
+  if (!isOpen || !activeProfile) return null;
 
-  const targetDate = { year, month, day };
+  const targetDate = {
+    year: Number(year) || 1404,
+    month: Math.max(1, Math.min(12, Number(month) || 1)),
+    day: Math.max(1, Math.min(31, Number(day) || 1)),
+  };
   const weekdayIdx = getWeekdayIndex(targetDate);
-  const weekdayName = WEEKDAY_NAMES_FA[weekdayIdx];
-  const holiday = getHolidayForDay(month, day, year);
-  const event = getEventForDay(month, day, year);
+  const weekdayName = WEEKDAY_NAMES_FA[weekdayIdx] || 'روز';
+  const holiday = getHolidayForDay(targetDate.month, targetDate.day, targetDate.year);
+  const event = getEventForDay(targetDate.month, targetDate.day, targetDate.year);
 
   // Resolved shift for active profile
   const resolved = resolveShiftForDate(activeProfile, targetDate, dayOverrides);
-  const patternSummary = getPatternSummaryLabel(activeProfile.patternSteps);
+  const patternSummary = getPatternSummaryLabel(activeProfile?.patternSteps);
   const hasOverride = !!resolved.override;
 
   // Other colleagues / shift pairs
-  const otherProfiles = allProfiles.filter((p) => p.id !== activeProfile.id);
+  const otherProfiles = (allProfiles || []).filter((p) => p && p.id !== activeProfile.id);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/65 backdrop-blur-sm animate-in fade-in">
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-lg w-full shadow-2xl overflow-hidden my-4 text-right animate-in zoom-in-95">
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900">
-          <div className="flex items-center gap-2.5">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-black/75 backdrop-blur-sm animate-in fade-in overflow-y-auto"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl max-w-lg w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2.5rem)] shadow-2xl overflow-hidden my-auto text-right animate-in zoom-in-95 flex flex-col text-slate-800 dark:text-slate-100"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header - Sticky & shrink-0 (Always Visible) */}
+        <div className="shrink-0 flex items-center justify-between px-4 sm:px-5 py-3 sm:py-3.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/95 dark:bg-slate-900/95 sticky top-0 z-20">
+          <div className="flex items-center gap-2.5 min-w-0">
             <div
-              className="w-10 h-10 rounded-2xl flex items-center justify-center font-bold text-white shadow-xs"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl flex items-center justify-center font-bold text-white shadow-xs shrink-0"
               style={{ backgroundColor: activeProfile.color || '#1e3a8a' }}
             >
-              <Calendar className="w-5 h-5" />
+              <Calendar className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
-            <div>
-              <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
-                {weekdayName} {toPersianDigits(day)} {MONTH_NAMES_FA[month - 1]} {toPersianDigits(year)}
+            <div className="min-w-0">
+              <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate">
+                {weekdayName} {toPersianDigits(targetDate.day)} {MONTH_NAMES_FA[targetDate.month - 1]} {toPersianDigits(targetDate.year)}
               </h3>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                استعلام نوبت‌کاری {activeProfile.personName} ({activeProfile.companyName || activeProfile.name})
+              <p className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                استعلام نوبت‌کاری {activeProfile.personName || activeProfile.name}
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+            className="p-1.5 sm:p-2 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded-xl hover:bg-slate-200/60 dark:hover:bg-slate-800 transition cursor-pointer shrink-0"
             title="بستن پنجره"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="p-5 space-y-4 max-h-[80vh] overflow-y-auto text-xs">
+        {/* Scrollable Body - flex-1 min-h-0 so it scrolls smoothly inside without pushing header/footer out */}
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-3.5 text-xs overscroll-contain">
           {/* Iranian Holiday / Event Notice */}
           {holiday ? (
             <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 flex items-center gap-2.5 text-rose-800 dark:text-rose-300">
@@ -217,6 +229,8 @@ export const DayShiftPreviewModal: React.FC<DayShiftPreviewModalProps> = ({
                 {otherProfiles.map((colleague) => {
                   const colResolved = resolveShiftForDate(colleague, targetDate, dayOverrides);
                   const colHasOverride = !!colResolved.override;
+                  const cName = colleague.personName || colleague.name || 'همکار';
+                  const cInitial = cName.trim().charAt(0) || 'ه';
 
                   return (
                     <div
@@ -233,11 +247,11 @@ export const DayShiftPreviewModal: React.FC<DayShiftPreviewModalProps> = ({
                           className="w-8 h-8 rounded-xl flex items-center justify-center font-bold text-white text-xs shrink-0 shadow-xs"
                           style={{ backgroundColor: colleague.color || '#3b82f6' }}
                         >
-                          {(colleague.personName || colleague.name).charAt(0)}
+                          {cInitial}
                         </div>
                         <div className="min-w-0">
                           <div className="font-bold text-slate-800 dark:text-slate-200 truncate text-xs flex items-center gap-1.5">
-                            <span>{colleague.personName || colleague.name}</span>
+                            <span>{cName}</span>
                             {colHasOverride && (
                               <span className="bg-amber-500 text-white font-black text-[9px] px-1.5 py-0.5 rounded-md shrink-0">
                                 {colResolved.override?.type === 'leave'
@@ -291,9 +305,9 @@ export const DayShiftPreviewModal: React.FC<DayShiftPreviewModalProps> = ({
           </div>
         </div>
 
-        {/* Footer */}
-        <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-2 flex-wrap">
+        {/* Footer - Sticky & shrink-0 (Always Visible at bottom) */}
+        <div className="shrink-0 p-3 sm:p-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/95 dark:bg-slate-900/95 sticky bottom-0 z-20 flex items-center justify-between gap-2 flex-wrap sm:flex-nowrap">
+          <div className="flex items-center gap-1.5 flex-wrap min-w-0">
             {onNavigateToSwaps && (
               hasOverride ? (
                 <button
@@ -302,15 +316,15 @@ export const DayShiftPreviewModal: React.FC<DayShiftPreviewModalProps> = ({
                     onClose();
                     onNavigateToSwaps(
                       activeProfile.id,
-                      day,
-                      month,
-                      year,
+                      targetDate.day,
+                      targetDate.month,
+                      targetDate.year,
                       (resolved.override?.type as any) || 'swap'
                     );
                   }}
-                  className="px-3.5 py-2 text-xs font-black text-amber-950 dark:text-amber-200 bg-amber-400 hover:bg-amber-500 rounded-xl transition flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
+                  className="px-3 py-2 text-xs font-black text-amber-950 dark:text-amber-200 bg-amber-400 hover:bg-amber-500 rounded-xl transition flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
                 >
-                  <ArrowRightLeft className="w-4 h-4" />
+                  <ArrowRightLeft className="w-3.5 h-3.5" />
                   <span>مدیریت و ویرایش این تغییر</span>
                 </button>
               ) : (
@@ -319,9 +333,9 @@ export const DayShiftPreviewModal: React.FC<DayShiftPreviewModalProps> = ({
                     type="button"
                     onClick={() => {
                       onClose();
-                      onNavigateToSwaps(activeProfile.id, day, month, year, 'swap');
+                      onNavigateToSwaps(activeProfile.id, targetDate.day, targetDate.month, targetDate.year, 'swap');
                     }}
-                    className="px-3 py-2 text-xs font-black text-amber-950 dark:text-amber-200 bg-amber-400 hover:bg-amber-500 rounded-xl transition flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
+                    className="px-2.5 sm:px-3 py-1.5 sm:py-2 text-[11px] sm:text-xs font-black text-amber-950 dark:text-amber-200 bg-amber-400 hover:bg-amber-500 rounded-xl transition flex items-center gap-1 cursor-pointer shadow-xs active:scale-95"
                     title="تعویض دوطرفه شیفت با یک همکار"
                   >
                     <ArrowRightLeft className="w-3.5 h-3.5" />
@@ -332,21 +346,21 @@ export const DayShiftPreviewModal: React.FC<DayShiftPreviewModalProps> = ({
                     type="button"
                     onClick={() => {
                       onClose();
-                      onNavigateToSwaps(activeProfile.id, day, month, year, 'leave');
+                      onNavigateToSwaps(activeProfile.id, targetDate.day, targetDate.month, targetDate.year, 'leave');
                     }}
-                    className="px-3 py-2 text-xs font-black text-pink-900 dark:text-pink-200 bg-pink-100 dark:bg-pink-950/80 hover:bg-pink-200 dark:hover:bg-pink-900 rounded-xl transition flex items-center gap-1.5 cursor-pointer border border-pink-300 dark:border-pink-800 active:scale-95"
+                    className="px-2.5 sm:px-3 py-1.5 sm:py-2 text-[11px] sm:text-xs font-black text-pink-900 dark:text-pink-200 bg-pink-100 dark:bg-pink-950/80 hover:bg-pink-200 dark:hover:bg-pink-900 rounded-xl transition flex items-center gap-1 cursor-pointer border border-pink-300 dark:border-pink-800 active:scale-95"
                     title="ثبت مرخصی روزانه یا ساعتی"
                   >
-                    <span>✈️ ثبت مرخصی</span>
+                    <span>✈️ مرخصی</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => {
                       onClose();
-                      onNavigateToSwaps(activeProfile.id, day, month, year, 'overtime');
+                      onNavigateToSwaps(activeProfile.id, targetDate.day, targetDate.month, targetDate.year, 'overtime');
                     }}
-                    className="px-3 py-2 text-xs font-black text-orange-900 dark:text-orange-200 bg-orange-100 dark:bg-orange-950/80 hover:bg-orange-200 dark:hover:bg-orange-900 rounded-xl transition flex items-center gap-1.5 cursor-pointer border border-orange-300 dark:border-orange-800 active:scale-95"
+                    className="px-2.5 sm:px-3 py-1.5 sm:py-2 text-[11px] sm:text-xs font-black text-orange-900 dark:text-orange-200 bg-orange-100 dark:bg-orange-950/80 hover:bg-orange-200 dark:hover:bg-orange-900 rounded-xl transition flex items-center gap-1 cursor-pointer border border-orange-300 dark:border-orange-800 active:scale-95"
                     title="ثبت اضافه‌کاری شیفت"
                   >
                     <span>⚡ اضافه‌کار</span>
@@ -359,10 +373,10 @@ export const DayShiftPreviewModal: React.FC<DayShiftPreviewModalProps> = ({
               <button
                 type="button"
                 onClick={onNavigateToRoster}
-                className="px-3 py-2 text-xs font-bold text-sky-900 dark:text-sky-200 bg-sky-100 dark:bg-sky-950/80 hover:bg-sky-200 dark:hover:bg-sky-900 rounded-xl transition flex items-center gap-1.5 cursor-pointer"
+                className="hidden sm:flex px-2.5 py-1.5 text-[11px] font-bold text-sky-900 dark:text-sky-200 bg-sky-100 dark:bg-sky-950/80 hover:bg-sky-200 dark:hover:bg-sky-900 rounded-xl transition items-center gap-1 cursor-pointer"
               >
-                <Building2 className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                <span>استعلام سایر کارگاه‌ها</span>
+                <Building2 className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                <span>سایر کارگاه‌ها</span>
               </button>
             )}
           </div>
@@ -370,7 +384,7 @@ export const DayShiftPreviewModal: React.FC<DayShiftPreviewModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-6 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 rounded-xl transition cursor-pointer"
+            className="px-4 sm:px-5 py-1.5 sm:py-2 text-xs font-bold text-slate-700 dark:text-slate-200 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 rounded-xl transition cursor-pointer shrink-0 mr-auto"
           >
             بستن
           </button>

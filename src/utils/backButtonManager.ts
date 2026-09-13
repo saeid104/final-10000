@@ -57,10 +57,12 @@ export function useModalBackButton(isOpen: boolean, onClose: () => void) {
       unregister();
       // If modal was closed via UI click (not by hardware back button),
       // we need to safely sync history state without triggering tab step-back
-      if (!isClosedByPopState && window.history.state?.modalId === modalId) {
-        programmaticBackCount++;
+      if (!isClosedByPopState) {
         try {
-          window.history.back();
+          if (typeof window !== 'undefined' && window.history?.state?.modalId === modalId) {
+            programmaticBackCount++;
+            window.history.back();
+          }
         } catch {
           programmaticBackCount = Math.max(0, programmaticBackCount - 1);
         }

@@ -116,7 +116,11 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
   // Modals state
   const [isPatternModalOpen, setIsPatternModalOpen] = useState(false);
   const [editingProfile, setEditingProfile] = useState<ShiftProfile | null>(null);
-  const [selectedDayDetails, setSelectedDayDetails] = useState<number | null>(null);
+  const [selectedDayDetails, setSelectedDayDetails] = useState<{
+    day: number;
+    month: number;
+    year: number;
+  } | null>(null);
 
   const activeProfile =
     profiles.find((p) => p.id === activeProfileId) || profiles[0];
@@ -539,7 +543,13 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
 
             <button
               type="button"
-              onClick={() => setSelectedDayDetails(today.day)}
+              onClick={() =>
+                setSelectedDayDetails({
+                  day: today.day,
+                  month: today.month,
+                  year: today.year,
+                })
+              }
               className="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white transition cursor-pointer border border-slate-700"
               title="مشاهده مشخصات و شیفت سایر همکاران در امروز"
             >
@@ -741,7 +751,13 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
             return (
               <button
                 key={`day-${day}`}
-                onClick={() => setSelectedDayDetails(day)}
+                onClick={() =>
+                  setSelectedDayDetails({
+                    day,
+                    month: currentMonth,
+                    year: currentYear,
+                  })
+                }
                 className={`relative min-h-[86px] sm:min-h-[106px] p-1.5 sm:p-2.5 rounded-2xl text-right transition-all flex flex-col justify-between border cursor-pointer group hover:scale-[1.02] hover:shadow-md ${
                   hasOverride
                     ? 'ring-2 ring-amber-500/90 dark:ring-amber-400/90 shadow-md border-amber-400 dark:border-amber-500'
@@ -929,9 +945,9 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
         <DayShiftPreviewModal
           isOpen={!!selectedDayDetails}
           onClose={() => setSelectedDayDetails(null)}
-          year={currentYear}
-          month={currentMonth}
-          day={selectedDayDetails}
+          year={selectedDayDetails.year}
+          month={selectedDayDetails.month}
+          day={selectedDayDetails.day}
           activeProfile={activeProfile}
           allProfiles={profiles}
           dayOverrides={dayOverrides}

@@ -493,6 +493,7 @@ export function resolveDayAttendanceForGroup(
   onLeaveStaff: { staffId: string; name: string; leaveType: string; hourlyHours?: number }[];
   swappedStaff: { staffId: string; name: string; substituteName: string }[];
   overtimeStaff: { staffId: string; name: string; hours?: number }[];
+  repairStaff: { staffId: string; name: string; repairType?: string; hours?: number }[];
 } {
   const safeOverrides = Array.isArray(workshopOverrides) ? workshopOverrides : [];
   const safeStaffList = Array.isArray(staffList) ? staffList : [];
@@ -503,6 +504,7 @@ export function resolveDayAttendanceForGroup(
   const onLeaveStaff: { staffId: string; name: string; leaveType: string; hourlyHours?: number }[] = [];
   const swappedStaff: { staffId: string; name: string; substituteName: string }[] = [];
   const overtimeStaff: { staffId: string; name: string; hours?: number }[] = [];
+  const repairStaff: { staffId: string; name: string; repairType?: string; hours?: number }[] = [];
 
   // Track staff IDs already processed for this group to avoid duplicates
   const processedWorkingStaffIds = new Set<string>();
@@ -580,6 +582,12 @@ export function resolveDayAttendanceForGroup(
             ? 'کشیک تعمیرات'
             : 'تعمیرات PM';
         workingStaff.push(`${member.name} (🛠️ ${repairLabel})`);
+        repairStaff.push({
+          staffId: member.id,
+          name: member.name,
+          repairType: memberOverride.repairType,
+          hours: memberOverride.repairHours,
+        });
         processedWorkingStaffIds.add(member.id);
       }
     } else {
@@ -617,6 +625,7 @@ export function resolveDayAttendanceForGroup(
     onLeaveStaff,
     swappedStaff,
     overtimeStaff,
+    repairStaff,
   };
 }
 

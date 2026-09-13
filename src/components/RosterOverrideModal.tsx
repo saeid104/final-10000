@@ -11,12 +11,16 @@ import {
   Check,
   Trash2,
   AlertCircle,
+  AlertTriangle,
   Users,
   Sparkles,
   ChevronRight,
   ChevronLeft,
   CalendarDays,
+  CalendarRange,
   Wrench,
+  Search,
+  CheckCircle2,
 } from 'lucide-react';
 import {
   Workshop,
@@ -94,14 +98,15 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
     setSelectedDay(initialDay);
   }, [initialYear, initialMonth, initialDay, isOpen]);
 
-  const activeStaff = allStaff.find((s) => s.id === selectedStaffId) || initialStaff || allStaff[0];
-  const workshop = workshops.find((w) => w.id === activeStaff?.workshopId);
-  const group = rosterConfig.groups.find((g) => g.id === activeStaff?.groupId);
+  const activeStaff = (allStaff || []).find((s) => s.id === selectedStaffId) || initialStaff || (allStaff && allStaff[0]) || null;
+  const workshop = workshops?.find((w) => w.id === activeStaff?.workshopId);
+  const group = rosterConfig?.groups?.find((g) => g.id === activeStaff?.groupId);
 
   const daysInMonth = getDaysInJalaliMonth(selectedYear, selectedMonth);
 
   // Lookup override for currently active staff and selected date
   const currentOverride: WorkshopDayOverride | undefined = useMemo(() => {
+    if (!isOpen) return undefined;
     return (
       workshopOverrides.find(
         (o) =>
@@ -118,6 +123,7 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
         : undefined)
     );
   }, [
+    isOpen,
     workshopOverrides,
     activeStaff?.id,
     selectedYear,
@@ -131,14 +137,17 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
   ]);
 
   // Scheduled shift for this staff on this day
-  const targetDate = { year: selectedYear, month: selectedMonth, day: selectedDay };
+  const targetDate = useMemo(
+    () => ({ year: selectedYear, month: selectedMonth, day: selectedDay }),
+    [selectedYear, selectedMonth, selectedDay]
+  );
   const weekdayIndex = getWeekdayIndex(targetDate);
   const weekday = WEEKDAY_NAMES_FA[weekdayIndex];
 
   const defaultShift: GroupShiftKind = useMemo(() => {
-    if (!group) return 'OFF';
+    if (!isOpen || !group || !rosterConfig) return 'OFF';
     return getGroupShiftForDate(rosterConfig, group, targetDate);
-  }, [rosterConfig, group, selectedYear, selectedMonth, selectedDay]);
+  }, [isOpen, rosterConfig, group, targetDate]);
 
   // Type: 'swap' | 'leave' | 'overtime' | 'repair'
   const [overrideType, setOverrideType] = useState<'swap' | 'leave' | 'overtime' | 'repair'>(
@@ -156,6 +165,16 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
   const [hourlyLeaveHours, setHourlyLeaveHours] = useState<number>(2);
   const [hasLeaveSubstitute, setHasLeaveSubstitute] = useState<boolean>(false);
   const [leaveSubstituteStaffId, setLeaveSubstituteStaffId] = useState<string>('');
+  const [isMultiDayLeave, setIsMultiDayLeave] = useState<boolean>(false);
+  const [leaveEndDay, setLeaveEndDay] = useState<number>(initialDay);
+
+  // Substitute search filter state
+  const [substituteSearch, setSubstituteSearch] = useState<string>('');
+
+  // Keep leaveEndDay in sync with selectedDay
+  useEffect(() => {
+    setLeaveEndDay((prev) => (prev < selectedDay ? selectedDay : prev));
+  }, [selectedDay]);
 
   // Overtime settings
   const [overtimeHours, setOvertimeHours] = useState<number>(4);
@@ -170,6 +189,7 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
 
   // When date or staff changes, re-populate from currentOverride or defaults
   useEffect(() => {
+    if (!isOpen) return;
     if (currentOverride) {
       setOverrideType(currentOverride.type);
       if (currentOverride.type === 'swap') {
@@ -201,16 +221,17 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
       setSubstituteNewShift(defaultShift === 'OFF' ? 'DAY_12H' : defaultShift);
       setNotes('');
     }
-  }, [selectedDay, selectedMonth, selectedYear, selectedStaffId, currentOverride, defaultShift, initialOverrideType]);
+  }, [isOpen, selectedDay, selectedMonth, selectedYear, selectedStaffId, currentOverride, defaultShift, initialOverrideType]);
 
   // Eligible substitute candidates enriched with shift status on target date
   const availableSubstitutesWithMeta = useMemo(() => {
-    return allStaff
-      .filter((s) => s.id !== activeStaff?.id)
+    if (!isOpen) return [];
+    return (allStaff || [])
+      .filter((s) => s && s.id !== activeStaff?.id)
       .map((s) => {
-        const grp = rosterConfig.groups.find((g) => g.id === s.groupId);
+        const grp = rosterConfig?.groups?.find((g) => g.id === s.groupId);
         const scheduled = grp ? getGroupShiftForDate(rosterConfig, grp, targetDate) : 'OFF';
-        const existingOvr = workshopOverrides.find(
+        const existingOvr = (workshopOverrides || []).find(
           (o) =>
             o.staffId === s.id &&
             Number(o.jalaliYear) === Number(selectedYear) &&
@@ -238,24 +259,66 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
         // Prioritize colleagues who are OFF/Resting on this day so they can substitute!
         if (a.isOff && !b.isOff) return -1;
         if (!a.isOff && b.isOff) return 1;
-        return a.name.localeCompare(b.name, 'fa');
+        return (a.name || '').localeCompare(b.name || '', 'fa');
       });
-  }, [allStaff, activeStaff?.id, rosterConfig, targetDate, workshopOverrides, selectedYear, selectedMonth, selectedDay]);
+  }, [isOpen, allStaff, activeStaff?.id, rosterConfig, targetDate, workshopOverrides, selectedYear, selectedMonth, selectedDay]);
 
   const availableSubstitutes = availableSubstitutesWithMeta;
+
+  // Filtered substitutes based on quick search query
+  const filteredSubstitutes = useMemo(() => {
+    if (!substituteSearch.trim()) return availableSubstitutes;
+    const q = substituteSearch.trim().toLowerCase();
+    return availableSubstitutes.filter(
+      (s) =>
+        (s.name && s.name.toLowerCase().includes(q)) ||
+        (s.role && s.role.toLowerCase().includes(q))
+    );
+  }, [availableSubstitutes, substituteSearch]);
+
+  // Evaluates shift conflict and fatigue risk for a substitute candidate
+  const getCandidateConflict = (candidateId: string) => {
+    if (!candidateId) return null;
+    const candidate = availableSubstitutes.find((s) => s.id === candidateId);
+    if (!candidate) return null;
+
+    if (candidate.isOff) {
+      return {
+        severity: 'safe' as const,
+        message: `${candidate.name} طبق برنامه شیفت در این تاریخ در استراحت (OFF) است و فاقد تعارض کاری می‌باشد.`,
+      };
+    }
+
+    const isNight =
+      candidate.effectiveShift === 'NIGHT_12H' ||
+      candidate.effectiveShift === 'NIGHT_8H';
+
+    if (isNight) {
+      return {
+        severity: 'danger' as const,
+        message: `هشدار خستگی مفرط و تعارض سنگین: ${candidate.name} در این روز شیفت شب‌کار دارد! تعیین همزمان این فرد ممکن است سبب بیش از ۱۲ ساعت کار پیوسته و نقض ایمنی شود.`,
+      };
+    }
+
+    return {
+      severity: 'warning' as const,
+      message: `توجه به همپوشانی: ${candidate.name} در این روز دارای شیفت کاری فعال (${getShiftLabel(candidate.effectiveShift).split('(')[0].trim()}) است.`,
+    };
+  };
 
   // Substitute details
   const selectedSubstituteStaff = availableSubstitutes.find((s) => s.id === swapWithStaffId);
 
   // Substitute group and scheduled shift on target date
   const substituteGroup = useMemo(() => {
-    return rosterConfig.groups.find((g) => g.id === selectedSubstituteStaff?.groupId);
-  }, [rosterConfig.groups, selectedSubstituteStaff?.groupId]);
+    if (!isOpen || !selectedSubstituteStaff?.groupId) return undefined;
+    return rosterConfig?.groups?.find((g) => g.id === selectedSubstituteStaff?.groupId);
+  }, [isOpen, rosterConfig?.groups, selectedSubstituteStaff?.groupId]);
 
   const substituteScheduledShift: GroupShiftKind = useMemo(() => {
-    if (!substituteGroup) return 'OFF';
+    if (!isOpen || !substituteGroup || !rosterConfig) return 'OFF';
     return getGroupShiftForDate(rosterConfig, substituteGroup, targetDate);
-  }, [rosterConfig, substituteGroup, selectedYear, selectedMonth, selectedDay]);
+  }, [isOpen, rosterConfig, substituteGroup, targetDate]);
 
   // When substitute changes, intelligently propose mutual swap
   const handleSelectSubstitute = (chosenId: string) => {
@@ -376,48 +439,58 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
         ? allStaff.find((s) => s.id === leaveSubstituteStaffId)
         : undefined;
 
-      const leaveOverride: WorkshopDayOverride = {
-        id: overrideId,
-        workshopId: activeStaff.workshopId,
-        staffId: activeStaff.id,
-        staffName: activeStaff.name,
-        jalaliYear: selectedYear,
-        jalaliMonth: selectedMonth,
-        jalaliDay: selectedDay,
-        type: 'leave',
-        leaveType,
-        hourlyLeaveHours: leaveType === 'hourly' ? hourlyLeaveHours : undefined,
-        hasSubstitute: hasLeaveSubstitute,
-        substituteStaffId: hasLeaveSubstitute ? leaveSubstituteStaffId : undefined,
-        substituteStaffName: subStaff ? subStaff.name : undefined,
-        notes,
-        createdAt: new Date().toISOString(),
-      };
+      const isRange = isMultiDayLeave && leaveType !== 'hourly' && leaveEndDay > selectedDay;
+      const endDayToSave = isRange ? leaveEndDay : selectedDay;
 
-      let linkedLeaveSubstituteOverride: WorkshopDayOverride | undefined = undefined;
-      if (hasLeaveSubstitute && subStaff) {
-        linkedLeaveSubstituteOverride = {
-          id: linkedId,
-          workshopId: subStaff.workshopId,
-          staffId: subStaff.id,
-          staffName: subStaff.name,
+      for (let d = selectedDay; d <= endDayToSave; d++) {
+        const dayOverrideId = d === selectedDay ? overrideId : `ov-range-${Date.now()}-${d}-${Math.random().toString(36).slice(2, 6)}`;
+        const dayLinkedId = `ov-sub-${Date.now()}-${d}-${Math.random().toString(36).slice(2, 6)}`;
+
+        const leaveOverride: WorkshopDayOverride = {
+          id: dayOverrideId,
+          workshopId: activeStaff.workshopId,
+          staffId: activeStaff.id,
+          staffName: activeStaff.name,
           jalaliYear: selectedYear,
           jalaliMonth: selectedMonth,
-          jalaliDay: selectedDay,
-          type: 'swap',
-          hasSubstitute: true,
-          swapWithStaffId: activeStaff.id,
-          swapWithStaffName: activeStaff.name,
-          swapShiftKind: defaultShift === 'OFF' ? 'DAY_12H' : defaultShift,
-          swapDirection: 'substitute',
-          linkedOverrideId: overrideId,
-          notes: `جانشین مرخصی ${activeStaff.name}`,
+          jalaliDay: d,
+          type: 'leave',
+          leaveType,
+          hourlyLeaveHours: leaveType === 'hourly' ? hourlyLeaveHours : undefined,
+          hasSubstitute: hasLeaveSubstitute,
+          substituteStaffId: hasLeaveSubstitute ? leaveSubstituteStaffId : undefined,
+          substituteStaffName: subStaff ? subStaff.name : undefined,
+          notes: isRange
+            ? `${notes ? notes + ' | ' : ''}بازه مرخصی ${toPersianDigits(selectedDay)} تا ${toPersianDigits(leaveEndDay)} ${MONTH_NAMES_FA[selectedMonth - 1]}`
+            : notes,
           createdAt: new Date().toISOString(),
         };
-        leaveOverride.linkedOverrideId = linkedId;
-      }
 
-      onSaveOverride(leaveOverride, linkedLeaveSubstituteOverride);
+        let linkedLeaveSubstituteOverride: WorkshopDayOverride | undefined = undefined;
+        if (hasLeaveSubstitute && subStaff) {
+          linkedLeaveSubstituteOverride = {
+            id: dayLinkedId,
+            workshopId: subStaff.workshopId,
+            staffId: subStaff.id,
+            staffName: subStaff.name,
+            jalaliYear: selectedYear,
+            jalaliMonth: selectedMonth,
+            jalaliDay: d,
+            type: 'swap',
+            hasSubstitute: true,
+            swapWithStaffId: activeStaff.id,
+            swapWithStaffName: activeStaff.name,
+            swapShiftKind: defaultShift === 'OFF' ? 'DAY_12H' : defaultShift,
+            swapDirection: 'substitute',
+            linkedOverrideId: dayOverrideId,
+            notes: `جانشین مرخصی ${activeStaff.name}`,
+            createdAt: new Date().toISOString(),
+          };
+          leaveOverride.linkedOverrideId = dayLinkedId;
+        }
+
+        onSaveOverride(leaveOverride, linkedLeaveSubstituteOverride);
+      }
     } else if (overrideType === 'overtime') {
       const otOverride: WorkshopDayOverride = {
         id: overrideId,
@@ -460,6 +533,8 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
     onDeleteOverride(currentOverride.id, currentOverride.linkedOverrideId);
     onClose();
   };
+
+  if (!isOpen) return null;
 
   return (
     <div
@@ -836,17 +911,46 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
             {/* If has substitute */}
             {hasSwapSubstitute ? (
               <div className="space-y-3 pt-2 border-t border-purple-200/60 dark:border-purple-800/40">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    انتخاب همکار جایگزین:
-                  </label>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                      انتخاب همکار جایگزین:
+                    </label>
+                    {substituteSearch && (
+                      <span className="text-[10px] text-purple-600 dark:text-purple-400 font-bold">
+                        {toPersianDigits(filteredSubstitutes.length)} نفر یافته شد
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Quick Search Bar */}
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      placeholder="جستجوی سریع نام یا سمت همکار..."
+                      value={substituteSearch}
+                      onChange={(e) => setSubstituteSearch(e.target.value)}
+                      className="w-full pr-8 pl-8 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-200 placeholder:text-slate-400 focus:outline-hidden focus:ring-1 focus:ring-purple-400"
+                    />
+                    {substituteSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setSubstituteSearch('')}
+                        className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer p-0.5"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+
                   <select
                     value={swapWithStaffId}
                     onChange={(e) => handleSelectSubstitute(e.target.value)}
                     className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100"
                   >
                     <option value="">-- انتخاب همکار --</option>
-                    {availableSubstitutes.map((s) => {
+                    {filteredSubstitutes.map((s) => {
                       const ws = workshops.find((w) => w.id === s.workshopId);
                       const grp = rosterConfig.groups.find((g) => g.id === s.groupId);
                       const shiftName = s.isOff
@@ -860,6 +964,30 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
                     })}
                   </select>
                 </div>
+
+                {/* Candidate Shift Conflict & Fatigue Risk Alert */}
+                {swapWithStaffId && (() => {
+                  const conflict = getCandidateConflict(swapWithStaffId);
+                  if (!conflict) return null;
+                  return (
+                    <div
+                      className={`p-2.5 rounded-xl border text-xs flex items-start gap-2 ${
+                        conflict.severity === 'safe'
+                          ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200 border-emerald-300 dark:border-emerald-800'
+                          : conflict.severity === 'danger'
+                          ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-900 dark:text-rose-200 border-rose-300 dark:border-rose-800'
+                          : 'bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-800'
+                      }`}
+                    >
+                      {conflict.severity === 'safe' ? (
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                      ) : (
+                        <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                      )}
+                      <span className="font-bold leading-relaxed">{conflict.message}</span>
+                    </div>
+                  );
+                })()}
 
                 {/* Mutual Swap Info Box */}
                 {selectedSubstituteStaff && (
@@ -1008,6 +1136,62 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
               </div>
             )}
 
+            {/* Multi-Day Leave Date Range Option (For Daily Leaves) */}
+            {leaveType !== 'hourly' && (
+              <div className="p-3 bg-white dark:bg-slate-800/90 rounded-2xl border border-amber-200 dark:border-amber-800/60 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <label className="flex items-center gap-2 cursor-pointer select-none text-xs font-black text-slate-800 dark:text-slate-100">
+                    <input
+                      type="checkbox"
+                      checked={isMultiDayLeave}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setIsMultiDayLeave(checked);
+                        if (checked && leaveEndDay < selectedDay) {
+                          setLeaveEndDay(Math.min(selectedDay + 2, daysInMonth));
+                        }
+                      }}
+                      className="w-4 h-4 text-amber-600 rounded-md border-slate-300 focus:ring-amber-500 cursor-pointer"
+                    />
+                    <CalendarRange className="w-4 h-4 text-amber-600" />
+                    <span>ثبت مرخصی برای چند روز متوالی (بازه تاریخی)</span>
+                  </label>
+
+                  {isMultiDayLeave && (
+                    <span className="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 text-[11px] font-black border border-amber-300 dark:border-amber-800">
+                      {toPersianDigits(Math.max(1, leaveEndDay - selectedDay + 1))} روز پیوسته
+                    </span>
+                  )}
+                </div>
+
+                {isMultiDayLeave && (
+                  <div className="pt-2 border-t border-slate-100 dark:border-slate-700/60 flex items-center gap-2 flex-wrap text-xs">
+                    <span className="text-slate-600 dark:text-slate-400 font-bold">از تاریخ:</span>
+                    <span className="font-black text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 px-2 py-1 rounded-lg border border-amber-200 dark:border-amber-800">
+                      {toPersianDigits(selectedDay)} {MONTH_NAMES_FA[selectedMonth - 1]}
+                    </span>
+
+                    <span className="text-slate-600 dark:text-slate-400 font-bold">تا تاریخ:</span>
+                    <select
+                      value={leaveEndDay}
+                      onChange={(e) => setLeaveEndDay(Number(e.target.value))}
+                      className="p-1 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-black text-slate-800 dark:text-slate-100 cursor-pointer"
+                    >
+                      {Array.from({ length: daysInMonth - selectedDay + 1 }, (_, i) => selectedDay + i).map((d) => (
+                        <option key={d} value={d}>
+                          {toPersianDigits(d)} {MONTH_NAMES_FA[selectedMonth - 1]}
+                        </option>
+                      ))}
+                    </select>
+
+                    <span className="text-[11px] text-slate-500 font-medium">
+                      (مرخصی به تفکیک برای همه {toPersianDigits(leaveEndDay - selectedDay + 1)} روز در جدول ذخیره خواهد شد)
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Leave Substitute Toggle */}
             <div className="pt-2 border-t border-amber-200/60 dark:border-amber-800/40 space-y-2">
               <div className="flex items-center justify-between">
@@ -1042,17 +1226,46 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
               </div>
 
               {hasLeaveSubstitute && (
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    انتخاب همکار جانشین مرخصی:
-                  </label>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                      انتخاب همکار جانشین مرخصی:
+                    </label>
+                    {substituteSearch && (
+                      <span className="text-[10px] text-amber-600 dark:text-amber-400 font-bold">
+                        {toPersianDigits(filteredSubstitutes.length)} نفر یافته شد
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Quick Search Bar */}
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      placeholder="جستجوی سریع نام یا سمت همکار..."
+                      value={substituteSearch}
+                      onChange={(e) => setSubstituteSearch(e.target.value)}
+                      className="w-full pr-8 pl-8 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-200 placeholder:text-slate-400 focus:outline-hidden focus:ring-1 focus:ring-amber-400"
+                    />
+                    {substituteSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setSubstituteSearch('')}
+                        className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer p-0.5"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+
                   <select
                     value={leaveSubstituteStaffId}
                     onChange={(e) => setLeaveSubstituteStaffId(e.target.value)}
                     className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100"
                   >
                     <option value="">-- انتخاب همکار جانشین --</option>
-                    {availableSubstitutes.map((s) => {
+                    {filteredSubstitutes.map((s) => {
                       const ws = workshops.find((w) => w.id === s.workshopId);
                       const grp = rosterConfig.groups.find((g) => g.id === s.groupId);
                       const shiftName = s.isOff
@@ -1065,6 +1278,30 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
                       );
                     })}
                   </select>
+
+                  {/* Candidate Conflict Alert */}
+                  {leaveSubstituteStaffId && (() => {
+                    const conflict = getCandidateConflict(leaveSubstituteStaffId);
+                    if (!conflict) return null;
+                    return (
+                      <div
+                        className={`p-2.5 rounded-xl border text-xs flex items-start gap-2 ${
+                          conflict.severity === 'safe'
+                            ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200 border-emerald-300 dark:border-emerald-800'
+                            : conflict.severity === 'danger'
+                            ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-900 dark:text-rose-200 border-rose-300 dark:border-rose-800'
+                            : 'bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-800'
+                        }`}
+                      >
+                        {conflict.severity === 'safe' ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                        ) : (
+                          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                        )}
+                        <span className="font-bold leading-relaxed">{conflict.message}</span>
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
             </div>

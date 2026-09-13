@@ -17,6 +17,7 @@ import {
   Clock,
   Download,
   ShieldCheck,
+  Wrench,
 } from 'lucide-react';
 import {
   Workshop,
@@ -163,6 +164,31 @@ export const DailyDutyAttendanceModal: React.FC<DailyDutyAttendanceModalProps> =
             .map((s) => `${s.name} ⟵ جانشین: ${s.substituteName}`)
             .join('، ');
           text += `  🔄 جابجایی: ${swapsStr}\n`;
+        }
+
+        if (att.overtimeStaff && att.overtimeStaff.length > 0) {
+          const otStr = att.overtimeStaff
+            .map((o) => `${o.name} (${toPersianDigits(o.hours || 0)} ساعت)`)
+            .join('، ');
+          text += `  ⏱️ اضافه‌کاری: ${otStr}\n`;
+        }
+
+        if (att.repairStaff && att.repairStaff.length > 0) {
+          const repStr = att.repairStaff
+            .map(
+              (r) =>
+                `${r.name} (${
+                  r.repairType === 'overhaul'
+                    ? 'اورهال'
+                    : r.repairType === 'emergency'
+                    ? 'تعمیر اضطراری'
+                    : r.repairType === 'on_call'
+                    ? 'کشیک تعمیرات'
+                    : 'تعمیرات PM'
+                })`
+            )
+            .join('، ');
+          text += `  🛠️ تعمیرات و اورهال: ${repStr}\n`;
         }
       });
       text += `\n`;
@@ -428,6 +454,8 @@ export const DailyDutyAttendanceModal: React.FC<DailyDutyAttendanceModalProps> =
                                         ? 'bg-blue-100 dark:bg-blue-950 text-blue-900 dark:text-sky-300 border border-blue-300 dark:border-blue-800'
                                         : name.includes('اضافه‌کار')
                                         ? 'bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
+                                        : name.includes('🛠️') || name.includes('تعمیر') || name.includes('اورهال')
+                                        ? 'bg-teal-100 dark:bg-teal-950 text-teal-900 dark:text-teal-300 border border-teal-300 dark:border-teal-800'
                                         : 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700'
                                     }`}
                                   >
@@ -473,6 +501,22 @@ export const DailyDutyAttendanceModal: React.FC<DailyDutyAttendanceModalProps> =
                               {att.swappedStaff.map((s, i) => (
                                 <span key={i}>
                                   {s.name} ⟵ {s.substituteName}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+
+                          {/* Repair & Overhaul Info */}
+                          {att.repairStaff && att.repairStaff.length > 0 && (
+                            <div className="pt-1 text-[11px] text-teal-700 dark:text-teal-300 font-bold flex flex-wrap items-center gap-1.5">
+                              <Wrench className="w-3 h-3 shrink-0" />
+                              <span>تعمیرات و اورهال:</span>
+                              {att.repairStaff.map((r, i) => (
+                                <span
+                                  key={i}
+                                  className="bg-teal-50 dark:bg-teal-950/60 px-1.5 py-0.5 rounded-md border border-teal-200 dark:border-teal-800 text-[10px]"
+                                >
+                                  {r.name} ({r.repairType === 'overhaul' ? 'اورهال اساسی' : r.repairType === 'emergency' ? 'اضطراری' : 'سرویس PM'})
                                 </span>
                               ))}
                             </div>

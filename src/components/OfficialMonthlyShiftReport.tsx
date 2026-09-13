@@ -17,6 +17,7 @@ import {
   Edit2,
   CheckCircle2,
   Factory,
+  Wrench,
 } from 'lucide-react';
 import {
   GroupRosterConfig,
@@ -225,6 +226,21 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
     return workshops.find((w) => w.id === selectedWorkshopId) || null;
   }, [workshops, selectedWorkshopId]);
 
+  // Overrides for this month across target workshops
+  const monthOverrides = useMemo(() => {
+    const targetWorkshops = activeWorkshop ? [activeWorkshop] : workshops;
+    const targetWsIds = new Set(targetWorkshops.map((w) => w.id));
+
+    return workshopOverrides
+      .filter((ov) => {
+        const matchWs = targetWsIds.has(ov.workshopId);
+        const matchY = Number(ov.jalaliYear) === Number(selectedYear);
+        const matchM = Number(ov.jalaliMonth) === Number(selectedMonth);
+        return matchWs && matchY && matchM;
+      })
+      .sort((a, b) => Number(a.jalaliDay) - Number(b.jalaliDay));
+  }, [workshopOverrides, activeWorkshop, workshops, selectedYear, selectedMonth]);
+
   // Month navigation
   const handlePrevMonth = () => {
     if (selectedMonth === 1) {
@@ -346,6 +362,25 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
       });
 
       csv += row.join(',') + '\n';
+    }
+
+    // Overrides section in CSV
+    if (monthOverrides.length > 0) {
+      csv += `\n"پیوست مجوزهای تغییر شیفت، اورهال و مرخصی‌ها"\n`;
+      csv += `"روز","نام پرسنل","کارگاه","نوع تغییر","شرح و جزئیات"\n`;
+      monthOverrides.forEach((ov) => {
+        const ws = workshops.find((w) => w.id === ov.workshopId);
+        const st = staffList.find((s) => s.id === ov.staffId);
+        const staffName = ov.staffName || st?.name || '';
+        const wsName = ws?.name || '';
+        let typeName = ov.type;
+        if (ov.type === 'repair') typeName = `تعمیرات (${ov.repairType || 'PM'})`;
+        else if (ov.type === 'leave') typeName = `مرخصی (${ov.leaveType || 'annual'})`;
+        else if (ov.type === 'swap') typeName = 'جابجایی نوبت';
+        else if (ov.type === 'overtime') typeName = `اضافه‌کار (${ov.overtimeHours || 0}س)`;
+
+        csv += `"${ov.jalaliDay}","${staffName}","${wsName}","${typeName}","${(ov.notes || '').replace(/"/g, '""')}"\n`;
+      });
     }
 
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -777,7 +812,106 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
           </div>
         </div>
 
-        {/* SECTION 4: OFFICIAL SIGN-OFF & APPROVAL BLOCKS */}
+        {/* SECTION 4: MONTHLY OVERRIDES & SPECIAL WORK ORDERS (Overhauls, Leaves, Swaps) */}
+        {monthOverrides.length > 0 && (
+          <div className="border border-slate-300 rounded-2xl p-4 bg-slate-50/70 print:bg-transparent space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-black text-slate-900 flex items-center gap-1.5">
+                <Wrench className="w-4 h-4 text-teal-700" />
+                <span>پیوست مجوزهای تغییر شیفت، اورهال، تعمیرات و مرخصی‌ها</span>
+              </h3>
+              <span className="text-[11px] text-slate-500 font-bold">
+                {toPersianDigits(monthOverrides.length)} مورد ثبت‌شده در ماه
+              </span>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-right text-xs border-collapse">
+                <thead>
+                  <tr className="bg-white border-b border-slate-300 font-bold text-slate-700 text-[11px]">
+                    <th className="p-2 border-l border-slate-300">روز ماه</th>
+                    <th className="p-2 border-l border-slate-300">نام پرسنل</th>
+                    <th className="p-2 border-l border-slate-300">کارگاه / واحد</th>
+                    <th className="p-2 text-center border-l border-slate-300">نوع تغییر</th>
+                    <th className="p-2">شرح، جانشین و جزئیات دستور کار</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 text-[11px]">
+                  {monthOverrides.map((ov) => {
+                    const ws = workshops.find((w) => w.id === ov.workshopId);
+                    const st = staffList.find((s) => s.id === ov.staffId);
+                    const staffName = ov.staffName || st?.name || 'پرسنل';
+                    const wsName = ws?.name || 'کارگاه';
+
+                    let typeBadge = '';
+                    let typeColor = '';
+                    let details = ov.notes || '-';
+
+                    if (ov.type === 'repair') {
+                      const repLabel =
+                        ov.repairType === 'overhaul'
+                          ? 'اورهال و شات‌دان اساسی'
+                          : ov.repairType === 'emergency'
+                          ? 'تعمیرات اضطراری'
+                          : ov.repairType === 'on_call'
+                          ? 'کشیک تعمیرات'
+                          : 'سرویس پیشگیرانه PM';
+                      typeBadge = `🛠️ ${repLabel}`;
+                      typeColor = 'bg-teal-100 text-teal-900 border-teal-300';
+                      details = `مدت: ${toPersianDigits(ov.repairHours || 8)} ساعت${ov.notes ? ` - ${ov.notes}` : ''}`;
+                    } else if (ov.type === 'leave') {
+                      const lLabel =
+                        ov.leaveType === 'sick'
+                          ? 'استعلاجی'
+                          : ov.leaveType === 'hourly'
+                          ? `مرخصی ساعتی (${toPersianDigits(ov.hourlyLeaveHours || 0)}س)`
+                          : 'مرخصی استحقاقی';
+                      typeBadge = `☕ ${lLabel}`;
+                      typeColor = 'bg-amber-100 text-amber-900 border-amber-300';
+                      if (ov.substituteStaffName) {
+                        details = `جانشین: ${ov.substituteStaffName}${ov.notes ? ` - ${ov.notes}` : ''}`;
+                      }
+                    } else if (ov.type === 'swap') {
+                      typeBadge = '🔄 جابه‌جایی نوبت';
+                      typeColor = 'bg-purple-100 text-purple-900 border-purple-300';
+                      if (ov.swapWithStaffName) {
+                        details = `همکار: ${ov.swapWithStaffName}${ov.notes ? ` - ${ov.notes}` : ''}`;
+                      }
+                    } else if (ov.type === 'overtime') {
+                      typeBadge = '⏱️ اضافه‌کاری';
+                      typeColor = 'bg-emerald-100 text-emerald-900 border-emerald-300';
+                      details = `میزان: ${toPersianDigits(ov.overtimeHours || 0)} ساعت${ov.notes ? ` - ${ov.notes}` : ''}`;
+                    }
+
+                    return (
+                      <tr key={ov.id} className="bg-white">
+                        <td className="p-2 font-black text-slate-900 border-l border-slate-300">
+                          {toPersianDigits(ov.jalaliDay)} {MONTH_NAMES_FA[selectedMonth - 1]}
+                        </td>
+                        <td className="p-2 font-bold text-slate-900 border-l border-slate-300">
+                          {staffName}
+                        </td>
+                        <td className="p-2 text-slate-600 border-l border-slate-300">
+                          {wsName}
+                        </td>
+                        <td className="p-2 text-center border-l border-slate-300">
+                          <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold border ${typeColor}`}>
+                            {typeBadge}
+                          </span>
+                        </td>
+                        <td className="p-2 text-slate-700">
+                          {details}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* SECTION 5: OFFICIAL SIGN-OFF & APPROVAL BLOCKS */}
         <div className="border-t-2 border-slate-900 pt-4 grid grid-cols-3 gap-4 text-xs">
           <div className="border border-slate-300 rounded-xl p-3 bg-white space-y-3">
             <div className="font-black text-slate-900 border-b border-slate-200 pb-1 text-center">

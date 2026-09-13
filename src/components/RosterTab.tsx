@@ -1286,22 +1286,24 @@ export const RosterTab: React.FC<RosterTabProps> = ({
       )}
 
       {/* Roster Override Modal (From Changes / Reports) */}
-      <RosterOverrideModal
-        isOpen={isTabOverrideModalOpen}
-        onClose={() => setIsTabOverrideModalOpen(false)}
-        staff={tabOverrideStaff}
-        workshops={workshops}
-        allStaff={staffList}
-        rosterConfig={config}
-        year={currentYear}
-        month={currentMonth}
-        day={tabOverrideDay}
-        initialOverrideType={tabOverrideInitialType}
-        existingOverride={tabOverrideExisting}
-        workshopOverrides={workshopOverrides}
-        onSaveOverride={handleSaveOverride}
-        onDeleteOverride={handleDeleteOverride}
-      />
+      {isTabOverrideModalOpen && (
+        <RosterOverrideModal
+          isOpen={isTabOverrideModalOpen}
+          onClose={() => setIsTabOverrideModalOpen(false)}
+          staff={tabOverrideStaff}
+          workshops={workshops}
+          allStaff={staffList}
+          rosterConfig={config}
+          year={currentYear}
+          month={currentMonth}
+          day={tabOverrideDay}
+          initialOverrideType={tabOverrideInitialType}
+          existingOverride={tabOverrideExisting}
+          workshopOverrides={workshopOverrides}
+          onSaveOverride={handleSaveOverride}
+          onDeleteOverride={handleDeleteOverride}
+        />
+      )}
 
       {/* VIP Upgrade Modal */}
       <VipUpgradeModal

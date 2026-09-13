@@ -1071,6 +1071,18 @@ export const PersonnelMonthlyMatrix: React.FC<PersonnelMonthlyMatrixProps> = ({
                                   <UserCheck className="w-3.5 h-3.5" />
                                 </button>
 
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleOpenGlobalOverrideModal(activeSelectedDay, 'swap', staff);
+                                  }}
+                                  className="p-1 rounded-md text-slate-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/40 cursor-pointer"
+                                  title="ثبت مرخصی، جابه‌جایی یا تعمیرات برای این پرسنل"
+                                >
+                                  <ArrowLeftRight className="w-3.5 h-3.5" />
+                                </button>
+
                                 {onSaveStaff && (
                                   <button
                                     type="button"
@@ -1373,22 +1385,24 @@ export const PersonnelMonthlyMatrix: React.FC<PersonnelMonthlyMatrixProps> = ({
       </div>
 
       {/* Override Modal */}
-      <RosterOverrideModal
-        isOpen={isOverrideModalOpen}
-        onClose={() => setIsOverrideModalOpen(false)}
-        staff={modalStaff}
-        workshops={workshops}
-        allStaff={staffList}
-        rosterConfig={rosterConfig}
-        year={currentYear}
-        month={currentMonth}
-        day={modalDay}
-        initialOverrideType={modalInitialType}
-        existingOverride={modalExistingOverride}
-        workshopOverrides={workshopOverrides}
-        onSaveOverride={onSaveOverride}
-        onDeleteOverride={onDeleteOverride}
-      />
+      {isOverrideModalOpen && (
+        <RosterOverrideModal
+          isOpen={isOverrideModalOpen}
+          onClose={() => setIsOverrideModalOpen(false)}
+          staff={modalStaff}
+          workshops={workshops}
+          allStaff={staffList}
+          rosterConfig={rosterConfig}
+          year={currentYear}
+          month={currentMonth}
+          day={modalDay}
+          initialOverrideType={modalInitialType}
+          existingOverride={modalExistingOverride}
+          workshopOverrides={workshopOverrides}
+          onSaveOverride={onSaveOverride}
+          onDeleteOverride={onDeleteOverride}
+        />
+      )}
 
       {/* Daily Duty Attendance Modal */}
       {isDailyDutyModalOpen && (

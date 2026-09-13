@@ -303,20 +303,22 @@ export function arePatternsEqual(stepsA: ShiftPatternStep[], stepsB: ShiftPatter
   return getPatternFingerprint(stepsA) === getPatternFingerprint(stepsB);
 }
 
-export function getPatternSummaryLabel(steps: ShiftPatternStep[]): string {
-  if (!steps || steps.length === 0) return 'الگوی خالی';
-  const parts = steps.map((s) => {
-    const days = s.durationDays || 1;
-    let label = '';
-    if (s.type === 'day') label = `${days} روزکار`;
-    else if (s.type === 'night') label = `${days} شب‌کار`;
-    else if (s.type === 'evening') label = `${days} عصرکار`;
-    else if (s.type === '24h') label = `${days} ۲۴ساعته`;
-    else if (s.type === 'off') label = `${days} استراحت`;
-    else label = `${days} ${s.title}`;
-    return label;
-  });
-  return parts.join(' / ');
+export function getPatternSummaryLabel(steps?: ShiftPatternStep[]): string {
+  if (!Array.isArray(steps) || steps.length === 0) return 'الگوی خالی';
+  const parts = steps
+    .filter((s) => s != null)
+    .map((s) => {
+      const days = Number(s.durationDays) || 1;
+      let label = '';
+      if (s.type === 'day') label = `${days} روزکار`;
+      else if (s.type === 'night') label = `${days} شب‌کار`;
+      else if (s.type === 'evening') label = `${days} عصرکار`;
+      else if (s.type === '24h') label = `${days} ۲۴ساعته`;
+      else if (s.type === 'off') label = `${days} استراحت`;
+      else label = `${days} ${s.title || 'شیفت'}`;
+      return label;
+    });
+  return parts.length > 0 ? parts.join(' / ') : 'الگوی خالی';
 }
 
 export function findMatchingPreset(steps: ShiftPatternStep[]) {
@@ -470,10 +472,12 @@ export interface ResolvedDayShift {
 /**
  * Flattens pattern steps into an array of single-day steps
  */
-export function flattenPatternSteps(steps: ShiftPatternStep[]): ShiftPatternStep[] {
+export function flattenPatternSteps(steps?: ShiftPatternStep[]): ShiftPatternStep[] {
+  if (!Array.isArray(steps) || steps.length === 0) return [];
   const flattened: ShiftPatternStep[] = [];
   for (const step of steps) {
-    const days = Math.max(1, step.durationDays || 1);
+    if (!step) continue;
+    const days = Math.max(1, Math.min(365, Number(step.durationDays) || 1));
     for (let i = 0; i < days; i++) {
       flattened.push(step);
     }
@@ -485,10 +489,37 @@ export function flattenPatternSteps(steps: ShiftPatternStep[]): ShiftPatternStep
  * Resolves the exact shift for a profile on a target Jalali date
  */
 export function resolveShiftForDate(
-  profile: ShiftProfile,
-  targetDate: JalaliDateObj,
+  profile?: ShiftProfile | null,
+  targetDate?: JalaliDateObj | null,
   overrides: DayOverride[] = []
 ): ResolvedDayShift {
+  if (!profile) {
+    return {
+      step: {
+        id: 'fallback',
+        title: 'نامشخص',
+        type: 'off',
+        durationDays: 1,
+        startTime: '',
+        endTime: '',
+        color: '#94a3b8',
+      },
+      dayIndexInStep: 0,
+      totalCycleDay: 0,
+      isWorkDay: false,
+      isOff: true,
+      override: undefined,
+      displayTitle: 'نامشخص',
+      displayTime: '',
+      displayColor: '#94a3b8',
+      isLeave: false,
+      isSwap: false,
+      hasNote: false,
+      shortCode: '؟',
+      codeDescription: 'نامشخص',
+    };
+  }
+
   const startY = Number(profile?.startYear) || 1404;
   const startM = Number(profile?.startMonth) || 1;
   const startD = Number(profile?.startDay) || 1;
@@ -505,13 +536,13 @@ export function resolveShiftForDate(
   const gTargetUtc = Date.UTC(gTarget.getFullYear(), gTarget.getMonth(), gTarget.getDate());
   const daysDiff = Math.round((gTargetUtc - gStartUtc) / (1000 * 60 * 60 * 24));
 
-  const flatSteps = flattenPatternSteps(profile.patternSteps);
+  const flatSteps = flattenPatternSteps(profile?.patternSteps);
   const cycleLength = flatSteps.length || 1;
 
   // Normalized modulo supporting past and future dates
   const rawIdx = daysDiff % cycleLength;
   const normalizedIdx = (rawIdx + cycleLength) % cycleLength;
-  const baseStep = flatSteps[normalizedIdx] || profile.patternSteps[0] || {
+  const fallbackStep: ShiftPatternStep = {
     id: 'fallback',
     title: 'روزکار',
     type: 'day',
@@ -520,6 +551,7 @@ export function resolveShiftForDate(
     endTime: '19:00',
     color: '#10b981',
   };
+  const baseStep = flatSteps[normalizedIdx] || (Array.isArray(profile?.patternSteps) && profile.patternSteps[0]) || fallbackStep;
 
   // Find any specific DayOverride
   const override = overrides.find(

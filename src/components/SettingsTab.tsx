@@ -25,6 +25,13 @@ interface SettingsTabProps {
   onUpdateSettings: (newSettings: Partial<AppSettings>) => void;
   onLoadSampleData: () => void;
   onClearAllData: () => void;
+  onSelectiveClearData?: (options: {
+    shifts?: boolean;
+    overrides?: boolean;
+    transit?: boolean;
+    health?: boolean;
+    resetProfiles?: boolean;
+  }) => void;
   onOpenUserGuide: () => void;
   onOpenAlarms: () => void;
   onOpenShareSchedule: () => void;
@@ -39,6 +46,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   onUpdateSettings,
   onLoadSampleData,
   onClearAllData,
+  onSelectiveClearData,
   onOpenUserGuide,
   onOpenAlarms,
   onOpenShareSchedule,
@@ -49,6 +57,15 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 }) => {
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [showSampleConfirm, setShowSampleConfirm] = useState(false);
+
+  // Selective Cleanup state
+  const [clearSelection, setClearSelection] = useState({
+    shifts: true,
+    overrides: true,
+    transit: true,
+    health: true,
+    resetProfiles: true,
+  });
 
   useModalBackButton(showClearConfirm, () => setShowClearConfirm(false));
   useModalBackButton(showSampleConfirm, () => setShowSampleConfirm(false));
@@ -412,13 +429,40 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       {/* Sample Data Confirmation Modal */}
       {showSampleConfirm && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 max-w-sm w-full shadow-2xl text-right">
-            <h4 className="text-base font-bold text-slate-900 dark:text-white mb-2">
-              بارگذاری شیفت‌های نمونه و الگوهای سریع
-            </h4>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mb-4 leading-relaxed">
-              آیا مایلید الگوهای سریع و از پیش تعیین‌شده شیفت (۲ روز ۲ شب ۴ آف، ۲۴-۴۸، بیمارستانی)، چند شیفت تقویمی، نمونه‌های جابجایی/مرخصی و هزینه‌های اسنپ آزمایشی برای بررسی بخش‌های مختلف برنامه بارگذاری شوند؟
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 max-w-md w-full shadow-2xl text-right animate-in fade-in zoom-in-95">
+            <div className="flex items-center gap-2.5 text-blue-900 dark:text-sky-400 mb-2">
+              <Database className="w-5 h-5" />
+              <h4 className="text-base font-black">
+                بارگذاری شیفت‌های نمونه و الگوهای سریع
+              </h4>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mb-3 leading-relaxed">
+              با تایید این بخش، مجموعه‌ای کامل از چرخه‌های واقعی صنایع کشور به همراه شیفت‌های تقویمی، جابجایی‌ها و هزینه‌ها در برنامه بارگذاری می‌شوند:
             </p>
+
+            <div className="space-y-2 bg-slate-50 dark:bg-slate-800/60 p-3 rounded-2xl border border-slate-200 dark:border-slate-700 text-xs mb-4">
+              <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                <span><strong>صنایع نفت و پتروشیمی:</strong> الگوی ۲ روزکار / ۲ شب‌کار / ۴ استراحت (۸ روزه)</span>
+              </div>
+              <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
+                <span className="w-2 h-2 rounded-full bg-purple-500 shrink-0" />
+                <span><strong>آتش‌نشانی و امداد:</strong> الگوی ۲۴ ساعت کار / ۴۸ ساعت استراحت</span>
+              </div>
+              <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
+                <span className="w-2 h-2 rounded-full bg-cyan-500 shrink-0" />
+                <span><strong>کادر درمان و بیمارستان:</strong> چرخه گردشی صبح، عصر، شب و استراحت</span>
+              </div>
+              <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
+                <span className="w-2 h-2 rounded-full bg-teal-500 shrink-0" />
+                <span><strong>اقماری پارس جنوبی و عسلویه:</strong> ۱۴ روز کار و ۱۴ روز استراحت</span>
+              </div>
+              <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
+                <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
+                <span><strong>سوابق کاری آزمایشی:</strong> جابجایی تایید شده، مرخصی، مأموریت کاری اداری و اسنپ</span>
+              </div>
+            </div>
+
             <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
@@ -433,47 +477,119 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   onLoadSampleData();
                   setShowSampleConfirm(false);
                 }}
-                className="px-4 py-2 text-xs font-bold text-white bg-blue-900 hover:bg-blue-800 rounded-xl cursor-pointer"
+                className="px-4 py-2 text-xs font-bold text-white bg-blue-900 hover:bg-blue-800 rounded-xl cursor-pointer shadow-sm shadow-blue-900/20"
               >
-                تایید و بارگذاری نمونه‌ها
+                تایید و بارگذاری کامل نمونه‌ها
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Clear All Confirmation Modal */}
+      {/* Clear All / Selective Confirmation Modal */}
       {showClearConfirm && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 max-w-sm w-full shadow-2xl text-right">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 max-w-md w-full shadow-2xl text-right animate-in fade-in zoom-in-95">
             <div className="flex items-center gap-2 text-rose-600 mb-2">
               <AlertTriangle className="w-5 h-5" />
-              <h4 className="text-base font-bold">پاکسازی اطلاعات ثبت‌شده</h4>
+              <h4 className="text-base font-black">پاکسازی اطلاعات ثبت‌شده</h4>
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-300 mb-3 leading-relaxed">
-              آیا از حذف اطلاعات ثبت‌شده خود (شیفت‌های دستی، جابجایی‌ها، مرخصی‌ها، یادداشت‌ها و هزینه‌های ثبت‌شده) اطمینان دارید؟
+              می‌توانید تمام اطلاعات یا تنها دسته‌های مشخصی از سوابق ثبت‌شده را به انتخاب خود پاکسازی کنید:
             </p>
-            <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-2xl mb-4 text-[11px] text-amber-800 dark:text-amber-300 leading-relaxed">
-              💡 <strong>توجه:</strong> الگوهای سریع و قالب‌های پیش‌فرض برنامه حذف نمی‌شوند و فقط اطلاعات و سوابق ثبت‌شده شما پاکسازی خواهند شد.
+
+            {/* Category Checkboxes */}
+            <div className="space-y-2 bg-slate-50 dark:bg-slate-800/50 p-3 rounded-2xl border border-slate-200 dark:border-slate-700/60 mb-3 text-xs">
+              <label className="flex items-center justify-between p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+                <span className="font-bold text-slate-800 dark:text-slate-200">شیفت‌های تقویمی و دستی</span>
+                <input
+                  type="checkbox"
+                  checked={clearSelection.shifts}
+                  onChange={(e) => setClearSelection((prev) => ({ ...prev, shifts: e.target.checked }))}
+                  className="rounded text-rose-600 focus:ring-rose-500 w-4 h-4 cursor-pointer"
+                />
+              </label>
+
+              <label className="flex items-center justify-between p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+                <span className="font-bold text-slate-800 dark:text-slate-200">جابجایی‌ها، مرخصی‌ها، مأموریت‌ها و یادداشت‌ها</span>
+                <input
+                  type="checkbox"
+                  checked={clearSelection.overrides}
+                  onChange={(e) => setClearSelection((prev) => ({ ...prev, overrides: e.target.checked }))}
+                  className="rounded text-rose-600 focus:ring-rose-500 w-4 h-4 cursor-pointer"
+                />
+              </label>
+
+              <label className="flex items-center justify-between p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+                <span className="font-bold text-slate-800 dark:text-slate-200">هزینه‌های ایاب و ذهاب و اسنپ</span>
+                <input
+                  type="checkbox"
+                  checked={clearSelection.transit}
+                  onChange={(e) => setClearSelection((prev) => ({ ...prev, transit: e.target.checked }))}
+                  className="rounded text-rose-600 focus:ring-rose-500 w-4 h-4 cursor-pointer"
+                />
+              </label>
+
+              <label className="flex items-center justify-between p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+                <span className="font-bold text-slate-800 dark:text-slate-200">سوابق خواب، آب و کافئین در دستیار سلامت</span>
+                <input
+                  type="checkbox"
+                  checked={clearSelection.health}
+                  onChange={(e) => setClearSelection((prev) => ({ ...prev, health: e.target.checked }))}
+                  className="rounded text-rose-600 focus:ring-rose-500 w-4 h-4 cursor-pointer"
+                />
+              </label>
+
+              <label className="flex items-center justify-between p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer border-t border-slate-200 dark:border-slate-700/60 pt-2">
+                <span className="font-bold text-slate-800 dark:text-slate-200">بازگردانی پروفایل‌ها به الگوهای پیش‌فرض</span>
+                <input
+                  type="checkbox"
+                  checked={clearSelection.resetProfiles}
+                  onChange={(e) => setClearSelection((prev) => ({ ...prev, resetProfiles: e.target.checked }))}
+                  className="rounded text-rose-600 focus:ring-rose-500 w-4 h-4 cursor-pointer"
+                />
+              </label>
             </div>
-            <div className="flex items-center justify-end gap-2">
+
+            <div className="p-2.5 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-2xl mb-4 text-[11px] text-amber-800 dark:text-amber-300 leading-relaxed">
+              💡 <strong>توجه:</strong> الگوهای سریع و قالب‌های آماده برنامه هرگز حذف نمی‌شوند و همواره در دسترس شما خواهند بود.
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={() => setShowClearConfirm(false)}
-                className="px-4 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer"
+                className="px-3 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer"
               >
                 انصراف
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onClearAllData();
-                  setShowClearConfirm(false);
-                }}
-                className="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl cursor-pointer"
-              >
-                بله، اطلاعات ثبت‌شده را پاک کن
-              </button>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (onSelectiveClearData) {
+                      onSelectiveClearData(clearSelection);
+                    } else {
+                      onClearAllData();
+                    }
+                    setShowClearConfirm(false);
+                  }}
+                  className="px-3.5 py-2 text-xs font-bold text-rose-700 dark:text-rose-300 bg-rose-100 dark:bg-rose-950/60 hover:bg-rose-200 dark:hover:bg-rose-900 rounded-xl cursor-pointer border border-rose-300 dark:border-rose-800"
+                >
+                  پاکسازی موارد تیک‌خورده
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClearAllData();
+                    setShowClearConfirm(false);
+                  }}
+                  className="px-3.5 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl cursor-pointer shadow-sm shadow-rose-600/20"
+                >
+                  پاکسازی کامل همه
+                </button>
+              </div>
             </div>
           </div>
         </div>

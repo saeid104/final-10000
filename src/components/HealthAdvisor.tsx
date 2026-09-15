@@ -23,6 +23,13 @@ import {
   Zap,
   Info,
   HeartPulse,
+  Apple,
+  Glasses,
+  Check,
+  Save,
+  FileText,
+  Sunrise,
+  Sunset,
 } from 'lucide-react';
 import { ShiftProfile, DayOverride, ShiftType } from '../types';
 import {
@@ -194,7 +201,51 @@ export const HealthAdvisor: React.FC<HealthAdvisorProps> = ({
   }, [activeAlarm, alarmRinging]);
 
   // 7. Tab selection inside Health Advisor
-  const [activeSection, setActiveSection] = useState<'sleep_calc' | 'caffeine' | 'nap_timer' | 'hydration' | 'fatigue_test' | 'monthly_report'>('sleep_calc');
+  const [activeSection, setActiveSection] = useState<'sleep_calc' | 'caffeine' | 'nap_timer' | 'hydration' | 'fatigue_test' | 'night_nutrition' | 'light_protocol' | 'monthly_report'>('sleep_calc');
+
+  // Quick One-Touch Sleep Log States for Today
+  const todaySleepKey = `shiftyar_sleep_log_${today.year}_${today.month}_${today.day}`;
+  const [quickSleepHours, setQuickSleepHours] = useState<number>(() => {
+    try {
+      const saved = localStorage.getItem(todaySleepKey);
+      if (saved) {
+        const p = JSON.parse(saved);
+        return p.usefulHours || 7;
+      }
+    } catch {}
+    return 7;
+  });
+  const [quickSleepQuality, setQuickSleepQuality] = useState<number>(() => {
+    try {
+      const saved = localStorage.getItem(todaySleepKey);
+      if (saved) {
+        const p = JSON.parse(saved);
+        return p.qualityRating || 4;
+      }
+    } catch {}
+    return 4;
+  });
+  const [quickSleepSavedToast, setQuickSleepSavedToast] = useState<boolean>(false);
+
+  const handleSaveQuickSleep = (hours: number, quality: number) => {
+    setQuickSleepHours(hours);
+    setQuickSleepQuality(quality);
+    const logData = {
+      date: `${today.year}/${today.month}/${today.day}`,
+      usefulHours: hours,
+      disturbedHours: 1,
+      qualityRating: quality,
+      notes: 'ثبت سریع از پنل دستیار سلامت',
+      timestamp: Date.now(),
+    };
+    try {
+      localStorage.setItem(todaySleepKey, JSON.stringify(logData));
+      setQuickSleepSavedToast(true);
+      setTimeout(() => setQuickSleepSavedToast(false), 3000);
+    } catch (e) {
+      console.error(e);
+    }
+  };
 
   // Calculate sleep cycles when bedTimeInput changes
   useEffect(() => {
@@ -369,6 +420,62 @@ export const HealthAdvisor: React.FC<HealthAdvisorProps> = ({
             </div>
           </div>
         </div>
+
+        {/* Quick One-Touch Sleep Log Bar for Today */}
+        <div className="mt-4 pt-3 border-t border-white/15 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs">
+            <Bed className="w-4 h-4 text-sky-300" />
+            <span className="text-sky-200">ثبت سریع خواب امروز ({toPersianDigits(today.day)} {MONTH_NAMES_FA[today.month - 1]}):</span>
+            <div className="flex items-center gap-1 bg-black/25 p-0.5 rounded-xl">
+              {[4, 5.5, 6, 7, 8, 9].map((h) => (
+                <button
+                  key={h}
+                  type="button"
+                  onClick={() => handleSaveQuickSleep(h, quickSleepQuality)}
+                  className={`px-2 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                    quickSleepHours === h
+                      ? 'bg-blue-500 text-white shadow-xs'
+                      : 'text-sky-200 hover:text-white hover:bg-white/10'
+                  }`}
+                >
+                  {toPersianDigits(h)} س
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1 text-xs text-sky-200">
+              <span>کیفیت:</span>
+              {[
+                { r: 2, label: 'ضعیف', emoji: '🥱' },
+                { r: 3, label: 'متوسط', emoji: '😐' },
+                { r: 4, label: 'خوب', emoji: '😊' },
+                { r: 5, label: 'عالی', emoji: '🌟' },
+              ].map((q) => (
+                <button
+                  key={q.r}
+                  type="button"
+                  onClick={() => handleSaveQuickSleep(quickSleepHours, q.r)}
+                  className={`px-2 py-1 rounded-lg text-xs transition cursor-pointer ${
+                    quickSleepQuality === q.r
+                      ? 'bg-amber-400 text-slate-950 font-black'
+                      : 'hover:bg-white/10 text-slate-300'
+                  }`}
+                  title={q.label}
+                >
+                  <span>{q.emoji}</span>
+                </button>
+              ))}
+            </div>
+
+            {quickSleepSavedToast && (
+              <span className="text-xs font-bold text-emerald-300 bg-emerald-950/60 border border-emerald-500/40 px-2 py-0.5 rounded-lg animate-in fade-in">
+                ✓ ثبت شد
+              </span>
+            )}
+          </div>
+        </div>
       </div>
 
       {/* 2. Interactive Section Nav Switcher */}
@@ -383,6 +490,30 @@ export const HealthAdvisor: React.FC<HealthAdvisorProps> = ({
         >
           <Bed className="w-4 h-4" />
           <span>محاسبه چرخه خواب و بیدارباش</span>
+        </button>
+
+        <button
+          onClick={() => setActiveSection('night_nutrition')}
+          className={`flex items-center gap-2 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition whitespace-nowrap cursor-pointer border ${
+            activeSection === 'night_nutrition'
+              ? 'bg-teal-600 text-white border-teal-600 shadow-md shadow-teal-500/20'
+              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50'
+          }`}
+        >
+          <Apple className="w-4 h-4" />
+          <span>تغذیه هوشمند شیفت شب</span>
+        </button>
+
+        <button
+          onClick={() => setActiveSection('light_protocol')}
+          className={`flex items-center gap-2 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition whitespace-nowrap cursor-pointer border ${
+            activeSection === 'light_protocol'
+              ? 'bg-amber-500 text-slate-950 border-amber-500 font-black shadow-md shadow-amber-500/20'
+              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50'
+          }`}
+        >
+          <Glasses className="w-4 h-4" />
+          <span>پروتکل نور و عینک آفتابی</span>
         </button>
 
         <button
@@ -1111,6 +1242,171 @@ export const HealthAdvisor: React.FC<HealthAdvisorProps> = ({
             ) : (
               <p>🚨 <strong>هشدار خطر خستگی مفرط:</strong> شاخص هوشیاری شما در منطقه قرمز است. <strong>اکیداً پشت فرمان ننشینید</strong>. از همکاران یا سرویس رفت‌وآمد استفاده کنید و بلافاصله برای خواب ریکاوری برنامه‌ریزی نمایید.</p>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Panel: Night Shift Nutrition Guide */}
+      {activeSection === 'night_nutrition' && (
+        <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-6">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-2 text-teal-600 dark:text-teal-400 font-bold text-xs">
+                <Apple className="w-4 h-4" />
+                <span>راهنمای تغذیه علمی و محافظت از دستگاه گوارش</span>
+              </div>
+              <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white mt-1">
+                تغذیه بهینه در شیفت شب و جلوگیری از سوزش معده و رفلاکس
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                معده انسان در ساعات نیمه‌شب ترشح آنزیم‌های هاضمه را به حداقل می‌رساند؛ رعایت این برنامه از کرختی و بیماری‌های گوارشی جلوگیری می‌کند.
+              </p>
+            </div>
+          </div>
+
+          {/* Timeline of Night Shift Meals */}
+          <div className="space-y-3">
+            <h4 className="text-xs font-black text-slate-800 dark:text-slate-200 flex items-center gap-2">
+              <Clock className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+              <span>زمان‌بندی طلایی وعده‌های غذایی در شیفت شب</span>
+            </h4>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className="p-4 rounded-2xl bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black text-teal-800 dark:text-teal-200">۱. قبل از شروع شیفت (۱۹:۰۰ - ۲۰:۳۰)</span>
+                  <span className="text-[10px] bg-teal-200 dark:bg-teal-900 px-2 py-0.5 rounded-full font-bold">وعده اصلی</span>
+                </div>
+                <p className="text-xs text-teal-900 dark:text-teal-100 leading-relaxed">
+                  یک وعده پروتئینی متعادل با کربوهیدرات‌های پیچیده (مانند سینه مرغ، ماهی، تخم‌مرغ یا سوپ جو). از پرخوری سنگین بپرهیزید.
+                </p>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black text-amber-800 dark:text-amber-200">۲. میان‌وعده نیمه‌شب (۰۰:۰۰ - ۰۲:۰۰)</span>
+                  <span className="text-[10px] bg-amber-200 dark:bg-amber-900 px-2 py-0.5 rounded-full font-bold">سبک و مغذی</span>
+                </div>
+                <p className="text-xs text-amber-900 dark:text-amber-100 leading-relaxed">
+                  مغز بادام یا گردو، ماست یونانی کم‌چرب، سیب یا موز. از نان‌های سفید، شیرینی و چیپس به دلیل افت شدید قند خون خودداری کنید.
+                </p>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black text-indigo-800 dark:text-indigo-200">۳. پیش از خواب صبحگاهی (۰۶:۳۰ - ۰۷:۳۰)</span>
+                  <span className="text-[10px] bg-indigo-200 dark:bg-indigo-900 px-2 py-0.5 rounded-full font-bold">خواب راحت</span>
+                </div>
+                <p className="text-xs text-indigo-900 dark:text-indigo-100 leading-relaxed">
+                  هرگز با شکم خالی یا خیلی پر نخوابید. یک لیوان شیر ولرم یا یک لقمه کوچک نان و پنیر همراه گردو به آرامش و ترشح ملاتونین کمک می‌کند.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Do's and Don'ts */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+            <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 space-y-2.5">
+              <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300 font-bold text-xs">
+                <CheckCircle2 className="w-4 h-4" />
+                <span>خوراکی‌های مجاز و مقوی شیفت شب</span>
+              </div>
+              <ul className="text-xs space-y-1.5 text-slate-700 dark:text-slate-300">
+                <li className="flex items-center gap-2">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                  <span>آب ولرم همراه چند قطره آب‌لیمو تازه</span>
+                </li>
+                <li className="flex items-center gap-2">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                  <span>مغزیجات خام (گردو، بادام درختی) برای حفظ تمرکز پایدار</span>
+                </li>
+                <li className="flex items-center gap-2">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                  <span>دمنوش‌های آرام‌بخش مانند بابونه یا به‌لیمو در اواخر شیفت</span>
+                </li>
+              </ul>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 space-y-2.5">
+              <div className="flex items-center gap-2 text-rose-700 dark:text-rose-300 font-bold text-xs">
+                <AlertTriangle className="w-4 h-4" />
+                <span>غذاهای ممنوعه (عامل سوزش و کرختی)</span>
+              </div>
+              <ul className="text-xs space-y-1.5 text-slate-700 dark:text-slate-300">
+                <li className="flex items-center gap-2">
+                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                  <span>غذاهای پرچرب، سرخ‌کرده یا فست‌فود بعد از ساعت ۲۲:۰۰</span>
+                </li>
+                <li className="flex items-center gap-2">
+                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                  <span>شکلات‌های خیلی شیرین و نوشابه‌های گازدار</span>
+                </li>
+                <li className="flex items-center gap-2">
+                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                  <span>قهوه و نوشابه انرژی‌زا در ۳ ساعت پایانی شیفت</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Panel: Light & Sunglasses Protocol */}
+      {activeSection === 'light_protocol' && (
+        <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-6">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400 font-bold text-xs">
+                <Glasses className="w-4 h-4" />
+                <span>پروتکل تنظیم نور و هورمون ملاتونین (Light Exposure)</span>
+              </div>
+              <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white mt-1">
+                تکنیک عینک آفتابی و آمادگی مغز برای خواب عمیق روزانه
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                سلول‌های گیرنده نور در شبکیه چشم با دیدن نور آبی خورشید ترشح ملاتونین را متوقف می‌کنند. با این تکنیک مغز فریب نخورده و خوابی باکیفیت خواهید داشت.
+              </p>
+            </div>
+          </div>
+
+          {/* 3 Step Actionable Steps */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 space-y-2">
+              <div className="flex items-center gap-2 text-amber-700 dark:text-amber-300 font-black text-xs">
+                <Glasses className="w-4 h-4" />
+                <span>۱. عینک آفتابی هنگام خروج</span>
+              </div>
+              <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                به محض خروج از کارخانه یا بیمارستان در صبح، عینک دودی با فیلتر UV و پلاریزه بزنید تا برخورد نور مستقیم صبحگاهی به چشم مهار شود.
+              </p>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 space-y-2">
+              <div className="flex items-center gap-2 text-blue-700 dark:text-blue-300 font-black text-xs">
+                <Sunset className="w-4 h-4" />
+                <span>۲. فیلتر نور آبی در مسیر بازگشت</span>
+              </div>
+              <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                حالت نور شب (Night Light) گوشی را روشن نگه دارید و در مسیر برگشت از نگاه کردن طولانی به تابلوها یا صفحات نمایش پرنور خودداری کنید.
+              </p>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800 space-y-2">
+              <div className="flex items-center gap-2 text-purple-700 dark:text-purple-300 font-black text-xs">
+                <Moon className="w-4 h-4" />
+                <span>۳. تاریک‌سازی کامل اتاق خواب</span>
+              </div>
+              <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                از پرده‌های ضخیم شید (Blackout) یا چشم‌بند خواب باکیفیت استفاده کنید. دمای اتاق خواب را خنک (حدود ۱۸ تا ۲۱ درجه) نگه دارید.
+              </p>
+            </div>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center gap-3">
+            <Info className="w-5 h-5 text-amber-500 shrink-0" />
+            <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+              <strong>نکته کلیدی:</strong> تحقیقات نشان می‌دهد افرادی که در مسیر خانه از شیفت شب عینک آفتابی می‌زنند، به طور میانگین ۳۵ دقیقه سریع‌تر به خواب رفته و طول مدت خواب REM آنها ۱.۲ ساعت افزایش می‌یابد.
+            </p>
           </div>
         </div>
       )}

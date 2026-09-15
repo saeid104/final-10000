@@ -363,6 +363,8 @@ export interface ShiftAlarmConfig {
   transitReminderMinutesBefore: number; // مثلا 15 دقیقه قبل
   sound: AlarmSoundType;
   vibrate: boolean;
+  snoozeEnabled?: boolean; // چرت مجدد (اسنوز)
+  snoozeMinutes?: number; // فاصله تکرار زنگ (مثلا ۵ دقیقه)
 }
 
 export interface DailySleepLog {

@@ -512,20 +512,21 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1.5 flex-wrap sm:flex-nowrap">
                     {drv.driverPhone && (
                       <a
                         href={`tel:${drv.driverPhone}`}
-                        className="p-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs shadow-xs transition"
-                        title="تماس مستقیم با راننده"
+                        className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white rounded-xl text-xs font-bold shadow-xs transition flex items-center gap-1.5 shrink-0"
+                        title="تماس مستقیم با راننده سرویس"
                       >
                         <Phone className="w-3.5 h-3.5" />
+                        <span>تماس سریع</span>
                       </a>
                     )}
                     <button
                       onClick={() => handleEditDriver(drv)}
                       className="p-2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl transition"
-                      title="ویرایش"
+                      title="ویرایش مشخصات"
                     >
                       <Edit2 className="w-3.5 h-3.5" />
                     </button>
@@ -961,9 +962,24 @@ export const TransitTrackerTab: React.FC<TransitTrackerTabProps> = ({
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  مبلغ کرایه (تومان): *
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="font-bold text-slate-700 dark:text-slate-300">
+                    مبلغ کرایه (تومان): *
+                  </label>
+                  {/* Quick Preset Buttons */}
+                  <div className="flex items-center gap-1">
+                    {[50000, 80000, 100000, 150000].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setExpAmount(preset.toString())}
+                        className="text-[10px] px-1.5 py-0.5 bg-slate-200 dark:bg-slate-700 hover:bg-amber-400 hover:text-slate-900 rounded font-mono transition cursor-pointer"
+                      >
+                        {toPersianDigits(preset / 1000)}ک
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <input
                   type="text"
                   required

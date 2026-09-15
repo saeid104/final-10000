@@ -58,6 +58,8 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
     config?.sound ?? 'gentle_piano_continuous'
   );
   const [vibrate, setVibrate] = useState<boolean>(config?.vibrate ?? true);
+  const [snoozeEnabled, setSnoozeEnabled] = useState<boolean>(config?.snoozeEnabled ?? true);
+  const [snoozeMinutes, setSnoozeMinutes] = useState<number>(config?.snoozeMinutes ?? 5);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
 
   // Calculate tomorrow's shift status for current profile
@@ -87,6 +89,29 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
       )
     : null;
 
+  // Compute calculated wakeup time for tomorrow
+  let calculatedAlarmTime: string | null = null;
+  if (tomorrowShift && !tomorrowShift.isOff && tomorrowShift.step.startTime) {
+    const [hStr, mStr] = tomorrowShift.step.startTime.split(':');
+    const startH = parseInt(hStr, 10);
+    const startM = parseInt(mStr, 10);
+    if (!isNaN(startH) && !isNaN(startM)) {
+      let minutesBefore = morningMinutes;
+      const stepType = (tomorrowShift.step.type || '').toLowerCase();
+      const lowerTitle = (tomorrowShift.displayTitle || '').toLowerCase();
+      if (stepType === 'evening' || lowerTitle.includes('عصر')) {
+        minutesBefore = eveningMinutes;
+      } else if (stepType === 'night' || lowerTitle.includes('شب')) {
+        minutesBefore = nightMinutes;
+      }
+      let totalMinutes = startH * 60 + startM - minutesBefore;
+      if (totalMinutes < 0) totalMinutes += 24 * 60;
+      const alarmH = Math.floor(totalMinutes / 60) % 24;
+      const alarmM = totalMinutes % 60;
+      calculatedAlarmTime = `${String(alarmH).padStart(2, '0')}:${String(alarmM).padStart(2, '0')}`;
+    }
+  }
+
   const handleCloseModal = () => {
     soundSynth.stop();
     setIsPlaying(false);
@@ -105,6 +130,8 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
       transitReminderMinutesBefore: transitReminder,
       sound,
       vibrate,
+      snoozeEnabled,
+      snoozeMinutes,
     });
     onClose();
   };
@@ -157,9 +184,14 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
               </p>
             </div>
             <div className="text-left">
-              <span className="text-[10px] text-sky-200 font-medium">
-                {tomorrowShift.isOff ? '💤 روز استراحت (بدون آلارم)' : '⏰ بیدارباش فعال'}
+              <span className="text-[10px] text-sky-200 font-medium block">
+                {tomorrowShift.isOff ? '💤 روز استراحت (بدون آلارم)' : '⏰ بیدارباش خودکار فعال'}
               </span>
+              {calculatedAlarmTime && isEnabled && (
+                <span className="text-[11px] font-mono font-bold text-amber-300 bg-amber-950/60 px-2 py-0.5 rounded-lg inline-block mt-1">
+                  زنگ فردا: {toPersianDigits(calculatedAlarmTime)}
+                </span>
+              )}
             </div>
           </div>
         )}
@@ -356,6 +388,51 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
                   }}
                   className="w-5 h-5 accent-blue-600 rounded cursor-pointer"
                 />
+              </div>
+
+              {/* Snooze (چرت مجدد) Settings */}
+              <div className="p-2.5 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800 space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+                    <div>
+                      <span className="text-xs font-bold text-slate-800 dark:text-slate-200 block">
+                        قابلیت چرت مجدد (اسنوز / تکرار زنگ)
+                      </span>
+                      <span className="text-[10px] text-slate-400">
+                        زنگ مجدد در صورت خاموش نشدن آلارم
+                      </span>
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={snoozeEnabled}
+                    onChange={(e) => setSnoozeEnabled(e.target.checked)}
+                    className="w-5 h-5 accent-purple-600 rounded cursor-pointer"
+                  />
+                </div>
+
+                {snoozeEnabled && (
+                  <div className="flex items-center justify-between pt-1 border-t border-slate-200/60 dark:border-slate-700/60 text-xs">
+                    <span className="text-slate-600 dark:text-slate-400 text-[11px]">فاصله تکرار زنگ:</span>
+                    <div className="flex items-center gap-1.5">
+                      {[3, 5, 10].map((mins) => (
+                        <button
+                          key={mins}
+                          type="button"
+                          onClick={() => setSnoozeMinutes(mins)}
+                          className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                            snoozeMinutes === mins
+                              ? 'bg-purple-600 text-white shadow-xs'
+                              : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-300'
+                          }`}
+                        >
+                          {toPersianDigits(mins)} دقیقه
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}

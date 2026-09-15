@@ -530,7 +530,7 @@ export default function App() {
   const handleLoadSampleData = () => {
     const today = getTodayJalali();
 
-    // 1. Predefined Quick Shift Patterns & Profiles (Self & Colleagues)
+    // 1. Predefined Quick Shift Patterns & Profiles across various Iranian industries
     const sampleProfiles: ShiftProfile[] = [
       {
         id: 'profile-self',
@@ -547,7 +547,7 @@ export default function App() {
       },
       {
         id: 'profile-friend-1',
-        name: 'شیفت علی محمدی (زوج ۲ روز ۲ شب)',
+        name: 'شیفت علی محمدی (پتروشیمی)',
         personName: 'علی محمدی',
         companyName: 'پتروشیمی زاگرس',
         isSelf: false,
@@ -581,7 +581,33 @@ export default function App() {
         startYear: today.year,
         startMonth: 1,
         startDay: 1,
-        patternSteps: PRESET_PATTERN_TEMPLATES[4]?.steps || PRESET_PATTERN_TEMPLATES[0].steps,
+        patternSteps: PRESET_PATTERN_TEMPLATES.find((t) => t.id === 'HOSPITAL_D_E_N_OFF')?.steps || PRESET_PATTERN_TEMPLATES[0].steps,
+        updatedAt: new Date().toISOString(),
+      },
+      {
+        id: 'profile-friend-4',
+        name: 'شیفت اقماری پارس جنوبی (۱۴-۱۴)',
+        personName: 'حمید کریمی',
+        companyName: 'منطقه ویژه عسلویه',
+        isSelf: false,
+        color: '#10b981',
+        startYear: today.year,
+        startMonth: 1,
+        startDay: 1,
+        patternSteps: PRESET_PATTERN_TEMPLATES.find((t) => t.id === '14D_14OFF')?.steps || PRESET_PATTERN_TEMPLATES[0].steps,
+        updatedAt: new Date().toISOString(),
+      },
+      {
+        id: 'profile-friend-5',
+        name: 'شیفت حراست و نگهبانی (۲۴-۲۴)',
+        personName: 'حسین احمدی',
+        companyName: 'حراست فاز ۱۲',
+        isSelf: false,
+        color: '#ec4899',
+        startYear: today.year,
+        startMonth: 1,
+        startDay: 1,
+        patternSteps: PRESET_PATTERN_TEMPLATES.find((t) => t.id === '24_24')?.steps || PRESET_PATTERN_TEMPLATES[1].steps,
         updatedAt: new Date().toISOString(),
       },
     ];
@@ -600,7 +626,7 @@ export default function App() {
         endTime: '19:00',
         color: '#10b981',
         workplace: 'واحد بهره‌برداری پتروشیمی',
-        notes: 'بررسی لاگ‌شیت تجهیزات و گزارش روزانه',
+        notes: 'بررسی لاگ‌شیت تجهیزات و تحویل شیفت',
         status: 'completed',
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
@@ -615,7 +641,7 @@ export default function App() {
         jalaliDay: today.day + 1 <= 30 ? today.day + 1 : 1,
         startTime: '19:00',
         endTime: '07:00',
-        color: '#4f46e5',
+        color: '#1e3a8a',
         workplace: 'اتاق کنترل مرکزی',
         notes: 'پایش پارامترهای عملیاتی شیفت شب',
         status: 'planned',
@@ -639,9 +665,26 @@ export default function App() {
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       },
+      {
+        id: 'sample-4',
+        title: 'مأموریت اداری و اعزام کاری',
+        type: 'custom',
+        date: new Date(Date.now() + 86400000 * 5).toISOString(),
+        jalaliYear: today.year,
+        jalaliMonth: today.month,
+        jalaliDay: Math.min(today.day + 5, 29),
+        startTime: '08:00',
+        endTime: '16:00',
+        color: '#9f1239',
+        workplace: 'دفتر مرکزی تهران',
+        notes: 'جلسه بازرسی فنی سالیانه و تدوین چک‌لیست ایمنی',
+        status: 'planned',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
     ];
 
-    // 3. Sample Day Overrides (Sample Swaps, Leaves, Overtime)
+    // 3. Sample Day Overrides (Sample Swaps, Leaves, Overtime, Missions)
     const sampleOverrides: DayOverride[] = [
       {
         id: 'sample-ovr-1',
@@ -684,6 +727,23 @@ export default function App() {
         startTime: '19:00',
         endTime: '23:00',
         noteText: 'پوشش نفر غایب شیفت عصر',
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: 'sample-ovr-4',
+        profileId: 'profile-self',
+        jalaliYear: today.year,
+        jalaliMonth: today.month,
+        jalaliDay: Math.min(today.day + 2, 28),
+        type: 'mission',
+        missionType: 'daily',
+        shiftTitle: 'مأموریت کاری (عسلویه به تهران)',
+        missionDestination: 'سازمان مرکزی',
+        missionOrderNumber: 'M-1404-89',
+        customColor: '#9f1239',
+        startTime: '08:00',
+        endTime: '16:30',
+        noteText: 'حکم مأموریت رسمی بازرسی فنی',
         createdAt: new Date().toISOString(),
       },
     ];
@@ -735,11 +795,73 @@ export default function App() {
       localStorage.setItem(STORAGE_TRANSIT_EXPENSES_KEY, JSON.stringify(sampleExpenses));
     } catch {}
 
-    showToast('الگوهای سریع، شیفت‌های نمونه و جابجایی‌های آزمایشی با موفقیت بارگذاری شدند.');
+    showToast('الگوهای سریع، شیفت‌های نمونه صنایع و جابجایی‌های آزمایشی با موفقیت بارگذاری شدند.');
   };
 
   const loadInitialSampleData = () => {
     handleLoadSampleData();
+  };
+
+  // Selective cleanup handler
+  const handleSelectiveClear = (options: {
+    shifts?: boolean;
+    overrides?: boolean;
+    transit?: boolean;
+    health?: boolean;
+    resetProfiles?: boolean;
+  }) => {
+    let clearedCount = 0;
+
+    if (options.shifts) {
+      localStorage.removeItem(STORAGE_SHIFTS_KEY);
+      setShifts([]);
+      clearedCount++;
+    }
+
+    if (options.overrides) {
+      localStorage.removeItem(STORAGE_OVERRIDES_KEY);
+      setDayOverrides([]);
+      clearedCount++;
+    }
+
+    if (options.transit) {
+      localStorage.removeItem(STORAGE_TRANSIT_EXPENSES_KEY);
+      setTransitExpenses([]);
+      clearedCount++;
+    }
+
+    if (options.health) {
+      try {
+        const keysToRemove: string[] = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i);
+          if (
+            key &&
+            (key.startsWith('shiftyar_sleep_log_') ||
+              key.startsWith('shiftyar_water_log_') ||
+              key.startsWith('shiftyar_caffeine_log_') ||
+              key.startsWith('shiftyar_nap_'))
+          ) {
+            keysToRemove.push(key);
+          }
+        }
+        keysToRemove.forEach((k) => localStorage.removeItem(k));
+        clearedCount++;
+      } catch (e) {
+        console.warn('Error clearing health keys:', e);
+      }
+    }
+
+    if (options.resetProfiles) {
+      setProfiles(DEFAULT_PROFILES);
+      try {
+        localStorage.setItem(STORAGE_PROFILES_KEY, JSON.stringify(DEFAULT_PROFILES));
+      } catch {}
+      setActiveProfileId('profile-self');
+      clearedCount++;
+    }
+
+    showToast('بخش‌های انتخاب‌شده با موفقیت پاکسازی شدند.');
   };
 
   // Shift CRUD Handlers
@@ -1084,6 +1206,7 @@ export default function App() {
               onUpdateSettings={handleUpdateSettings}
               onLoadSampleData={handleLoadSampleData}
               onClearAllData={handleClearAll}
+              onSelectiveClearData={handleSelectiveClear}
               onOpenUserGuide={() => setIsGithubGuideOpen(true)}
               onOpenAlarms={() => setIsAlarmModalOpen(true)}
               onOpenShareSchedule={() => setIsSharePosterOpen(true)}

@@ -262,22 +262,47 @@ export const LeaveBalanceTracker: React.FC<LeaveBalanceTrackerProps> = ({
         {/* Compact 3 Summary Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-2.5">
           {/* Remaining Leaves Card */}
-          <div className="p-2.5 sm:p-3 bg-pink-50/60 dark:bg-pink-950/20 rounded-xl border border-pink-100 dark:border-pink-900/30 flex items-center justify-between">
-            <div className="space-y-0.5">
-              <div className="text-[11px] font-bold text-pink-700 dark:text-pink-300 flex items-center gap-1">
-                <Briefcase className="w-3.5 h-3.5" />
-                <span>مانده مرخصی:</span>
+          <div className="p-2.5 sm:p-3 bg-pink-50/60 dark:bg-pink-950/20 rounded-xl border border-pink-100 dark:border-pink-900/30 flex flex-col justify-between gap-2">
+            <div className="flex items-center justify-between">
+              <div className="space-y-0.5">
+                <div className="text-[11px] font-bold text-pink-700 dark:text-pink-300 flex items-center gap-1">
+                  <Briefcase className="w-3.5 h-3.5" />
+                  <span>مانده مرخصی استحقاقی:</span>
+                </div>
+                <div className="text-lg sm:text-xl font-black text-pink-700 dark:text-pink-300 font-mono">
+                  {toPersianDigits(remainingLeaveDays)}{' '}
+                  <span className="text-[11px] font-normal">روز</span>
+                </div>
               </div>
-              <div className="text-lg sm:text-xl font-black text-pink-700 dark:text-pink-300 font-mono">
-                {toPersianDigits(remainingLeaveDays)}{' '}
-                <span className="text-[11px] font-normal">روز</span>
+              <div className="w-8 h-8 rounded-lg bg-pink-100 dark:bg-pink-900/40 text-pink-600 dark:text-pink-300 flex items-center justify-center shrink-0">
+                <Briefcase className="w-4 h-4" />
               </div>
-              <p className="text-[10px] text-pink-900/70 dark:text-pink-300/70">
-                از کل {toPersianDigits(totalAvailable)} روز (مصرف: {toPersianDigits(effectiveUsedLeaveDays)} روز)
-              </p>
             </div>
-            <div className="w-8 h-8 rounded-lg bg-pink-100 dark:bg-pink-900/40 text-pink-600 dark:text-pink-300 flex items-center justify-center shrink-0">
-              <Briefcase className="w-4 h-4" />
+
+            {/* Visual Progress Bar */}
+            <div className="space-y-1">
+              <div className="w-full bg-pink-200/60 dark:bg-pink-900/40 rounded-full h-1.5 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-500 ${
+                    remainingLeaveDays <= 3
+                      ? 'bg-rose-600'
+                      : remainingLeaveDays <= 10
+                      ? 'bg-amber-500'
+                      : 'bg-emerald-500'
+                  }`}
+                  style={{
+                    width: `${Math.min(100, Math.max(0, (remainingLeaveDays / (totalAvailable || 1)) * 100))}%`,
+                  }}
+                />
+              </div>
+              <div className="flex items-center justify-between text-[10px] text-pink-900/70 dark:text-pink-300/70">
+                <span>مصرف‌شده: {toPersianDigits(effectiveUsedLeaveDays)} از {toPersianDigits(totalAvailable)} روز</span>
+                {sickLeaves.length > 0 && (
+                  <span className="text-purple-700 dark:text-purple-300 font-bold bg-purple-100/70 dark:bg-purple-950/50 px-1.5 py-0.2 rounded">
+                    استعلاجی: {toPersianDigits(sickLeaves.length)} روز
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
@@ -546,6 +571,11 @@ export const LeaveBalanceTracker: React.FC<LeaveBalanceTrackerProps> = ({
                   />
                 </div>
               </div>
+
+              {/* Statutory Note (ماده ۶۶ قانون کار) */}
+              <p className="text-[10px] text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800/80 p-2 rounded-lg">
+                💡 <strong>نکته قانون کار (ماده ۶۶):</strong> کارگر نمی‌تواند بیش از ۹ روز از مرخصی سالانه خود را ذخیره کند. مابقی مرخصی در پایان سال باید تسویه یا بازخرید شود تا سوخت نگردد.
+              </p>
 
               <div className="flex items-center justify-between">
                 <button

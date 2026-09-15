@@ -22,6 +22,7 @@ import {
   Calendar,
   HeartHandshake,
   Eye,
+  Calculator,
 } from 'lucide-react';
 import { ShiftProfile, DayOverride } from '../types';
 import {
@@ -60,6 +61,7 @@ interface GraphicCalendarTabProps {
   currentYear?: number;
   currentMonth?: number;
   onMonthChange?: (year: number, month: number) => void;
+  onOpenSalaryEstimator?: () => void;
 }
 
 // Helper to get clean pill label (with clear readable text alongside the short letter code)
@@ -94,6 +96,7 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
   currentYear: propYear,
   currentMonth: propMonth,
   onMonthChange,
+  onOpenSalaryEstimator,
 }) => {
   const today = getTodayJalali();
   const [localYear, setLocalYear] = useState(today.year);
@@ -174,6 +177,7 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
     let offCount = 0;
     let leaveCount = 0;
     let overtimeCount = 0;
+    let missionCount = 0;
 
     for (let d = 1; d <= daysInMonth; d++) {
       const res = resolveShiftForDate(activeProfile, { year: currentYear, month: currentMonth, day: d }, dayOverrides);
@@ -181,6 +185,8 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
         leaveCount++;
       } else if (res.override?.type === 'overtime') {
         overtimeCount++;
+      } else if (res.override?.type === 'mission') {
+        missionCount++;
       } else if (res.isOff) {
         offCount++;
       } else if (res.shortCode === 'ر' || res.displayTitle.includes('روز')) {
@@ -196,7 +202,7 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
       }
     }
 
-    return { dayCount, nightCount, eveningCount, count24h, offCount, leaveCount, overtimeCount };
+    return { dayCount, nightCount, eveningCount, count24h, offCount, leaveCount, overtimeCount, missionCount };
   }, [activeProfile, currentYear, currentMonth, daysInMonth, dayOverrides]);
 
   return (
@@ -633,6 +639,22 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-orange-50 dark:bg-orange-950/60 text-orange-800 dark:text-orange-300 font-black text-[11px] border border-orange-200 dark:border-orange-800/60 shadow-2xs">
               <span>⚡ {toPersianDigits(monthStats.overtimeCount)} اضافه‌کار</span>
             </span>
+          )}
+          {monthStats.missionCount > 0 && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 font-black text-[11px] border border-rose-200 dark:border-rose-800/60 shadow-2xs">
+              <span>🏢 {toPersianDigits(monthStats.missionCount)} روز مأموریت</span>
+            </span>
+          )}
+          {onOpenSalaryEstimator && (
+            <button
+              type="button"
+              onClick={onOpenSalaryEstimator}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 font-black text-[11px] border border-emerald-300 dark:border-emerald-700 shadow-2xs cursor-pointer transition mr-auto"
+              title="محاسبه حقوق و مزایای نوبت‌کاری با استخراج از تقویم"
+            >
+              <Calculator className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span>برآورد حقوق ماه</span>
+            </button>
           )}
         </div>
 

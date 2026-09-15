@@ -21,9 +21,24 @@ import {
   Edit2,
   Coins,
   ChevronDown,
+  ChevronRight,
+  ChevronLeft,
+  RefreshCw,
+  Zap,
+  CalendarSync,
+  Layers,
 } from 'lucide-react';
-import { toPersianDigits, MONTH_NAMES_FA, getTodayJalali } from '../utils/jalali';
+import {
+  toPersianDigits,
+  MONTH_NAMES_FA,
+  getTodayJalali,
+  getDaysInJalaliMonth,
+  getWeekdayIndex,
+} from '../utils/jalali';
+import { getHolidayForDay } from '../utils/holidays';
+import { resolveShiftForDate } from '../utils/patternEngine';
 import { numberToPersianWords } from '../utils/numberToWords';
+import { DayOverride, ShiftProfile } from '../types';
 
 export interface CustomSalaryItem {
   id: string;
@@ -42,6 +57,9 @@ interface SalaryEstimatorModalProps {
   initialMonth?: number;
   initialYear?: number;
   initialPatternKind?: 'three_shift' | 'two_shift_12' | 'morning_evening' | 'fixed_night' | 'day_only';
+  profiles?: ShiftProfile[];
+  activeProfileId?: string;
+  dayOverrides?: DayOverride[];
 }
 
 const STORAGE_SALARY_CONFIG_KEY = 'shiftyar_salary_estimator_config_v4';
@@ -215,10 +233,129 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
   initialMonth,
   initialYear,
   initialPatternKind = 'two_shift_12',
+  profiles = [],
+  activeProfileId = '',
+  dayOverrides = [],
 }) => {
   const today = getTodayJalali();
-  const year = initialYear || today.year;
-  const month = initialMonth || today.month;
+  const [year, setYear] = useState<number>(initialYear || today.year);
+  const [month, setMonth] = useState<number>(initialMonth || today.month);
+
+  useEffect(() => {
+    if (initialYear) setYear(initialYear);
+    if (initialMonth) setMonth(initialMonth);
+  }, [initialYear, initialMonth]);
+
+  const handlePrevMonth = () => {
+    if (month === 1) {
+      setYear((y) => y - 1);
+      setMonth(12);
+    } else {
+      setMonth((m) => m - 1);
+    }
+  };
+
+  const handleNextMonth = () => {
+    if (month === 12) {
+      setYear((y) => y + 1);
+      setMonth(1);
+    } else {
+      setMonth((m) => m + 1);
+    }
+  };
+
+  // وضعیت اتصال خودکار به تقویم شیفت کاربر (پیش‌فرض: فعال در صورت وجود اطلاعات)
+  const [autoSyncWithCalendar, setAutoSyncWithCalendar] = useState<boolean>(true);
+
+  // پیدا کردن پروفایل فعال شیفت
+  const currentProfile = useMemo(() => {
+    return profiles.find((p) => p.id === activeProfileId) || profiles[0] || null;
+  }, [profiles, activeProfileId]);
+
+  // محاسبه هوشمند کارکردهای ماه از تقویم
+  const calendarMonthlyStats = useMemo(() => {
+    const daysInMonth = getDaysInJalaliMonth(year, month);
+    let totalWorkDays = 0; // روزهای کاری (غیر آف و غیر مرخصی کامل)
+    let totalShiftDays = 0; // روزهایی که در نوبت‌کاری قرار گرفته است
+    let totalOvertimeHours = 0; // مجموع ساعات اضافه کاری
+    let totalHolidayWorkHours = 0; // ساعت کارکرد در تعطیلات رسمی
+    let totalFridayWorkDays = 0; // روزهای جمعه‌ای که سر شیفت بوده است
+    let totalLeaveDays = 0; // روزهای مرخصی کامل
+    let totalOffDays = 0; // روزهای استراحت
+    let totalMissionDays = 0; // روزهای مأموریت کاری
+
+    for (let d = 1; d <= daysInMonth; d++) {
+      const weekday = getWeekdayIndex({ year, month, day: d });
+      const isFriday = weekday === 6;
+      const holiday = getHolidayForDay(month, d, year);
+      const isOfficialHoliday = Boolean(holiday?.isHoliday);
+
+      // تطبیق شیفت برای روز مورد نظر
+      const resolved = currentProfile
+        ? resolveShiftForDate(currentProfile, { year, month, day: d }, dayOverrides)
+        : null;
+
+      // اضافه کاری ثبت شده روی روز در تقویم
+      const dayOv = dayOverrides.find(
+        (ov) =>
+          ov.jalaliYear === year &&
+          ov.jalaliMonth === month &&
+          ov.jalaliDay === d &&
+          (!currentProfile || ov.profileId === currentProfile.id)
+      );
+
+      if (dayOv?.overtimeHours && dayOv.overtimeHours > 0) {
+        totalOvertimeHours += dayOv.overtimeHours;
+      }
+
+      if (dayOv?.type === 'mission') {
+        totalMissionDays += 1;
+      }
+
+      if (resolved) {
+        if (resolved.isLeave) {
+          totalLeaveDays += 1;
+        } else if (resolved.isOff) {
+          totalOffDays += 1;
+        } else {
+          // روز کاری فعال
+          totalWorkDays += 1;
+          totalShiftDays += 1;
+
+          // تخمین طول شیفت بر حسب ساعت (معمولا ۱۲ ساعت، ۸ ساعت یا ۲۴ ساعت)
+          const title = (resolved.displayTitle || '').trim();
+          let shiftHours = 12;
+          if (title.includes('۲۴') || title.includes('24')) shiftHours = 24;
+          else if (title.includes('۸') || title.includes('8') || title.includes('صبح') || title.includes('عصر')) {
+            shiftHours = 8;
+          }
+
+          // بررسی جمعه‌کاری
+          if (isFriday) {
+            totalFridayWorkDays += 1;
+          }
+
+          // بررسی تعطیل‌کاری رسمی (اگر جمعه نباشد یا تعطیل رسمی تقویم باشد)
+          if (isOfficialHoliday) {
+            totalHolidayWorkHours += shiftHours;
+          }
+        }
+      }
+    }
+
+    return {
+      daysInMonth,
+      totalWorkDays,
+      totalShiftDays,
+      totalOvertimeHours: totalOvertimeHours || initialOvertimeHours || 0,
+      totalHolidayWorkHours,
+      totalFridayWorkDays,
+      totalLeaveDays,
+      totalOffDays,
+      totalMissionDays,
+      hasCalendarData: Boolean(currentProfile && (totalWorkDays > 0 || totalOvertimeHours > 0 || totalMissionDays > 0)),
+    };
+  }, [year, month, currentProfile, dayOverrides, initialOvertimeHours]);
 
   // وضعیت تب فعال: 'calculator' (ماشین‌حساب و شخصی‌سازی) یا 'payslip' (فیش ۳ ستونه رسمی)
   const [activeViewTab, setActiveViewTab] = useState<'calculator' | 'payslip'>('calculator');
@@ -254,6 +391,10 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
   const [fridayHolidayMultiplierInput, setFridayHolidayMultiplierInput] = useState<string>('1.8');
   const [fridayShiftHoursPerDayInput, setFridayShiftHoursPerDayInput] = useState<string>('12');
   const [fridayFixedAmountPerDayInput, setFridayFixedAmountPerDayInput] = useState<string>('700000');
+
+  // ۵.۱. مأموریت کاری (ماده ۴۶ قانون کار)
+  const [missionDaysInput, setMissionDaysInput] = useState<string>('0');
+  const [missionRateMultiplierInput, setMissionRateMultiplierInput] = useState<string>('1.0'); // ضریب مزد روزانه (حداقل قانون کار ۱.۰)
 
   // ۶. مزایای قانونی کارگری
   const [housingAllowanceInput, setHousingAllowanceInput] = useState<string>('900000');
@@ -295,6 +436,9 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
   const fridayShiftHoursPerDay = parseFlexibleNumber(fridayShiftHoursPerDayInput) || 12;
   const fridayFixedAmountPerDay = parseFlexibleNumber(fridayFixedAmountPerDayInput);
 
+  const missionDays = parseFlexibleNumber(missionDaysInput);
+  const missionRateMultiplier = parseFlexibleNumber(missionRateMultiplierInput) || 1.0;
+
   const housingAllowance = parseFlexibleNumber(housingAllowanceInput);
   const groceryAllowance = parseFlexibleNumber(groceryAllowanceInput);
   const marriageAllowance = parseFlexibleNumber(marriageAllowanceInput);
@@ -328,11 +472,14 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
         if (p.fridayHolidayMultiplier !== undefined) setFridayHolidayMultiplierInput(String(p.fridayHolidayMultiplier));
         if (p.fridayShiftHoursPerDay !== undefined) setFridayShiftHoursPerDayInput(String(p.fridayShiftHoursPerDay));
         if (p.fridayFixedAmountPerDay !== undefined) setFridayFixedAmountPerDayInput(String(p.fridayFixedAmountPerDay));
+        if (p.missionDays !== undefined) setMissionDaysInput(String(p.missionDays));
+        if (p.missionRateMultiplier !== undefined) setMissionRateMultiplierInput(String(p.missionRateMultiplier));
         if (p.housingAllowance !== undefined) setHousingAllowanceInput(String(p.housingAllowance));
         if (p.groceryAllowance !== undefined) setGroceryAllowanceInput(String(p.groceryAllowance));
         if (p.marriageAllowance !== undefined) setMarriageAllowanceInput(String(p.marriageAllowance));
         if (p.childrenCount !== undefined) setChildrenCountInput(String(p.childrenCount));
         if (p.currencyUnit) setCurrencyUnit(p.currencyUnit);
+        if (p.autoSyncWithCalendar !== undefined) setAutoSyncWithCalendar(p.autoSyncWithCalendar);
       }
 
       const savedCustom = localStorage.getItem(STORAGE_CUSTOM_ITEMS_KEY);
@@ -369,11 +516,14 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
           fridayHolidayMultiplier,
           fridayShiftHoursPerDay,
           fridayFixedAmountPerDay,
+          missionDays,
+          missionRateMultiplier,
           housingAllowance,
           groceryAllowance,
           marriageAllowance,
           childrenCount,
           currencyUnit,
+          autoSyncWithCalendar,
         })
       );
       localStorage.setItem(STORAGE_CUSTOM_ITEMS_KEY, JSON.stringify(customItems));
@@ -383,6 +533,35 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
       console.error('Failed to save salary config:', e);
     }
   };
+
+  // همگام‌سازی مقادیر فرم با داده‌های تقویم شیفت
+  const applyCalendarValuesToInputs = () => {
+    if (!calendarMonthlyStats.hasCalendarData) return;
+    if (calendarMonthlyStats.totalWorkDays > 0) {
+      setWorkDaysCountInput(String(calendarMonthlyStats.totalWorkDays));
+      setShiftWorkDaysCountInput(String(calendarMonthlyStats.totalShiftDays));
+    }
+    setOvertimeHoursInput(String(calendarMonthlyStats.totalOvertimeHours));
+    setHolidayWorkHoursInput(String(calendarMonthlyStats.totalHolidayWorkHours));
+    setFridayWorkDaysInput(String(calendarMonthlyStats.totalFridayWorkDays));
+    setMissionDaysInput(String(calendarMonthlyStats.totalMissionDays));
+  };
+
+  // همگام‌سازی خودکار در صورت تغییر ماه، پروفایل یا فعال بودن سوییچ
+  useEffect(() => {
+    if (autoSyncWithCalendar && calendarMonthlyStats.hasCalendarData) {
+      applyCalendarValuesToInputs();
+    }
+  }, [
+    autoSyncWithCalendar,
+    calendarMonthlyStats.hasCalendarData,
+    calendarMonthlyStats.totalWorkDays,
+    calendarMonthlyStats.totalShiftDays,
+    calendarMonthlyStats.totalOvertimeHours,
+    calendarMonthlyStats.totalHolidayWorkHours,
+    calendarMonthlyStats.totalFridayWorkDays,
+    calendarMonthlyStats.totalMissionDays,
+  ]);
 
   // بازنشانی به استاندارد قانون کار
   const handleResetToLaborLaw = () => {
@@ -526,6 +705,10 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
       fridayMethodDescription = `مبلغ مقطوع روزی ${toPersianDigits(fridayFixedAmountPerDay.toLocaleString('fa-IR'))} ت`;
     }
 
+    // فوق‌العاده مأموریت (ماده ۴۶ قانون کار: حداقل برابر با یک روز مزد ثابت یا مبنا)
+    const missionDailyRate = Math.round(dailyBaseRate * missionRateMultiplier);
+    const missionAllowanceAmount = Math.round(missionDays * missionDailyRate);
+
     // مزایای قانونی مصوب کارگری
     const childAllowancePerChild = Math.round(dailyBaseRate * 3);
     const totalChildAllowance = includeBenefits ? childrenCount * childAllowancePerChild : 0;
@@ -541,6 +724,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
       overtimeTotalAmount +
       holidayTotalAmount +
       fridayWorkTotalAmount +
+      missionAllowanceAmount +
       totalStatutoryBenefits +
       customBaseAdditions;
 
@@ -572,6 +756,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
       overtimeTotalAmount +
       holidayTotalAmount +
       fridayWorkTotalAmount +
+      missionAllowanceAmount +
       totalStatutoryBenefits +
       customEarningsTotal;
 
@@ -616,6 +801,8 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
       holidayTotalAmount,
       fridayWorkTotalAmount,
       fridayMethodDescription,
+      missionDailyRate,
+      missionAllowanceAmount,
       childAllowancePerChild,
       totalChildAllowance,
       totalHousing,
@@ -681,9 +868,28 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                 <h2 className="text-base sm:text-lg font-black tracking-tight">
                   برآورد حقوق و فیش نوبت‌کاری
                 </h2>
-                <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold border border-emerald-500/30">
-                  {MONTH_NAMES_FA[month - 1]} {toPersianDigits(year)}
-                </span>
+                {/* Interactive Month Switcher */}
+                <div className="flex items-center bg-black/25 rounded-full px-1.5 py-0.5 border border-emerald-500/30 text-[10px] font-bold">
+                  <button
+                    type="button"
+                    onClick={handleNextMonth}
+                    title="ماه بعد"
+                    className="p-0.5 text-emerald-300 hover:text-white transition cursor-pointer"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="px-1.5 text-emerald-300 font-bold whitespace-nowrap">
+                    {MONTH_NAMES_FA[month - 1]} {toPersianDigits(year)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handlePrevMonth}
+                    title="ماه قبل"
+                    className="p-0.5 text-emerald-300 hover:text-white transition cursor-pointer"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
               <p className="text-xs text-emerald-200/80 mt-0.5">
                 شبیه‌سازی دقیق فیش حقوقی با آیتم‌ها و فرمول‌های کارگاه یا شرکت شما
@@ -855,6 +1061,109 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
           {/* VIEW TAB 1: CALCULATOR & CUSTOM ITEMS FORM */}
           {activeViewTab === 'calculator' && (
             <div className="space-y-5">
+              {/* Calendar Auto-Sync Integration Banner */}
+              <div className={`p-3.5 sm:p-4 rounded-2xl border transition ${
+                autoSyncWithCalendar && calendarMonthlyStats.hasCalendarData
+                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-900 dark:text-emerald-200'
+                  : 'bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+              }`}>
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                      autoSyncWithCalendar && calendarMonthlyStats.hasCalendarData
+                        ? 'bg-emerald-500 text-white shadow-xs'
+                        : 'bg-slate-300 dark:bg-slate-700 text-slate-600 dark:text-slate-400'
+                    }`}>
+                      <CalendarSync className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-black">
+                          اتصال هوشمند به تقویم و شیفت‌های {currentProfile?.name ? `(پروفایل: ${currentProfile.name})` : 'شما'}
+                        </span>
+                        {autoSyncWithCalendar && calendarMonthlyStats.hasCalendarData && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-black">
+                            <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
+                            فعال و متصل
+                          </span>
+                        )}
+                        {(!autoSyncWithCalendar || !calendarMonthlyStats.hasCalendarData) && (
+                          <span className="px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-400 text-[10px] font-bold">
+                            {autoSyncWithCalendar ? 'بدون داده تقویم' : 'حالت دستی (لغو شده)'}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
+                        {autoSyncWithCalendar && calendarMonthlyStats.hasCalendarData
+                          ? `استخراج خودکار ${toPersianDigits(calendarMonthlyStats.totalWorkDays)} روز کارکرد، ${toPersianDigits(calendarMonthlyStats.totalOvertimeHours)} ساعت اضافه‌کار، ${toPersianDigits(calendarMonthlyStats.totalHolidayWorkHours)} ساعت تعطیل‌کاری و ${toPersianDigits(calendarMonthlyStats.totalFridayWorkDays)} روز جمعه‌کاری برای ماه ${MONTH_NAMES_FA[month - 1]}.`
+                          : 'در این حالت مقادیر کارکرد، اضافه‌کاری و تعطیل‌کاری کاملاً دستی توسط شما وارد می‌شود.'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Controls: Toggle Switch & Manual Refresh */}
+                  <div className="flex items-center gap-2.5 self-end sm:self-center shrink-0">
+                    {autoSyncWithCalendar && calendarMonthlyStats.hasCalendarData && (
+                      <button
+                        type="button"
+                        onClick={applyCalendarValuesToInputs}
+                        title="بروزرسانی مجدد از تقویم"
+                        className="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 border border-emerald-300 dark:border-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 flex items-center gap-1 cursor-pointer transition shadow-2xs"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        <span>بازنشانی از تقویم</span>
+                      </button>
+                    )}
+
+                    <label className="flex items-center gap-2 cursor-pointer bg-white dark:bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 shadow-2xs">
+                      <span className="text-[11px] font-bold select-none">
+                        {autoSyncWithCalendar ? 'اتصال خودکار روشن' : 'اتصال خودکار خاموش'}
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={autoSyncWithCalendar}
+                        onChange={(e) => {
+                          const val = e.target.checked;
+                          setAutoSyncWithCalendar(val);
+                          if (val) {
+                            applyCalendarValuesToInputs();
+                          }
+                        }}
+                        className="w-4 h-4 rounded accent-emerald-600 cursor-pointer"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {/* Calendar monthly chips preview when synced */}
+                {autoSyncWithCalendar && calendarMonthlyStats.hasCalendarData && (
+                  <div className="mt-2.5 pt-2.5 border-t border-emerald-500/20 flex flex-wrap items-center gap-2 text-[11px] font-bold">
+                    <span className="text-slate-500 dark:text-slate-400">داده‌های استخراج‌شده:</span>
+                    <span className="px-2 py-0.5 rounded-lg bg-white dark:bg-slate-800 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300">
+                      کارکرد: {toPersianDigits(calendarMonthlyStats.totalWorkDays)} روز
+                    </span>
+                    <span className="px-2 py-0.5 rounded-lg bg-white dark:bg-slate-800 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-sky-300">
+                      اضافه‌کار: {toPersianDigits(calendarMonthlyStats.totalOvertimeHours)} س
+                    </span>
+                    <span className="px-2 py-0.5 rounded-lg bg-white dark:bg-slate-800 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300">
+                      تعطیل‌کاری: {toPersianDigits(calendarMonthlyStats.totalHolidayWorkHours)} س
+                    </span>
+                    <span className="px-2 py-0.5 rounded-lg bg-white dark:bg-slate-800 border border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300">
+                      جمعه‌کاری: {toPersianDigits(calendarMonthlyStats.totalFridayWorkDays)} روز
+                    </span>
+                    {calendarMonthlyStats.totalOffDays > 0 && (
+                      <span className="px-2 py-0.5 rounded-lg bg-white dark:bg-slate-800 border border-cyan-200 dark:border-cyan-800 text-cyan-700 dark:text-cyan-300">
+                        استراحت: {toPersianDigits(calendarMonthlyStats.totalOffDays)} روز
+                      </span>
+                    )}
+                    {calendarMonthlyStats.totalMissionDays > 0 && (
+                      <span className="px-2 py-0.5 rounded-lg bg-white dark:bg-slate-800 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300">
+                        مأموریت: {toPersianDigits(calendarMonthlyStats.totalMissionDays)} روز
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
               {/* Quantities & Base Form Grid */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
                 {/* 1. Base Salary */}

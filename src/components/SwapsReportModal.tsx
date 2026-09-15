@@ -48,7 +48,7 @@ export const SwapsReportModal: React.FC<SwapsReportModalProps> = ({
   allProfiles,
 }) => {
   const [reportScope, setReportScope] = useState<'month' | 'year'>('month');
-  const [filterType, setFilterType] = useState<'all' | 'swap' | 'leave' | 'overtime' | 'hourly_work'>('all');
+  const [filterType, setFilterType] = useState<'all' | 'swap' | 'leave' | 'mission' | 'overtime' | 'hourly_work'>('all');
   const [copied, setCopied] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
@@ -90,6 +90,7 @@ export const SwapsReportModal: React.FC<SwapsReportModalProps> = ({
     const leaves = profileOverrides.filter((o) => o.type === 'leave');
     const overtimes = profileOverrides.filter((o) => o.type === 'overtime');
     const hourlyWorks = profileOverrides.filter((o) => o.type === 'hourly_work');
+    const missions = profileOverrides.filter((o) => o.type === 'mission');
 
     const totalOvertimeHours = overtimes.reduce((acc, curr) => acc + (curr.overtimeHours || 0), 0);
     const totalHourlyWorkHours = hourlyWorks.reduce((acc, curr) => acc + (curr.neutralWorkHours || 0), 0);
@@ -97,6 +98,10 @@ export const SwapsReportModal: React.FC<SwapsReportModalProps> = ({
       .filter((l) => l.leaveType === 'hourly')
       .reduce((acc, curr) => acc + (curr.hourlyLeaveHours || 0), 0);
     const totalDailyLeaves = leaves.filter((l) => l.leaveType !== 'hourly').length;
+    const totalDailyMissions = missions.filter((m) => m.missionType !== 'hourly').length;
+    const totalHourlyMissionHours = missions
+      .filter((m) => m.missionType === 'hourly')
+      .reduce((acc, curr) => acc + (curr.missionHours || 0), 0);
 
     return {
       totalSwaps: swaps.length,
@@ -108,6 +113,9 @@ export const SwapsReportModal: React.FC<SwapsReportModalProps> = ({
       totalHourlyLeaveHours,
       totalOvertimeHours,
       totalHourlyWorkHours,
+      totalMissions: missions.length,
+      totalDailyMissions,
+      totalHourlyMissionHours,
     };
   }, [profileOverrides]);
 
@@ -165,6 +173,11 @@ export const SwapsReportModal: React.FC<SwapsReportModalProps> = ({
           text += `   ✈️ مرخصی: ${lType}\n`;
         } else if (item.type === 'overtime') {
           text += `   ⚡ اضافه‌کاری: ${toPersianDigits(item.overtimeHours || 0)} ساعت\n`;
+        } else if (item.type === 'mission') {
+          const mInfo = item.missionType === 'hourly' ? `ساعتی (${toPersianDigits(item.missionHours || 0)} س)` : 'روزانه تمام‌وقت';
+          const dest = item.missionDestination ? ` - مقصد: ${item.missionDestination}` : '';
+          const ord = item.missionOrderNumber ? ` (حکم: ${item.missionOrderNumber})` : '';
+          text += `   🏢 مأموریت کاری: ${mInfo}${dest}${ord}\n`;
         } else if (item.type === 'hourly_work') {
           text += `   💼 پاس ساعتی: ${toPersianDigits(item.neutralWorkHours || 0)} ساعت\n`;
         }
@@ -353,6 +366,7 @@ export const SwapsReportModal: React.FC<SwapsReportModalProps> = ({
                 <option value="all">همه رویدادها</option>
                 <option value="swap">فقط جابجایی‌ها</option>
                 <option value="leave">فقط مرخصی‌ها</option>
+                <option value="mission">فقط مأموریت‌های کاری</option>
                 <option value="overtime">فقط اضافه‌کاری</option>
                 <option value="hourly_work">فقط پاس/موظف ساعتی</option>
               </select>
@@ -369,7 +383,7 @@ export const SwapsReportModal: React.FC<SwapsReportModalProps> = ({
             <div className="flex items-center justify-between border-b-2 border-slate-800 pb-4">
               <div className="space-y-1">
                 <h4 className="text-base font-black text-slate-900">
-                  گزارش رسمی نوبت‌کاری، جابجایی و مرخصی
+                  گزارش رسمی نوبت‌کاری، جابجایی، مرخصی و مأموریت
                 </h4>
                 <div className="flex items-center gap-3 text-xs text-slate-600 font-bold">
                   <span>نام پرسنل: <strong>{activeProfile.personName || activeProfile.name}</strong></span>
@@ -384,7 +398,7 @@ export const SwapsReportModal: React.FC<SwapsReportModalProps> = ({
             </div>
 
             {/* Quick Stats Grid */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
               <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200">
                 <span className="text-[10px] text-amber-800 block font-bold">تعداد کل جابجایی‌ها</span>
                 <span className="text-sm font-black text-amber-950 font-mono">
@@ -396,6 +410,14 @@ export const SwapsReportModal: React.FC<SwapsReportModalProps> = ({
                 <span className="text-[10px] text-pink-800 block font-bold">مرخصی استحقاقی</span>
                 <span className="text-sm font-black text-pink-950 font-mono">
                   {toPersianDigits(stats.totalDailyLeaves)} روز
+                </span>
+              </div>
+
+              <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200">
+                <span className="text-[10px] text-rose-800 block font-bold">مأموریت‌های کاری</span>
+                <span className="text-sm font-black text-rose-950 font-mono">
+                  {toPersianDigits(stats.totalDailyMissions)} روز
+                  {stats.totalHourlyMissionHours > 0 && ` + ${toPersianDigits(stats.totalHourlyMissionHours)}س`}
                 </span>
               </div>
 
@@ -428,9 +450,9 @@ export const SwapsReportModal: React.FC<SwapsReportModalProps> = ({
                         <th className="p-2.5">ردیف</th>
                         <th className="p-2.5">تاریخ رویداد</th>
                         <th className="p-2.5">نوع رویداد</th>
-                        <th className="p-2.5">طرف جابجایی / نوع</th>
+                        <th className="p-2.5">طرف جابجایی / مشخصات</th>
                         <th className="p-2.5">ساعت / وضعیت</th>
-                        <th className="p-2.5">توضیحات</th>
+                        <th className="p-2.5">توضیحات و احکام</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -448,6 +470,7 @@ export const SwapsReportModal: React.FC<SwapsReportModalProps> = ({
                             <td className="p-2.5">
                               {item.type === 'swap' && <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[10px]">جابجایی شیفت</span>}
                               {item.type === 'leave' && <span className="px-2 py-0.5 rounded bg-pink-100 text-pink-900 font-bold text-[10px]">مرخصی</span>}
+                              {item.type === 'mission' && <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-900 font-bold text-[10px]">مأموریت کاری</span>}
                               {item.type === 'overtime' && <span className="px-2 py-0.5 rounded bg-orange-100 text-orange-900 font-bold text-[10px]">اضافه‌کاری</span>}
                               {item.type === 'hourly_work' && <span className="px-2 py-0.5 rounded bg-sky-100 text-sky-900 font-bold text-[10px]">پاس ساعتی</span>}
                               {item.type === 'note' && <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold text-[10px]">یادداشت</span>}
@@ -461,15 +484,34 @@ export const SwapsReportModal: React.FC<SwapsReportModalProps> = ({
                               {item.type === 'leave' && (
                                 <span>{item.leaveType === 'sick' ? 'استعلاجی' : item.leaveType === 'hourly' ? `ساعتی (${toPersianDigits(item.hourlyLeaveHours || 0)} س)` : 'استحقاقی'}</span>
                               )}
+                              {item.type === 'mission' && (
+                                <div>
+                                  <span className="font-bold text-rose-900">
+                                    {item.missionType === 'hourly' ? `مأموریت ساعتی (${toPersianDigits(item.missionHours || 0)} س)` : 'مأموریت روزانه کامل'}
+                                  </span>
+                                  {item.missionDestination && (
+                                    <span className="text-[11px] text-slate-600 block">مقصد: {item.missionDestination}</span>
+                                  )}
+                                </div>
+                              )}
                               {item.type === 'overtime' && (
                                 <span>{toPersianDigits(item.overtimeHours || 0)} ساعت اضافه کار</span>
                               )}
                               {item.type === 'hourly_work' && (
-                                <span>{toPersianDigits(item.neutralWorkHours || 0)} ساعت ({item.hourlyWorkReason || 'ماموریت'})</span>
+                                <span>{toPersianDigits(item.neutralWorkHours || 0)} ساعت ({item.hourlyWorkReason || 'کارگاه/اداری'})</span>
                               )}
                             </td>
                             <td className="p-2.5 font-mono text-[11px] text-slate-600">
-                              {item.startTime && item.endTime ? `${item.startTime} تا ${item.endTime}` : item.shiftTitle || '—'}
+                              {item.type === 'mission' ? (
+                                <span className="text-slate-700">
+                                  {item.hasMissionAllowance ? 'دارای حق مأموریت' : 'بدون حق مأموریت'}
+                                  {item.missionOrderNumber && ` • حکم: ${item.missionOrderNumber}`}
+                                </span>
+                              ) : item.startTime && item.endTime ? (
+                                `${item.startTime} تا ${item.endTime}`
+                              ) : (
+                                item.shiftTitle || '—'
+                              )}
                             </td>
                             <td className="p-2.5 text-slate-500 text-[11px]">
                               {item.noteText || '—'}

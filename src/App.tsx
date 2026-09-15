@@ -1090,6 +1090,7 @@ export default function App() {
                 setSharedYear(y);
                 setSharedMonth(m);
               }}
+              onOpenSalaryEstimator={() => setIsSalaryEstimatorOpen(true)}
               onNavigateToRosterTab={() => navigateToTab('roster')}
               onNavigateToSwapsTab={(pId, targetDay, targetMonth, targetYear, targetAction) => {
                 if (pId) {
@@ -1427,6 +1428,11 @@ export default function App() {
         <SalaryEstimatorModal
           isOpen={isSalaryEstimatorOpen}
           onClose={() => setIsSalaryEstimatorOpen(false)}
+          profiles={profiles}
+          activeProfileId={activeProfileId}
+          dayOverrides={dayOverrides}
+          initialYear={sharedYear}
+          initialMonth={sharedMonth}
         />
       </div>
     </div>

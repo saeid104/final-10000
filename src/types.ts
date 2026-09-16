@@ -170,6 +170,7 @@ export interface Workshop {
   color?: string;
   defaultPatternId?: string;
   customGroups?: WorkshopGroup[];
+  minStaffRequired?: number; // حداقل پرسنل مورد نیاز برای شیفت فعال این کارگاه (هشدار کمبود نیرو)
 }
 
 export interface WorkshopStaffMember {

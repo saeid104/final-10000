@@ -32,6 +32,8 @@ import {
   CalendarCheck2,
   ChevronLeft,
   ChevronRight,
+  Search,
+  Star,
 } from 'lucide-react';
 import {
   Workshop,
@@ -54,6 +56,7 @@ import {
   getShiftKindMeta,
   getAllShiftPatterns,
   DEFAULT_ROSTER_CONFIG,
+  resolveDayAttendanceForGroup,
 } from '../utils/rosterCalculator';
 import { ShiftPatternLibraryModal } from './ShiftPatternLibraryModal';
 import { DailyDutyAttendanceModal } from './DailyDutyAttendanceModal';
@@ -107,6 +110,24 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
     'group-d': true,
   });
 
+  // Staff Quick Search & Self Highlight
+  const [staffSearchQuery, setStaffSearchQuery] = useState('');
+  const [myStaffId, setMyStaffId] = useState<string>(() => {
+    return localStorage.getItem('shiftyar_my_staff_id') || '';
+  });
+
+  const handleToggleMyProfile = (staffId: string) => {
+    setMyStaffId((prev) => {
+      const next = prev === staffId ? '' : staffId;
+      if (next) {
+        localStorage.setItem('shiftyar_my_staff_id', next);
+      } else {
+        localStorage.removeItem('shiftyar_my_staff_id');
+      }
+      return next;
+    });
+  };
+
   // Modal Triggers
   const [isPatternLibraryOpen, setIsPatternLibraryOpen] = useState(false);
   const [isDailyDutyModalOpen, setIsDailyDutyModalOpen] = useState(false);
@@ -120,6 +141,8 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
   const [workshopManagerInput, setWorkshopManagerInput] = useState('');
   const [workshopDescInput, setWorkshopDescInput] = useState('');
   const [workshopPatternInput, setWorkshopPatternInput] = useState('2D_2N_4OFF');
+  const [workshopMinStaffInput, setWorkshopMinStaffInput] = useState<number | ''>('');
+  const [selectedWorkshopFilter, setSelectedWorkshopFilter] = useState<string>('all');
 
   // Work Group Modal (Add / Edit Group)
   const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
@@ -213,6 +236,7 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
     setWorkshopManagerInput('');
     setWorkshopDescInput('');
     setWorkshopPatternInput('2D_2N_4OFF');
+    setWorkshopMinStaffInput('');
     setIsAddWorkshopOpen(true);
   };
 
@@ -224,6 +248,7 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
     setWorkshopManagerInput(ws.managerName || '');
     setWorkshopDescInput(ws.description || '');
     setWorkshopPatternInput(ws.defaultPatternId || '2D_2N_4OFF');
+    setWorkshopMinStaffInput(ws.minStaffRequired !== undefined ? ws.minStaffRequired : '');
     setIsAddWorkshopOpen(true);
   };
 
@@ -238,6 +263,10 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
       description: workshopDescInput.trim() || undefined,
       color: editingWorkshop?.color || '#2563eb',
       defaultPatternId: workshopPatternInput || '2D_2N_4OFF',
+      minStaffRequired:
+        workshopMinStaffInput !== '' && !isNaN(Number(workshopMinStaffInput)) && Number(workshopMinStaffInput) > 0
+          ? Number(workshopMinStaffInput)
+          : undefined,
     };
 
     onSaveWorkshop(ws);
@@ -549,45 +578,149 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
       </div>
 
       {/* Global Status & Quick Controls */}
-      <div className="flex items-center justify-between text-xs px-2 text-slate-500 dark:text-slate-400">
-        <span className="font-bold">
-          🏢 کارگاه‌ها: {toPersianDigits(workshops.length)} | 👥 گروه‌های کاری: {toPersianDigits(rosterConfig.groups.length)} | 👤 کل پرسنل: {toPersianDigits(staffList.length)} نفر
-        </span>
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 text-xs px-1 text-slate-500 dark:text-slate-400">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="font-bold">
+            🏢 کارگاه‌ها: {toPersianDigits(workshops.length)} | 👥 گروه‌ها: {toPersianDigits(rosterConfig.groups.length)} | 👤 کل پرسنل: {toPersianDigits(staffList.length)} نفر
+          </span>
+          {myStaffId && (
+            <span className="inline-flex items-center gap-1 text-[11px] bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 px-2 py-0.5 rounded-full font-bold border border-amber-300 dark:border-amber-800">
+              <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
+              پروفایل شما: {staffList.find((s) => s.id === myStaffId)?.name || 'نامشخص'}
+            </span>
+          )}
+        </div>
+
         <div className="flex items-center gap-2">
+          {/* Quick Staff Search Input */}
+          <div className="relative flex-1 sm:w-48">
+            <Search className="w-3.5 h-3.5 absolute right-2.5 top-2.5 text-slate-400" />
+            <input
+              type="text"
+              value={staffSearchQuery}
+              onChange={(e) => setStaffSearchQuery(e.target.value)}
+              placeholder="جستجوی همکار..."
+              className="w-full pr-8 pl-7 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 text-xs focus:ring-1 focus:ring-blue-500 outline-none"
+            />
+            {staffSearchQuery && (
+              <button
+                onClick={() => setStaffSearchQuery('')}
+                className="absolute left-2 top-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs"
+              >
+                ✕
+              </button>
+            )}
+          </div>
+
           <button
             onClick={handleOpenAddGroup}
-            className="text-indigo-600 dark:text-indigo-400 font-bold hover:underline cursor-pointer flex items-center gap-1"
+            className="text-indigo-600 dark:text-indigo-400 font-bold hover:underline cursor-pointer flex items-center gap-1 shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>افزودن گروه کاری جدید</span>
+            <span>گروه جدید</span>
           </button>
           <span>•</span>
           <button
             onClick={() => handleExpandAll(true)}
-            className="text-blue-600 dark:text-sky-400 hover:underline font-bold cursor-pointer"
+            className="text-blue-600 dark:text-sky-400 hover:underline font-bold cursor-pointer shrink-0"
           >
-            باز کردن همه
+            باز
           </button>
           <span>•</span>
           <button
             onClick={() => handleExpandAll(false)}
-            className="text-slate-500 hover:underline cursor-pointer"
+            className="text-slate-500 hover:underline cursor-pointer shrink-0"
           >
-            بستن همه
+            بستن
           </button>
         </div>
       </div>
 
+      {/* Workshop Filter & Switcher Bar */}
+      {workshops.length > 1 && (
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar text-xs">
+          <span className="text-slate-400 font-bold shrink-0 text-[11px] ml-1">فیلتر کارگاه:</span>
+          <button
+            onClick={() => setSelectedWorkshopFilter('all')}
+            className={`px-3 py-1.5 rounded-xl font-bold cursor-pointer shrink-0 transition-all text-xs ${
+              selectedWorkshopFilter === 'all'
+                ? 'bg-blue-600 text-white shadow-sm'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+            }`}
+          >
+            همه کارگاه‌ها ({toPersianDigits(workshops.length)})
+          </button>
+          {workshops.map((ws) => {
+            const isSelected = selectedWorkshopFilter === ws.id;
+            const staffCount = staffList.filter((s) => s.workshopId === ws.id).length;
+            return (
+              <button
+                key={ws.id}
+                onClick={() => setSelectedWorkshopFilter(ws.id)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold cursor-pointer shrink-0 transition-all text-xs ${
+                  isSelected
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                <span
+                  className="w-2.5 h-2.5 rounded-full shrink-0"
+                  style={{ backgroundColor: ws.color || '#2563eb' }}
+                />
+                <span>{ws.name}</span>
+                <span className={`text-[10px] px-1.5 py-0.2 rounded-md ${
+                  isSelected ? 'bg-blue-500/50 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400'
+                }`}>
+                  {toPersianDigits(staffCount)}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* Accordion List of Workshops */}
       <div className="space-y-3">
-        {workshops.map((workshop) => {
+        {workshops
+          .filter((w) => selectedWorkshopFilter === 'all' || w.id === selectedWorkshopFilter)
+          .map((workshop) => {
           const isWsExpanded = expandedWorkshops[workshop.id] ?? false;
           const wsStaff = staffList.filter((s) => s.workshopId === workshop.id);
+
+          // Calculate today's on-duty working personnel across all active shift groups in this workshop
+          const targetDateObj = { year: today.year, month: today.month, day: today.day };
+          let totalWorkingTodayCount = 0;
+          let minStaffThreshold = workshop.minStaffRequired;
+          let hasUnderstaffedGroup = false;
+
+          rosterConfig.groups.forEach((grp) => {
+            const att = resolveDayAttendanceForGroup(
+              workshop.id,
+              grp,
+              targetDateObj,
+              staffList,
+              workshopOverrides,
+              rosterConfig
+            );
+            // If group is working today (DAY, NIGHT, 24H, EVENING, etc. not OFF)
+            if (att.scheduledShiftKind !== 'OFF') {
+              totalWorkingTodayCount += att.workingStaff.length;
+              if (minStaffThreshold && minStaffThreshold > 0 && att.workingStaff.length < minStaffThreshold) {
+                hasUnderstaffedGroup = true;
+              }
+            }
+          });
+
+          const isUnderstaffedToday = hasUnderstaffedGroup;
 
           return (
             <div
               key={workshop.id}
-              className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden transition-all duration-200"
+              className={`bg-white dark:bg-slate-900 rounded-3xl border shadow-sm overflow-hidden transition-all duration-200 ${
+                isUnderstaffedToday
+                  ? 'border-amber-400/90 dark:border-amber-600/80 ring-1 ring-amber-400/30'
+                  : 'border-slate-200 dark:border-slate-800'
+              }`}
             >
               {/* Workshop Accordion Header */}
               <div
@@ -623,9 +756,23 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
                           </span>
                         );
                       })()}
+                      {workshop.minStaffRequired !== undefined && workshop.minStaffRequired > 0 && (
+                        <span className="text-[10px] bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 px-2 py-0.5 rounded-full font-bold border border-indigo-200 dark:border-indigo-800">
+                          نصاب شیفت: {toPersianDigits(workshop.minStaffRequired)} نفر
+                        </span>
+                      )}
+                      {isUnderstaffedToday && (
+                        <span className="inline-flex items-center gap-1 text-[11px] bg-amber-500 text-white font-black px-2.5 py-0.5 rounded-full shadow-sm animate-pulse">
+                          <AlertTriangle className="w-3.5 h-3.5" />
+                          <span>هشدار کسری شیفت (کمتر از حد نصاب {toPersianDigits(workshop.minStaffRequired!)} نفر)</span>
+                        </span>
+                      )}
                     </div>
                     <p className="text-xs text-slate-400 mt-0.5">
                       {workshop.description || 'واحد صنعتی و نوبت‌کاری'} • {toPersianDigits(wsStaff.length)} نفر پرسنل
+                      {workshop.minStaffRequired !== undefined && workshop.minStaffRequired > 0 && (
+                        <span> • حاضرین بر سر شیفت امروز: <strong className={isUnderstaffedToday ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}>{toPersianDigits(totalWorkingTodayCount)} نفر</strong></span>
+                      )}
                     </p>
                   </div>
                 </div>
@@ -699,17 +846,36 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
                       const groupMembers = wsStaff.filter((s) => s.groupId === group.id);
                       const groupSequence = group.customSequence || rosterConfig.patternSequence;
 
+                      const groupAtt = resolveDayAttendanceForGroup(
+                        workshop.id,
+                        group,
+                        targetDateObj,
+                        staffList,
+                        workshopOverrides,
+                        rosterConfig
+                      );
+                      const isGroupOnDutyToday = groupAtt.scheduledShiftKind !== 'OFF';
+                      const isGroupUnderstaffed =
+                        isGroupOnDutyToday &&
+                        workshop.minStaffRequired !== undefined &&
+                        workshop.minStaffRequired > 0 &&
+                        groupAtt.workingStaff.length < workshop.minStaffRequired;
+
                       return (
                         <div
                           key={group.id}
-                          className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden"
+                          className={`bg-white dark:bg-slate-900 rounded-2xl border shadow-xs overflow-hidden ${
+                            isGroupUnderstaffed
+                              ? 'border-rose-300 dark:border-rose-800/80 ring-1 ring-rose-400/30'
+                              : 'border-slate-200 dark:border-slate-800'
+                          }`}
                         >
                           {/* Group Header */}
                           <div
                             onClick={() => toggleGroup(groupKey)}
                             className="p-3.5 flex items-center justify-between cursor-pointer select-none bg-slate-50 dark:bg-slate-800/30 hover:bg-slate-100/70 dark:hover:bg-slate-800/60 transition"
                           >
-                            <div className="flex items-center gap-2.5">
+                            <div className="flex items-center gap-2.5 flex-wrap">
                               <span
                                 className="w-3.5 h-3.5 rounded-full shrink-0 shadow-xs"
                                 style={{ backgroundColor: group.color || '#3b82f6' }}
@@ -720,6 +886,23 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
                               <span className="text-[10px] bg-slate-200/60 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded-full font-bold">
                                 {toPersianDigits(groupMembers.length)} نفر
                               </span>
+                              {isGroupOnDutyToday && (
+                                <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                                  groupAtt.scheduledShiftKind === 'DAY_12H'
+                                    ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300'
+                                    : groupAtt.scheduledShiftKind === 'NIGHT_12H'
+                                    ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/80 dark:text-indigo-300'
+                                    : 'bg-blue-100 text-blue-800 dark:bg-blue-950/80 dark:text-blue-300'
+                                }`}>
+                                  شیفت امروز: {toPersianDigits(groupAtt.workingStaff.length)} حاضر
+                                </span>
+                              )}
+                              {isGroupUnderstaffed && (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-black px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800 animate-pulse">
+                                  <AlertTriangle className="w-3 h-3 text-rose-600 dark:text-rose-400" />
+                                  <span>کسری {toPersianDigits(workshop.minStaffRequired! - groupAtt.workingStaff.length)} نفر</span>
+                                </span>
+                              )}
                             </div>
 
                             <div className="flex items-center gap-1.5">
@@ -805,7 +988,17 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
                                 </div>
                               ) : (
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                  {groupMembers.map((staff) => {
+                                  {groupMembers
+                                    .filter((staff) => {
+                                      if (!staffSearchQuery.trim()) return true;
+                                      const q = staffSearchQuery.trim().toLowerCase();
+                                      return (
+                                        staff.name.toLowerCase().includes(q) ||
+                                        staff.role.toLowerCase().includes(q) ||
+                                        (staff.phone && staff.phone.includes(q))
+                                      );
+                                    })
+                                    .map((staff) => {
                                     // Check if staff has active override for today
                                     const staffOverrideToday = workshopOverrides.find(
                                       (o) =>
@@ -815,32 +1008,69 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
                                         o.jalaliDay === today.day
                                     );
 
+                                    const isMe = staff.id === myStaffId;
+
                                     return (
                                       <div
                                         key={staff.id}
-                                        className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/80 flex items-center justify-between gap-2 shadow-2xs hover:border-blue-300 dark:hover:border-blue-700 transition"
+                                        className={`p-2.5 rounded-xl border transition flex items-center justify-between gap-2 shadow-2xs ${
+                                          isMe
+                                            ? 'border-amber-400 dark:border-amber-600 bg-amber-50/70 dark:bg-amber-950/40 ring-1 ring-amber-400/50'
+                                            : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/80 hover:border-blue-300 dark:hover:border-blue-700'
+                                        }`}
                                       >
-                                        <div className="min-w-0">
-                                          <div className="flex items-center gap-1.5">
-                                            <span className="text-xs font-black text-slate-800 dark:text-white truncate">
-                                              {staff.name}
-                                            </span>
-                                            {staffOverrideToday && (
-                                              <span className="text-[9px] bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 px-1.5 py-0.2 rounded-md font-bold shrink-0">
-                                                {staffOverrideToday.type === 'leave'
-                                                  ? 'مرخصی امروز'
-                                                  : staffOverrideToday.type === 'swap'
-                                                  ? `جابجا (${staffOverrideToday.swapWithStaffName || 'همکار'})`
-                                                  : 'اضافه‌کار'}
+                                        <div className="min-w-0 flex items-center gap-2">
+                                          {/* Star button to set/unset "My Profile" */}
+                                          <button
+                                            type="button"
+                                            onClick={() => handleToggleMyProfile(staff.id)}
+                                            className="p-1 text-slate-300 hover:text-amber-500 transition cursor-pointer"
+                                            title={isMe ? 'حذف نشان من' : 'این حساب منه (علامت‌گذاری به عنوان پروفایل من)'}
+                                          >
+                                            <Star
+                                              className={`w-3.5 h-3.5 ${
+                                                isMe ? 'fill-amber-500 text-amber-500' : ''
+                                              }`}
+                                            />
+                                          </button>
+                                          <div className="min-w-0">
+                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                              <span className="text-xs font-black text-slate-800 dark:text-white truncate">
+                                                {staff.name}
                                               </span>
-                                            )}
+                                              {isMe && (
+                                                <span className="text-[9px] bg-amber-500 text-white px-1.5 py-0.2 rounded-md font-black shrink-0">
+                                                  من
+                                                </span>
+                                              )}
+                                              {staffOverrideToday && (
+                                                <span className="text-[9px] bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 px-1.5 py-0.2 rounded-md font-bold shrink-0">
+                                                  {staffOverrideToday.type === 'leave'
+                                                    ? 'مرخصی امروز'
+                                                    : staffOverrideToday.type === 'swap'
+                                                    ? `جابجا (${staffOverrideToday.swapWithStaffName || 'همکار'})`
+                                                    : 'اضافه‌کار'}
+                                                </span>
+                                              )}
+                                            </div>
+                                            <p className="text-[10px] text-slate-400 truncate">
+                                              {staff.role} {staff.phone ? `• ${staff.phone}` : ''}
+                                            </p>
                                           </div>
-                                          <p className="text-[10px] text-slate-400 truncate">
-                                            {staff.role} {staff.phone ? `• ${staff.phone}` : ''}
-                                          </p>
                                         </div>
 
                                         <div className="flex items-center gap-1 shrink-0">
+                                          {/* Direct Phone Call Button */}
+                                          {staff.phone && (
+                                            <a
+                                              href={`tel:${staff.phone}`}
+                                              className="p-1.5 text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 rounded-lg hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition"
+                                              title={`تماس مستقیم با ${staff.name}`}
+                                            >
+                                              <Phone className="w-3.5 h-3.5" />
+                                            </a>
+                                          )}
+
                                           {/* Individual Swap / Leave Button */}
                                           <button
                                             onClick={(e) => handleOpenSwapLeave(staff, e)}
@@ -1086,6 +1316,31 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
                 </select>
                 <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
                   گروه‌های این کارگاه طبق این الگوی شیفت نوبت‌بندی می‌شوند (امکان سفارشی‌سازی هر گروه نیز وجود دارد).
+                </p>
+              </div>
+
+              <div className="bg-amber-50/60 dark:bg-amber-950/20 p-3 rounded-2xl border border-amber-200/80 dark:border-amber-900/50">
+                <label className="font-bold text-amber-900 dark:text-amber-300 block mb-1 flex items-center gap-1.5">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                  حداقل نیروی حاضر الزامی در هر شیفت (هشدار کمبود نفرات):
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min="1"
+                    max="100"
+                    value={workshopMinStaffInput}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setWorkshopMinStaffInput(val === '' ? '' : Math.max(1, parseInt(val) || 1));
+                    }}
+                    placeholder="اختیاری - مثلاً ۲ نفر"
+                    className="w-32 p-2 rounded-xl border border-amber-300 dark:border-amber-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 font-bold text-sm outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                  <span className="text-xs text-slate-500 dark:text-slate-400">نفر حاضر بر سر شیفت</span>
+                </div>
+                <p className="text-[11px] text-amber-800/80 dark:text-amber-400/80 mt-1.5 leading-relaxed">
+                  چنانچه به دلیل مرخصی یا غیبت تعداد نفرات حاضر گروه در هر شیفت کمتر از این عدد شود، نرم‌افزار به سرپرست هشدار می‌دهد.
                 </p>
               </div>
             </div>
@@ -1793,11 +2048,24 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
                       <option value="">-- بدون جانشین (کسری شیفت / مرخصی عادی) --</option>
                       {staffList
                         .filter((s) => s.id !== selectedStaffForAction.id)
-                        .map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.name} ({s.role} - {rosterConfig.groups.find((g) => g.id === s.groupId)?.name})
-                          </option>
-                        ))}
+                        .map((s) => {
+                          const grp = rosterConfig.groups.find((g) => g.id === s.groupId);
+                          const targetDateShift = grp
+                            ? getGroupShiftForDate(rosterConfig, grp, {
+                                year: Number(actionYear),
+                                month: Number(actionMonth),
+                                day: Number(actionDay),
+                              })
+                            : 'OFF';
+                          const isOff = targetDateShift === 'OFF';
+                          const statusTag = isOff ? '🏖️ آف و استراحت (پیشنهادی)' : targetDateShift === 'DAY_12H' ? '☀️ روزکار' : '🌙 شب‌کار';
+
+                          return (
+                            <option key={s.id} value={s.id}>
+                              {isOff ? '★ ' : ''}{s.name} ({s.role} - {grp?.name}) ⟵ {statusTag}
+                            </option>
+                          );
+                        })}
                     </select>
                     {actionSwapWithStaffId && (
                       <p className="text-[10px] text-emerald-700 dark:text-emerald-400 font-bold">
@@ -1822,11 +2090,24 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
                     <option value="">-- انتخاب همکار جانشین از پرسنل کارگاه --</option>
                     {staffList
                       .filter((s) => s.id !== selectedStaffForAction.id)
-                      .map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name} ({s.role} - {rosterConfig.groups.find((g) => g.id === s.groupId)?.name})
-                        </option>
-                      ))}
+                      .map((s) => {
+                        const grp = rosterConfig.groups.find((g) => g.id === s.groupId);
+                        const targetDateShift = grp
+                          ? getGroupShiftForDate(rosterConfig, grp, {
+                              year: Number(actionYear),
+                              month: Number(actionMonth),
+                              day: Number(actionDay),
+                            })
+                          : 'OFF';
+                        const isOff = targetDateShift === 'OFF';
+                        const statusTag = isOff ? '🏖️ آف و استراحت (پیشنهادی)' : targetDateShift === 'DAY_12H' ? '☀️ روزکار' : '🌙 شب‌کار';
+
+                        return (
+                          <option key={s.id} value={s.id}>
+                            {isOff ? '★ ' : ''}{s.name} ({s.role} - {grp?.name}) ⟵ {statusTag}
+                          </option>
+                        );
+                      })}
                   </select>
                   <p className="text-[10px] text-blue-600 dark:text-sky-400">
                     💡 با انتخاب جانشین، نام این همکار به صورت خودکار به عنوان حاضر در گزارش شیفت ثبت شده و نیازی به تغییر الگوی گروه کاری نیست.

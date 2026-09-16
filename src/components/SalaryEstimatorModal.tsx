@@ -27,6 +27,7 @@ import {
   Zap,
   CalendarSync,
   Layers,
+  Briefcase,
 } from 'lucide-react';
 import {
   toPersianDigits,
@@ -575,6 +576,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
     setFridayHolidayMultiplierInput('1.8');
     setFridayShiftHoursPerDayInput('12');
     setFridayFixedAmountPerDayInput('700000');
+    setMissionRateMultiplierInput('1.0');
   };
 
   const saveCustomItemsToStorage = (updated: CustomSalaryItem[]) => {
@@ -834,6 +836,8 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
     fridayHolidayMultiplier,
     fridayShiftHoursPerDay,
     fridayFixedAmountPerDay,
+    missionDays,
+    missionRateMultiplier,
     housingAllowance,
     groceryAllowance,
     marriageAllowance,
@@ -1292,8 +1296,8 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                 </div>
               </div>
 
-              {/* Overtime, Holiday, and Friday Work Section */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              {/* Overtime, Holiday, Friday Work and Mission Section */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                 {/* Overtime */}
                 <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-2">
                   <div className="flex items-center justify-between">
@@ -1383,6 +1387,38 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                     <span>مبلغ جمعه‌کاری:</span>
                     <span className="font-black text-purple-600 dark:text-purple-400 font-mono">
                       +{formatMoney(calculations.fridayWorkTotalAmount)} {unitLabel}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Mission Allowance (فوق‌العاده مأموریت - ماده ۴۶ قانون کار) */}
+                <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="font-black text-slate-800 dark:text-slate-200 text-xs flex items-center gap-1">
+                      <Briefcase className="w-3.5 h-3.5 text-amber-600" />
+                      <span>حق مأموریت (ماده ۴۶):</span>
+                    </label>
+                    <span className="text-[11px] font-black text-amber-600 dark:text-amber-400 font-mono">
+                      {toPersianDigits(missionDays)} روز
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={missionDaysInput}
+                      onChange={(e) => setMissionDaysInput(e.target.value)}
+                      placeholder="0"
+                      className="w-20 px-2 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono text-center text-xs font-bold"
+                    />
+                    <span className="text-[10px] text-slate-500 truncate">
+                      ضریب: {toPersianDigits(missionRateMultiplier)}× مزد روزانه
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[10px] text-slate-500 pt-0.5">
+                    <span>مبلغ مأموریت:</span>
+                    <span className="font-black text-amber-600 dark:text-amber-400 font-mono">
+                      +{formatMoney(calculations.missionAllowanceAmount)} {unitLabel}
                     </span>
                   </div>
                 </div>
@@ -1894,6 +1930,12 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                       <div className="flex justify-between border-b border-slate-100 dark:border-slate-800/60 pb-1">
                         <span className="text-slate-600 dark:text-slate-300 font-sans">فوق‌العاده جمعه‌کاری:</span>
                         <span className="font-bold text-purple-600">{formatMoney(calculations.fridayWorkTotalAmount)}</span>
+                      </div>
+                    )}
+                    {calculations.missionAllowanceAmount > 0 && (
+                      <div className="flex justify-between border-b border-slate-100 dark:border-slate-800/60 pb-1">
+                        <span className="text-slate-600 dark:text-slate-300 font-sans">فوق‌العاده مأموریت:</span>
+                        <span className="font-bold text-amber-600">{formatMoney(calculations.missionAllowanceAmount)}</span>
                       </div>
                     )}
                     {includeBenefits && (

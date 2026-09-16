@@ -18,6 +18,7 @@ import {
   Download,
   ShieldCheck,
   Wrench,
+  AlertTriangle,
 } from 'lucide-react';
 import {
   Workshop,
@@ -340,8 +341,13 @@ export const DailyDutyAttendanceModal: React.FC<DailyDutyAttendanceModalProps> =
                       </span>
                     )}
                   </div>
-                  <span className="text-[11px] text-slate-500 font-bold">
-                    {toPersianDigits(staffList.filter((s) => s.workshopId === workshop.id).length)} نفر پرسنل
+                  <span className="text-[11px] text-slate-500 font-bold flex items-center gap-2">
+                    {workshop.minStaffRequired && workshop.minStaffRequired > 0 && (
+                      <span className="text-[10px] bg-slate-200/80 dark:bg-slate-700/80 text-slate-700 dark:text-slate-300 px-2 py-0.5 rounded-full font-bold">
+                        حد نصاب استاندارد: {toPersianDigits(workshop.minStaffRequired)} نفر
+                      </span>
+                    )}
+                    <span>{toPersianDigits(staffList.filter((s) => s.workshopId === workshop.id).length)} نفر کل پرسنل</span>
                   </span>
                 </div>
 
@@ -388,6 +394,12 @@ export const DailyDutyAttendanceModal: React.FC<DailyDutyAttendanceModalProps> =
                             <span className="text-xs font-black text-slate-900 dark:text-white print:text-black">
                               {group.name}
                             </span>
+                            {!isOff && workshop.minStaffRequired && workshop.minStaffRequired > 0 && att.workingStaff.length < workshop.minStaffRequired && (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-black px-1.5 py-0.5 rounded-md bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800 animate-pulse print:border-black">
+                                <AlertTriangle className="w-3 h-3 text-rose-600 dark:text-rose-400" />
+                                <span>کمبود {toPersianDigits(workshop.minStaffRequired - att.workingStaff.length)} نفر</span>
+                              </span>
+                            )}
                           </div>
 
                           <span

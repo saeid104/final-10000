@@ -15,6 +15,14 @@ import {
   Sparkles,
   BookOpen,
   Calculator,
+  MessageSquarePlus,
+  Send,
+  ThumbsUp,
+  ShieldCheck,
+  HeartHandshake,
+  Clock,
+  HelpCircle,
+  FileCheck2,
 } from 'lucide-react';
 import { AppSettings } from '../types';
 import { toPersianDigits } from '../utils/jalali';
@@ -57,6 +65,9 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 }) => {
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [showSampleConfirm, setShowSampleConfirm] = useState(false);
+  const [feedbackSubject, setFeedbackSubject] = useState('پیشنهاد الگو یا ویژگی جدید');
+  const [feedbackText, setFeedbackText] = useState('');
+  const [feedbackSent, setFeedbackSent] = useState(false);
 
   // Selective Cleanup state
   const [clearSelection, setClearSelection] = useState({
@@ -368,36 +379,189 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       </div>
 
       {/* About Section */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 shadow-sm text-right space-y-3">
-        <div className="flex items-center gap-2">
-          <Info className="w-4 h-4 text-blue-900 dark:text-sky-400" />
-          <h3 className="text-xs font-bold text-slate-900 dark:text-white">
-            درباره شیفت‌یار
-          </h3>
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 shadow-sm text-right space-y-4">
+        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-2xl bg-blue-900 dark:bg-sky-600 text-white flex items-center justify-center font-black text-sm shadow-xs">
+              ش
+            </div>
+            <div>
+              <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                درباره سامانه جامع شیفت‌یار (ShiftYar)
+              </h3>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                دستیار جامع، آفلاین و هوشمند پرسنل شیفتی و سرپرستان نوبت‌کاری
+              </p>
+            </div>
+          </div>
+          <span className="text-[11px] font-mono font-bold px-2.5 py-1 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-900 dark:text-sky-300 border border-blue-200 dark:border-blue-900">
+            نسخه {toPersianDigits(settings.appVersion)}
+          </span>
         </div>
-        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-          نرم‌افزار هوشمند «شیفت‌یار»، دستیار تخصصی نوبت‌کاران، پرسنل شیفتی صنایع (نفت، گاز، پتروشیمی، فولاد)، کادر درمان، آتش‌نشانی و خدمات ۲۴ ساعته جهت برنامه‌ریزی تقویم کاری، مدیریت سرویس ایاب و ذهاب، اسنپ، آلارم بیدارباش و اشتراک‌گذاری برنامه شیفت می‌باشد.
+
+        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed text-justify">
+          سامانه هوشمند «شیفت‌یار» به عنوان جامع‌ترین نرم‌افزار نوبت‌کاری، تقویم کاری و امور پرسنلی در ایران طراحی شده است. این سیستم با پوشش کامل الگوهای صنایع نفت، گاز، پتروشیمی، پالایشگاه‌ها، فولاد و معادن، کادر درمان، آتش‌نشانی، نیروهای نظامی و امدادی، امکان مدیریت دقیق برنامه کاری، جابه‌جایی نوبت، کنترل مرخصی‌ها، اضافه‌کاری و امور اداری را با نهایت سادگی فراهم می‌سازد.
         </p>
 
-        {/* Support and Feedback Email */}
-        <div className="bg-blue-50 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/50 rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div>
-            <span className="text-[11px] font-bold text-blue-900 dark:text-sky-300 block">
-              ارتباط با توسعه‌دهنده و ارسال پیشنهادات / انتقادات:
-            </span>
+        {/* Calendar and Holiday Sync Guarantee Box */}
+        <div className="bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/60 rounded-2xl p-3.5 space-y-2">
+          <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-300">
+            <ShieldCheck className="w-4 h-4 shrink-0" />
+            <h4 className="text-xs font-black">
+              تضمین انطباق ۱۰۰٪ با گاه‌شماری رسمی و مرکز تقویم مؤسسه ژئوفیزیک
+            </h4>
+          </div>
+          <p className="text-[11px] text-emerald-900/80 dark:text-emerald-300/80 leading-relaxed text-justify">
+            تمامی روزها، سال‌های کبیسه، مناسبت‌های ملی و مذهبی و تعطیلات رسمی کشور در شیفت‌یار بر اساس <strong>مصوبات شورای فرهنگ عمومی کشور</strong> و استخراج سالانه <strong>مرکز تقویم مؤسسه ژئوفیزیک دانشگاه تهران</strong> تنظیم شده‌اند. برای سال‌های جاری و پیش‌رو، رویدادهای متغیر قمری (عید فطر، تاسوعا و عاشورا، شهادت‌ها و اعیاد) با جداول رسمی استخراجی مطابقت دارند و محاسبات سال‌های کبیسه خورشیدی (مانند سال‌های ۱۴۰۳، ۱۴۰۸، ۱۴۱۲، ۱۴۱۶ و ۱۴۲۰) تا پایان افق ۱۴۲۰ به طور کاملاً دقیق، مستقل و بدون نیاز به اینترنت اعمال گردیده‌اند.
+          </p>
+        </div>
+
+        {/* Feature Highlights Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+          <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/70 space-y-1.5">
+            <div className="flex items-center gap-2 font-bold text-slate-800 dark:text-slate-100">
+              <Calendar className="w-4 h-4 text-blue-900 dark:text-sky-400" />
+              <span>تقویم تصویری و شیفت همکاران</span>
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+              نمایش رنگی نوبت‌ها، بررسی شیفت دوستان، کشف استراحت‌های مشترک برای مسافرت و دریافت خروجی تصویر تقویم جهت اشتراک‌گذاری.
+            </p>
+          </div>
+
+          <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/70 space-y-1.5">
+            <div className="flex items-center gap-2 font-bold text-slate-800 dark:text-slate-100">
+              <FileCheck2 className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+              <span>مدیریت کارگاهی و احکام رسمی</span>
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+              تعریف کارگاه‌ها و ایستگاه‌ها، گروه‌های کاری (A تا D)، ثبت جابه‌جایی نوبت، اضافه کار، مأموریت و چاپ شیت‌های اداری در قطع استاندارد A4.
+            </p>
+          </div>
+
+          <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/70 space-y-1.5">
+            <div className="flex items-center gap-2 font-bold text-slate-800 dark:text-slate-100">
+              <BellRing className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+              <span>آلارم و ایاب و ذهاب هوشمند</span>
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+              تنظیم خودکار بیدارباش متناسب با شیفت روز، عصر یا شب، یادآور سرویس کارخانه، ایستگاه‌های اتوبوس و تخمین هزینه‌های اسنپ و تپسی.
+            </p>
+          </div>
+
+          <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/70 space-y-1.5">
+            <div className="flex items-center gap-2 font-bold text-slate-800 dark:text-slate-100">
+              <Calculator className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              <span>محاسبه حقوق و سلامت نوبت‌کار</span>
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+              تخمین حقوق قانون کار، حق نوبت‌کاری (۱۰٪، ۱۵٪، ۲۲.۵٪، ۳۵٪)، اضافه‌کاری، جمعه‌کاری و بخش پایش خواب و تغذیه ارگونومیک نوبت‌کاران.
+            </p>
+          </div>
+        </div>
+
+        {/* Security and Privacy */}
+        <div className="p-3 rounded-2xl bg-blue-50/70 dark:bg-blue-950/20 border border-blue-150 dark:border-blue-900/40 text-[11px] text-slate-600 dark:text-slate-400 flex items-start gap-2">
+          <HeartHandshake className="w-4 h-4 text-blue-900 dark:text-sky-400 shrink-0 mt-0.5" />
+          <span className="leading-relaxed">
+            <strong>حفظ حریم خصوصی و عملکرد کاملاً آفلاین:</strong> شیفت‌یار از معماری محلی (Local-First) پیروی می‌کند. تمام اطلاعات شیفت‌ها، یادداشت‌ها، سوابق شخصی و مالی روی دستگاه شما ذخیره شده و هیچ‌گونه وابستگی به سرور خارجی یا رهگیری اطلاعات وجود ندارد.
+          </span>
+        </div>
+
+        {/* Support and Feedback Section */}
+        <div className="bg-blue-50 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/50 rounded-2xl p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <MessageSquarePlus className="w-4 h-4 text-blue-900 dark:text-sky-400" />
+              <span className="text-xs font-black text-blue-900 dark:text-sky-300">
+                دریافت انتقادات، پیشنهادات و الگوهای جدید
+              </span>
+            </div>
             <a
               href="mailto:saeid.eskandary@gmail.com"
-              className="text-xs font-mono font-bold text-blue-800 dark:text-sky-400 hover:underline inline-block mt-0.5 dir-ltr text-left"
+              className="text-[11px] font-mono font-bold text-blue-800 dark:text-sky-400 hover:underline dir-ltr"
             >
               saeid.eskandary@gmail.com
             </a>
           </div>
-          <a
-            href="mailto:saeid.eskandary@gmail.com?subject=پیشنهاد%20و%20انتقاد%20شیفت‌یار"
-            className="px-3.5 py-2 bg-blue-900 hover:bg-blue-800 text-white rounded-xl text-xs font-bold text-center transition-colors shadow-xs"
-          >
-            ارسال ایمیل
-          </a>
+
+          <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+            آیا الگو، شیفت خاص کارگاهی یا قابلیتی مد نظرتان است که مایلید به برنامه شیفت‌یار اضافه شود؟ نظرات شما مستقیماً توسط تیم توسعه بررسی می‌گردد.
+          </p>
+
+          <div className="space-y-2 pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <select
+                value={feedbackSubject}
+                onChange={(e) => setFeedbackSubject(e.target.value)}
+                className="w-full bg-white dark:bg-slate-800 border border-blue-200 dark:border-blue-900 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="پیشنهاد الگو یا چرخه‌کار جدید">💡 پیشنهاد الگوی شیفت جدید</option>
+                <option value="گزارش باگ یا اشکال">🐞 گزارش باگ یا اشکال محاسباتی</option>
+                <option value="پیشنهاد آلارم و صداهای جدید">🔔 پیشنهاد آیکون یا صدای آلارم</option>
+                <option value="پیشنهاد قابلیت تکمیلی">✨ پیشنهاد قابلیت یا ویژگی جدید</option>
+                <option value="تقدیر و نظر کلی">💖 نظر کلی و تجربه کاربری</option>
+              </select>
+
+              <div className="text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 px-1">
+                <span>ارسال مستقیم از طریق ایمیل یا ذخیره در برنامه</span>
+              </div>
+            </div>
+
+            <textarea
+              value={feedbackText}
+              onChange={(e) => {
+                setFeedbackText(e.target.value);
+                setFeedbackSent(false);
+              }}
+              placeholder="متن پیشنهاد، انتقاد یا الگوی درخواستی خود را اینجا بنویسید..."
+              rows={3}
+              className="w-full bg-white dark:bg-slate-800 border border-blue-200 dark:border-blue-900 rounded-xl p-2.5 text-xs text-slate-800 dark:text-slate-200 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              {feedbackSent ? (
+                <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 text-xs font-bold">
+                  <ThumbsUp className="w-3.5 h-3.5" />
+                  <span>پیام شما آماده و برنامه ایمیل باز شد. از همراهی شما سپاسگزاریم!</span>
+                </div>
+              ) : (
+                <span className="text-[10px] text-slate-400">
+                  پاسخ شما در کوتاه‌ترین زمان ممکن پیگیری خواهد شد.
+                </span>
+              )}
+
+              <div className="flex items-center gap-2 mr-auto">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!feedbackText.trim()) return;
+                    try {
+                      const savedFeedback = JSON.parse(localStorage.getItem('shiftyar_user_feedback_logs') || '[]');
+                      savedFeedback.push({
+                        date: new Date().toISOString(),
+                        subject: feedbackSubject,
+                        text: feedbackText,
+                      });
+                      localStorage.setItem('shiftyar_user_feedback_logs', JSON.stringify(savedFeedback));
+                    } catch (e) {
+                      console.warn('Feedback storage error:', e);
+                    }
+                    const subjectEncoded = encodeURIComponent(`شیفت‌یار: ${feedbackSubject}`);
+                    const bodyEncoded = encodeURIComponent(
+                      `موضوع: ${feedbackSubject}\nنسخه برنامه: ${settings.appVersion}\n\nمتن پیشنهاد / انتقاد:\n${feedbackText}`
+                    );
+                    window.location.href = `mailto:saeid.eskandary@gmail.com?subject=${subjectEncoded}&body=${bodyEncoded}`;
+                    setFeedbackSent(true);
+                  }}
+                  disabled={!feedbackText.trim()}
+                  className="px-4 py-2 bg-blue-900 hover:bg-blue-800 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>ثبت و ارسال پیام</span>
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-400">

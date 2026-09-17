@@ -18,6 +18,14 @@ import {
   CheckCircle2,
   Factory,
   Wrench,
+  Sun,
+  Moon,
+  Sunset,
+  Coffee,
+  Clock,
+  ArrowRightLeft,
+  Briefcase,
+  Zap,
 } from 'lucide-react';
 import {
   GroupRosterConfig,
@@ -35,6 +43,7 @@ import {
   toPersianDigits,
   getTodayJalali,
   formatJalaliReadable,
+  SUPPORTED_JALALI_YEARS,
 } from '../utils/jalali';
 import {
   getGroupShiftForDate,
@@ -467,8 +476,8 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
             ))}
           </select>
 
-          {/* Month Navigator */}
-          <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl border border-slate-200 dark:border-slate-700">
+          {/* Month & Year Selectors */}
+          <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-700 flex-wrap">
             <button
               onClick={handleNextMonth}
               className="p-1 hover:bg-white dark:hover:bg-slate-700 rounded-xl transition cursor-pointer"
@@ -476,9 +485,41 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
             >
               <ChevronRight className="w-4 h-4" />
             </button>
-            <span className="text-xs font-black px-2">
-              {MONTH_NAMES_FA[selectedMonth - 1]} {toPersianDigits(selectedYear)}
-            </span>
+
+            {/* Month Dropdown */}
+            <select
+              value={selectedMonth}
+              onChange={(e) => {
+                const m = Number(e.target.value);
+                setSelectedMonth(m);
+                localStorage.setItem('shiftyar_official_report_month', String(m));
+              }}
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-2 py-1 text-xs font-bold text-slate-800 dark:text-slate-100 cursor-pointer"
+            >
+              {MONTH_NAMES_FA.map((name, i) => (
+                <option key={i + 1} value={i + 1}>
+                  {name}
+                </option>
+              ))}
+            </select>
+
+            {/* Year Dropdown */}
+            <select
+              value={selectedYear}
+              onChange={(e) => {
+                const y = Number(e.target.value);
+                setSelectedYear(y);
+                localStorage.setItem('shiftyar_official_report_year', String(y));
+              }}
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-2 py-1 text-xs font-bold font-mono text-slate-800 dark:text-slate-100 cursor-pointer"
+            >
+              {SUPPORTED_JALALI_YEARS.map((y) => (
+                <option key={y} value={y}>
+                  سال {toPersianDigits(y)}
+                </option>
+              ))}
+            </select>
+
             <button
               onClick={handlePrevMonth}
               className="p-1 hover:bg-white dark:hover:bg-slate-700 rounded-xl transition cursor-pointer"
@@ -653,18 +694,26 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
               <Calendar className="w-4 h-4 text-blue-900" />
               <span>جدول تقویم و شیفت‌های نوبت‌کاری در طول ماه</span>
             </h3>
-            <div className="flex items-center gap-3 text-[11px] font-bold text-slate-600">
+            <div className="flex items-center gap-3 text-[11px] font-bold text-slate-600 flex-wrap">
               <span className="flex items-center gap-1">
                 <span className="w-2.5 h-2.5 rounded-xs bg-amber-200 border border-amber-500 inline-block" />
-                <span>☀️ روزکار (۱۲ ساعت)</span>
+                <Sun className="w-3 h-3 text-amber-600" />
+                <span>روزکار (۱۲س)</span>
               </span>
               <span className="flex items-center gap-1">
                 <span className="w-2.5 h-2.5 rounded-xs bg-sky-200 border border-sky-500 inline-block" />
-                <span>🌙 شب‌کار (۱۲ ساعت)</span>
+                <Moon className="w-3 h-3 text-sky-600" />
+                <span>شب‌کار (۱۲س)</span>
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="w-2.5 h-2.5 rounded-xs bg-orange-200 border border-orange-500 inline-block" />
+                <Sunset className="w-3 h-3 text-orange-600" />
+                <span>عصرکار (۸س)</span>
               </span>
               <span className="flex items-center gap-1">
                 <span className="w-2.5 h-2.5 rounded-xs bg-slate-100 border border-slate-400 inline-block" />
-                <span>🌴 استراحت (آف)</span>
+                <Coffee className="w-3 h-3 text-slate-500" />
+                <span>استراحت (آف)</span>
               </span>
             </div>
           </div>
@@ -722,19 +771,44 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
                         const { shiftKind } = getCellShift(targetWs, grp, day);
 
                         let badgeBg = 'bg-slate-100 text-slate-700 border-slate-300';
-                        let label = 'استراحت';
+                        let label: React.ReactNode = (
+                          <span className="inline-flex items-center gap-1">
+                            <Coffee className="w-2.5 h-2.5 text-slate-500" />
+                            <span>استراحت</span>
+                          </span>
+                        );
                         if (shiftKind === 'DAY_12H') {
                           badgeBg = 'bg-amber-100 text-amber-950 border-amber-400 font-black';
-                          label = '☀️ روزکار (۱۲س)';
+                          label = (
+                            <span className="inline-flex items-center gap-1">
+                              <Sun className="w-2.5 h-2.5 text-amber-600" />
+                              <span>روزکار (۱۲س)</span>
+                            </span>
+                          );
                         } else if (shiftKind === 'NIGHT_12H') {
                           badgeBg = 'bg-sky-100 text-sky-950 border-sky-400 font-black';
-                          label = '🌙 شب‌کار (۱۲س)';
+                          label = (
+                            <span className="inline-flex items-center gap-1">
+                              <Moon className="w-2.5 h-2.5 text-sky-600" />
+                              <span>شب‌کار (۱۲س)</span>
+                            </span>
+                          );
                         } else if (shiftKind === 'SHIFT_24H') {
                           badgeBg = 'bg-blue-100 text-blue-950 border-blue-400 font-black';
-                          label = '🚒 ۲۴ ساعته';
+                          label = (
+                            <span className="inline-flex items-center gap-1">
+                              <Clock className="w-2.5 h-2.5 text-blue-700" />
+                              <span>۲۴ ساعته</span>
+                            </span>
+                          );
                         } else if (shiftKind === 'EVENING_8H') {
                           badgeBg = 'bg-orange-100 text-orange-950 border-orange-400 font-black';
-                          label = 'عصرکار';
+                          label = (
+                            <span className="inline-flex items-center gap-1">
+                              <Sunset className="w-2.5 h-2.5 text-orange-600" />
+                              <span>عصرکار (۸س)</span>
+                            </span>
+                          );
                         }
 
                         return (
@@ -843,7 +917,7 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
                     const staffName = ov.staffName || st?.name || 'پرسنل';
                     const wsName = ws?.name || 'کارگاه';
 
-                    let typeBadge = '';
+                    let typeBadge: React.ReactNode = null;
                     let typeColor = '';
                     let details = ov.notes || '-';
 
@@ -856,8 +930,13 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
                           : ov.repairType === 'on_call'
                           ? 'کشیک تعمیرات'
                           : 'سرویس پیشگیرانه PM';
-                      typeBadge = `🛠️ ${repLabel}`;
-                      typeColor = 'bg-teal-100 text-teal-900 border-teal-300';
+                      typeBadge = (
+                        <span className="inline-flex items-center gap-1">
+                          <Wrench className="w-3 h-3 text-teal-700" />
+                          <span>{repLabel}</span>
+                        </span>
+                      );
+                      typeColor = 'bg-teal-50 text-teal-900 border-teal-300';
                       details = `مدت: ${toPersianDigits(ov.repairHours || 8)} ساعت${ov.notes ? ` - ${ov.notes}` : ''}`;
                     } else if (ov.type === 'leave') {
                       const lLabel =
@@ -866,21 +945,44 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
                           : ov.leaveType === 'hourly'
                           ? `مرخصی ساعتی (${toPersianDigits(ov.hourlyLeaveHours || 0)}س)`
                           : 'مرخصی استحقاقی';
-                      typeBadge = `☕ ${lLabel}`;
-                      typeColor = 'bg-amber-100 text-amber-900 border-amber-300';
+                      typeBadge = (
+                        <span className="inline-flex items-center gap-1">
+                          <Coffee className="w-3 h-3 text-pink-700" />
+                          <span>{lLabel}</span>
+                        </span>
+                      );
+                      typeColor = 'bg-pink-50 text-pink-900 border-pink-300';
                       if (ov.substituteStaffName) {
                         details = `جانشین: ${ov.substituteStaffName}${ov.notes ? ` - ${ov.notes}` : ''}`;
                       }
                     } else if (ov.type === 'swap') {
-                      typeBadge = '🔄 جابه‌جایی نوبت';
-                      typeColor = 'bg-purple-100 text-purple-900 border-purple-300';
+                      typeBadge = (
+                        <span className="inline-flex items-center gap-1">
+                          <ArrowRightLeft className="w-3 h-3 text-purple-700" />
+                          <span>جابه‌جایی نوبت</span>
+                        </span>
+                      );
+                      typeColor = 'bg-purple-50 text-purple-900 border-purple-300';
                       if (ov.swapWithStaffName) {
                         details = `همکار: ${ov.swapWithStaffName}${ov.notes ? ` - ${ov.notes}` : ''}`;
                       }
                     } else if (ov.type === 'overtime') {
-                      typeBadge = '⏱️ اضافه‌کاری';
-                      typeColor = 'bg-emerald-100 text-emerald-900 border-emerald-300';
+                      typeBadge = (
+                        <span className="inline-flex items-center gap-1">
+                          <Zap className="w-3 h-3 text-amber-600" />
+                          <span>اضافه‌کاری ({toPersianDigits(ov.overtimeHours || 0)}س)</span>
+                        </span>
+                      );
+                      typeColor = 'bg-amber-50 text-amber-900 border-amber-300';
                       details = `میزان: ${toPersianDigits(ov.overtimeHours || 0)} ساعت${ov.notes ? ` - ${ov.notes}` : ''}`;
+                    } else if ((ov as any).type === 'mission') {
+                      typeBadge = (
+                        <span className="inline-flex items-center gap-1">
+                          <Briefcase className="w-3 h-3 text-rose-700" />
+                          <span>مأموریت اداری</span>
+                        </span>
+                      );
+                      typeColor = 'bg-rose-50 text-rose-900 border-rose-300';
                     }
 
                     return (

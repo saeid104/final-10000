@@ -355,11 +355,13 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
                   className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-white"
                 >
                   <option value="gentle_piano_continuous">🎹 ملودی پیانو و هارپ کلاسیک (طولانی و دلنشین)</option>
-                  <option value="alarm_standard_loud">🚨 زنگ پرانرژی و هشدار قوی (برای خواب سنگین)</option>
-                  <option value="morning_zen">🧘 کاسه تبتی و هارمونی آرامش‌بخش صبحگاهی (ذن)</option>
-                  <option value="digital_clock_pulse">⏰ زنگ ساعت دیجیتال الکترونیک (پالس ریتمیک)</option>
-                  <option value="marimba_loop">🎶 ملودی ماریمبا و زیلوفون شاداب</option>
+                  <option value="morning_birds">🐦 آواز پرندگان صبحگاهی و نسیم سحر (آرامش‌بخش و نشاط‌آور)</option>
+                  <option value="soft_bell_chime">🔔 زنگ ناقوس ملایم و هارمونی ناقوس‌های کریستالی</option>
                   <option value="flute_melody">🕊️ فلوت دلنشین و آواز پرندگان سحرخیز</option>
+                  <option value="marimba_loop">🎶 ملودی ماریمبا و زیلوفون شاداب</option>
+                  <option value="morning_zen">🧘 کاسه تبتی و هارمونی آرامش‌بخش صبحگاهی (ذن)</option>
+                  <option value="alarm_standard_loud">🚨 زنگ پرانرژی و هشدار قوی (برای خواب سنگین)</option>
+                  <option value="digital_clock_pulse">⏰ زنگ ساعت دیجیتال الکترونیک (پالس ریتمیک)</option>
                   <option value="factory_horn_soft">🏭 شیپور شیفت کاری و صنعتی ملایم</option>
                 </select>
               </div>

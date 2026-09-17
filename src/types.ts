@@ -352,6 +352,8 @@ export type AlarmSoundType =
   | 'factory_horn_soft'
   | 'marimba_loop'
   | 'flute_melody'
+  | 'morning_birds'
+  | 'soft_bell_chime'
   | 'gentle_piano'
   | 'digital_bell'
   | 'marimba';

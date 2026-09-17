@@ -31,7 +31,7 @@ import {
   WorkshopStaffMember,
   WorkshopDayOverride,
 } from '../types';
-import { getTodayJalali, toPersianDigits, WEEKDAY_NAMES_FA, getWeekdayIndex, MONTH_NAMES_FA } from '../utils/jalali';
+import { getTodayJalali, toPersianDigits, WEEKDAY_NAMES_FA, getWeekdayIndex, MONTH_NAMES_FA, SUPPORTED_JALALI_YEARS } from '../utils/jalali';
 import { DEFAULT_ROSTER_CONFIG } from '../utils/rosterCalculator';
 import { getLicenseInfo, FREE_LIMITS, LicenseInfo } from '../utils/licenseManager';
 import { PersonnelMonthlyMatrix } from './PersonnelMonthlyMatrix';
@@ -792,11 +792,38 @@ export const RosterTab: React.FC<RosterTabProps> = ({
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {/* Month & Year Selectors for Group Report */}
+                      <div className="flex items-center gap-1 bg-slate-50 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
+                        <select
+                          value={currentMonth}
+                          onChange={(e) => setCurrentMonth(Number(e.target.value))}
+                          className="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold text-xs text-slate-800 dark:text-slate-100 cursor-pointer"
+                        >
+                          {MONTH_NAMES_FA.map((name, i) => (
+                            <option key={i + 1} value={i + 1}>
+                              {name}
+                            </option>
+                          ))}
+                        </select>
+
+                        <select
+                          value={currentYear}
+                          onChange={(e) => setCurrentYear(Number(e.target.value))}
+                          className="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold font-mono text-xs text-slate-800 dark:text-slate-100 cursor-pointer"
+                        >
+                          {SUPPORTED_JALALI_YEARS.map((y) => (
+                            <option key={y} value={y}>
+                              سال {toPersianDigits(y)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
                       <select
                         value={groupReportWorkshopId}
                         onChange={(e) => setGroupReportWorkshopId(e.target.value)}
-                        className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100"
+                        className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 cursor-pointer"
                       >
                         <option value="all">کلیه ایستگاه‌ها و کارگاه‌ها (تجمیعی)</option>
                         {workshops.map((ws) => (
@@ -949,6 +976,33 @@ export const RosterTab: React.FC<RosterTabProps> = ({
                         <option value="repair">فقط نوبت‌های اورهال و تعمیرات</option>
                         <option value="overtime">فقط اضافه‌کار</option>
                       </select>
+
+                      {/* Month & Year Selectors for Changes Log */}
+                      <div className="flex items-center gap-1 bg-slate-50 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
+                        <select
+                          value={currentMonth}
+                          onChange={(e) => setCurrentMonth(Number(e.target.value))}
+                          className="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold text-xs text-slate-800 dark:text-slate-100 cursor-pointer"
+                        >
+                          {MONTH_NAMES_FA.map((name, i) => (
+                            <option key={i + 1} value={i + 1}>
+                              {name}
+                            </option>
+                          ))}
+                        </select>
+
+                        <select
+                          value={currentYear}
+                          onChange={(e) => setCurrentYear(Number(e.target.value))}
+                          className="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold font-mono text-xs text-slate-800 dark:text-slate-100 cursor-pointer"
+                        >
+                          {SUPPORTED_JALALI_YEARS.map((y) => (
+                            <option key={y} value={y}>
+                              سال {toPersianDigits(y)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
 
                       {/* Workshop filter */}
                       <select

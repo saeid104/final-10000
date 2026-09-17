@@ -274,6 +274,96 @@ class SoundSynthesizer {
     }
   }
 
+  // 8. Morning Songbirds (Acoustic Nature Awakening)
+  playMorningBirds() {
+    this.stop();
+    try {
+      const ctx = this.getContext();
+      // Chirps & bird song flutter frequencies
+      const chirps = [
+        { freq: 2093, duration: 0.12, time: 0 },
+        { freq: 2637, duration: 0.14, time: 140 },
+        { freq: 3135, duration: 0.18, time: 300 },
+        { freq: 2637, duration: 0.10, time: 550 },
+        { freq: 2093, duration: 0.22, time: 800 },
+        // Second phrase
+        { freq: 2349, duration: 0.12, time: 1300 },
+        { freq: 2793, duration: 0.14, time: 1450 },
+        { freq: 3520, duration: 0.25, time: 1650 },
+        { freq: 2793, duration: 0.15, time: 2000 },
+        // Harmony chord finish
+        { freq: 1760, duration: 0.40, time: 2300 },
+        { freq: 2093, duration: 0.50, time: 2450 },
+      ];
+
+      chirps.forEach((c) => {
+        const timeout = setTimeout(() => {
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(c.freq, now);
+          osc.frequency.exponentialRampToValueAtTime(c.freq * 1.15, now + c.duration * 0.5);
+          osc.frequency.exponentialRampToValueAtTime(c.freq * 0.95, now + c.duration);
+          
+          gain.gain.setValueAtTime(0.01, now);
+          gain.gain.linearRampToValueAtTime(0.22, now + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + c.duration);
+          
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + c.duration + 0.05);
+          this.currentOscillators.push(osc);
+        }, c.time);
+        this.activeTimeouts.push(timeout);
+      });
+    } catch (e) {
+      console.warn('Morning birds sound failed:', e);
+    }
+  }
+
+  // 9. Soft Bell & Wind Chimes (ناقوس ملایم بیدارباش)
+  playSoftBellChime() {
+    this.stop();
+    try {
+      const ctx = this.getContext();
+      const bellPitches = [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98];
+      
+      bellPitches.forEach((freq, idx) => {
+        const timeout = setTimeout(() => {
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const oscHarmonic = ctx.createOscillator();
+          const gain = ctx.createGain();
+          
+          osc.type = 'sine';
+          oscHarmonic.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now);
+          oscHarmonic.frequency.setValueAtTime(freq * 2.756, now); // Metallic overtone
+
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.25, now + 0.04);
+          gain.gain.exponentialRampToValueAtTime(0.0005, now + 1.6);
+
+          osc.connect(gain);
+          oscHarmonic.connect(gain);
+          gain.connect(ctx.destination);
+
+          osc.start(now);
+          oscHarmonic.start(now);
+          osc.stop(now + 1.65);
+          oscHarmonic.stop(now + 1.65);
+
+          this.currentOscillators.push(osc, oscHarmonic);
+        }, idx * 420);
+        this.activeTimeouts.push(timeout);
+      });
+    } catch (e) {
+      console.warn('Soft bell chime failed:', e);
+    }
+  }
+
   triggerVibration() {
     try {
       if (typeof window !== 'undefined' && 'navigator' in window && 'vibrate' in navigator) {
@@ -309,6 +399,12 @@ class SoundSynthesizer {
         break;
       case 'flute_melody':
         this.playFluteMelody();
+        break;
+      case 'morning_birds':
+        this.playMorningBirds();
+        break;
+      case 'soft_bell_chime':
+        this.playSoftBellChime();
         break;
       case 'gentle_piano':
       case 'gentle_piano_continuous':

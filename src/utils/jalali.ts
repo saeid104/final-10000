@@ -30,6 +30,7 @@ export const WEEKDAY_NAMES_FA = [
 ];
 
 export const WEEKDAY_SHORT_FA = ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'];
+export const SUPPORTED_JALALI_YEARS = Array.from({ length: 20 }, (_, i) => 1401 + i); // 1401 to 1420
 
 export function toPersianDigits(input: string | number | null | undefined): string {
   if (input === null || input === undefined) return '';

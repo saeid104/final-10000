@@ -15,6 +15,7 @@ import {
   X,
   Sun,
   Moon,
+  Sunset,
   Coffee,
   ArrowRightLeft,
   Clock,
@@ -23,6 +24,8 @@ import {
   HeartHandshake,
   Eye,
   Calculator,
+  Plane,
+  Briefcase,
 } from 'lucide-react';
 import { ShiftProfile, DayOverride } from '../types';
 import {
@@ -521,34 +524,6 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
           <div className="flex items-center gap-2 flex-wrap border-t md:border-t-0 border-slate-700/60 pt-3 md:pt-0">
             <button
               type="button"
-              onClick={() => {
-                if (onNavigateToSwapsTab) {
-                  onNavigateToSwapsTab(activeProfile.id, today.day, today.month, today.year, 'swap');
-                }
-              }}
-              className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs transition flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
-              title="تعویض شیفت امروز با یک همکار"
-            >
-              <ArrowRightLeft className="w-4 h-4" />
-              <span>ثبت جابجایی امروز</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                if (onNavigateToSwapsTab) {
-                  onNavigateToSwapsTab(activeProfile.id, today.day, today.month, today.year, 'leave');
-                }
-              }}
-              className="px-3 py-2 rounded-xl bg-slate-700/80 hover:bg-slate-700 text-slate-200 hover:text-white font-bold text-xs transition flex items-center gap-1.5 cursor-pointer border border-slate-600"
-              title="ثبت مرخصی ساعتی یا روزانه برای امروز"
-            >
-              <span>✈️</span>
-              <span>مرخصی امروز</span>
-            </button>
-
-            <button
-              type="button"
               onClick={() =>
                 setSelectedDayDetails({
                   day: today.day,
@@ -556,10 +531,11 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
                   year: today.year,
                 })
               }
-              className="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white transition cursor-pointer border border-slate-700"
-              title="مشاهده مشخصات و شیفت سایر همکاران در امروز"
+              className="px-3.5 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 hover:text-white transition cursor-pointer border border-slate-700 text-xs font-bold flex items-center gap-1.5 shadow-xs"
+              title="مشاهده مشخصات شیفت امروز و سایر همکاران"
             >
-              <Eye className="w-4 h-4" />
+              <Eye className="w-4 h-4 text-sky-400" />
+              <span>مشاهده شیفت امروز</span>
             </button>
           </div>
         </div>
@@ -618,11 +594,13 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
           )}
           {monthStats.eveningCount > 0 && (
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 font-black text-[11px] border border-amber-200 dark:border-amber-800/60 shadow-2xs">
+              <Sunset className="w-3 h-3 text-amber-600" />
               <span>{toPersianDigits(monthStats.eveningCount)} عصرکار</span>
             </span>
           )}
           {monthStats.count24h > 0 && (
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-purple-50 dark:bg-purple-950/60 text-purple-900 dark:text-purple-200 font-black text-[11px] border border-purple-200 dark:border-purple-800/60 shadow-2xs">
+              <Clock className="w-3 h-3 text-purple-600" />
               <span>{toPersianDigits(monthStats.count24h)} نوبت ۲۴س</span>
             </span>
           )}
@@ -632,17 +610,20 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
           </span>
           {monthStats.leaveCount > 0 && (
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-pink-50 dark:bg-pink-950/60 text-pink-800 dark:text-pink-300 font-black text-[11px] border border-pink-200 dark:border-pink-800/60 shadow-2xs">
-              <span>✈️ {toPersianDigits(monthStats.leaveCount)} مرخصی</span>
+              <Plane className="w-3 h-3 text-pink-600" />
+              <span>{toPersianDigits(monthStats.leaveCount)} مرخصی</span>
             </span>
           )}
           {monthStats.overtimeCount > 0 && (
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-orange-50 dark:bg-orange-950/60 text-orange-800 dark:text-orange-300 font-black text-[11px] border border-orange-200 dark:border-orange-800/60 shadow-2xs">
-              <span>⚡ {toPersianDigits(monthStats.overtimeCount)} اضافه‌کار</span>
+              <Zap className="w-3 h-3 text-orange-600" />
+              <span>{toPersianDigits(monthStats.overtimeCount)} اضافه‌کار</span>
             </span>
           )}
           {monthStats.missionCount > 0 && (
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 font-black text-[11px] border border-rose-200 dark:border-rose-800/60 shadow-2xs">
-              <span>🏢 {toPersianDigits(monthStats.missionCount)} روز مأموریت</span>
+              <Briefcase className="w-3 h-3 text-rose-700" />
+              <span>{toPersianDigits(monthStats.missionCount)} روز مأموریت</span>
             </span>
           )}
           {onOpenSalaryEstimator && (

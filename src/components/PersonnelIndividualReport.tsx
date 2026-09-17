@@ -38,6 +38,7 @@ import {
   getDaysInJalaliMonth,
   toPersianDigits,
   getTodayJalali,
+  SUPPORTED_JALALI_YEARS,
 } from '../utils/jalali';
 import { getGroupShiftForDate } from '../utils/rosterCalculator';
 import { useModalBackButton } from '../utils/backButtonManager';
@@ -384,22 +385,8 @@ ${dailyRecords.shift24Count > 0 ? `⏰ شیفت ۲۴ ساعته: ${toPersianDigi
             </div>
           )}
 
-          {/* Month Stepper */}
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => {
-                if (month === 1) {
-                  setMonth(12);
-                  setYear((y) => y - 1);
-                } else setMonth((m) => m - 1);
-              }}
-              className="p-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 cursor-pointer"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-            <span className="font-black text-slate-900 dark:text-white px-2">
-              {MONTH_NAMES_FA[month - 1]} {toPersianDigits(year)}
-            </span>
+          {/* Month & Year Stepper & Dropdown */}
+          <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl border border-slate-200 dark:border-slate-700">
             <button
               onClick={() => {
                 if (month === 12) {
@@ -407,7 +394,45 @@ ${dailyRecords.shift24Count > 0 ? `⏰ شیفت ۲۴ ساعته: ${toPersianDigi
                   setYear((y) => y + 1);
                 } else setMonth((m) => m + 1);
               }}
-              className="p-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 cursor-pointer"
+              className="p-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-50 transition"
+              title="ماه بعد"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+
+            <select
+              value={month}
+              onChange={(e) => setMonth(Number(e.target.value))}
+              className="px-2 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold text-xs text-slate-800 dark:text-slate-100 cursor-pointer"
+            >
+              {MONTH_NAMES_FA.map((name, i) => (
+                <option key={i + 1} value={i + 1}>
+                  {name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={year}
+              onChange={(e) => setYear(Number(e.target.value))}
+              className="px-2 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold font-mono text-xs text-slate-800 dark:text-slate-100 cursor-pointer"
+            >
+              {SUPPORTED_JALALI_YEARS.map((y) => (
+                <option key={y} value={y}>
+                  سال {toPersianDigits(y)}
+                </option>
+              ))}
+            </select>
+
+            <button
+              onClick={() => {
+                if (month === 1) {
+                  setMonth(12);
+                  setYear((y) => y - 1);
+                } else setMonth((m) => m - 1);
+              }}
+              className="p-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-50 transition"
+              title="ماه قبل"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>

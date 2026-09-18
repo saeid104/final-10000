@@ -379,6 +379,11 @@ export interface DailySleepLog {
   qualityRating: number; // 1 to 5
   notes?: string;
   updatedAt: string;
+  fatigueScore?: number; // نمره هوشیاری و ایمنی شیفت ۰ تا ۱۰۰
+  hadPowerNap?: boolean; // آیا چرت استراتژیک ثبت شده است
+  napMinutes?: number; // مدت چرت به دقیقه
+  lightProtocolFollowed?: boolean; // رعایت عینک آفتابی و تاریکی ۱۰۰٪
+  healthyNutrition?: boolean; // رعایت تغذیه سبک و بدون سوزش معده در شب
 }
 
 export interface AppSettings {

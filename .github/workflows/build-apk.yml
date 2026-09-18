@@ -1,4 +1,4 @@
-name: Build Android APK (ShiftYar)
+name: Build Android APK & AAB (ShiftYar Release)
 
 on:
   push:
@@ -6,47 +6,48 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-apk:
+  build:
+    name: Build APK and AAB for Cafe Bazaar & Myket
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout Code
+      - name: 1. Checkout Code
         uses: actions/checkout@v4
 
-      - name: Setup Node Environment
+      - name: 2. Setup Node.js 20
         uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: 'npm'
 
-      - name: Setup Java 21 JDK
+      - name: 3. Setup Java 21 JDK
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Install Project Dependencies
+      - name: 4. Install Node Dependencies
         run: npm install --legacy-peer-deps
 
-      - name: Build Web Dist
+      - name: 5. Build Web Production Files
         run: npm run build
 
-      - name: Setup Capacitor Native Android
+      - name: 6. Setup Capacitor Native Android Project
         run: |
           npm install --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android
           rm -rf android capacitor.config.ts capacitor.config.json capacitor.config.js
-          npx cap init "شیفت‌یار" "com.shiftyar.app" --web-dir dist
+          npx cap init "شیفت‌یار" "ir.shiftyar.app" --web-dir dist
           npx cap add android
           npx cap sync android
 
-      - name: Setup Fixed Deterministic Signing Keystore & Config
+      - name: 7. Configure Android Keystore & Gradle Build
         run: |
-          # ساخت کی‌استور اختصاصی ثابت با مشخصات مشخص جهت جلوگیری از خطای ناسازگاری امضا در آپدیت‌های بعدی
+          # ساخت کی‌استور ثابت و دائمی برای اینکه آپدیت‌های آینده در بازار و مایکت پذیرفته شوند
           keytool -genkey -v -keystore android/app/shiftyar-release.keystore \
             -alias shiftyar_key -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=ShiftYar, OU=App, O=ShiftYarDev, L=Tehran, ST=Tehran, C=IR" \
             -storepass shiftyar123456 -keypass shiftyar123456
 
-          # اعمال تنظیمات امضا و ورژن داینامیک بر روی build.gradle
           cat << 'EOF' >> android/app/build.gradle
 
           android {
@@ -59,8 +60,9 @@ jobs:
                   }
               }
               defaultConfig {
+                  applicationId "ir.shiftyar.app"
                   versionCode ${{ github.run_number || 100 }}
-                  versionName "2.0.${{ github.run_number || 100 }}"
+                  versionName "2.1.${{ github.run_number || 100 }}"
               }
               buildTypes {
                   debug {
@@ -68,32 +70,30 @@ jobs:
                   }
                   release {
                       signingConfig signingConfigs.releaseSign
+                      minifyEnabled false
+                      shrinkResources false
                   }
               }
-          }
-
-          configurations.all {
-              resolutionStrategy {
-                  eachDependency { DependencyResolveDetails details ->
-                      if (details.requested.group == 'org.jetbrains.kotlin') {
-                          details.useVersion '1.8.22'
-                      }
-                  }
-              }
-              exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk7'
-              exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk8'
           }
           EOF
 
-      - name: Build Final Android APK
+      - name: 8. Build Android APK and AAB
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          # ساخت همزمان فایل APK برای نصب مستقیم و فایل AAB برای انتشار در بازار و مایکت
+          ./gradlew assembleRelease bundleRelease --no-daemon
 
-      - name: Upload APK File
+      - name: 9. Upload APK (فایل نصبی مستقیم برای گوشی)
         uses: actions/upload-artifact@v4
         with:
-          name: shiftyar-app-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: shiftyar-release-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 30
+
+      - name: 10. Upload AAB (فایل مخصوص بارگذاری در پنل توسعه‌دهندگان بازار و مایکت)
+        uses: actions/upload-artifact@v4
+        with:
+          name: shiftyar-release-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
           retention-days: 30

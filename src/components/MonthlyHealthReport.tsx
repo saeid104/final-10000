@@ -154,6 +154,9 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
     let offDaysUsefulMinutes = 0;
     let offDays = 0;
 
+    let caffeineSafeDays = 0;
+    let caffeineHighDays = 0;
+
     const daysList = [];
 
     for (let d = 1; d <= daysInMonth; d++) {
@@ -244,6 +247,12 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
       totalCaffeineMg += dayCaffMg;
       totalCaffeineCups += dayCaffCups;
 
+      if (dayCaffMg <= 300) {
+        caffeineSafeDays++;
+      } else {
+        caffeineHighDays++;
+      }
+
       daysList.push({
         day: d,
         shiftTitle: shift?.displayTitle || (isOff ? 'استراحت' : 'شیفت'),
@@ -310,6 +319,11 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
       nightShiftUsefulAvg: nightShiftDays > 0 ? +(nightShiftUsefulMinutes / (nightShiftDays * 60)).toFixed(1) : 0,
       dayShiftUsefulAvg: dayShiftDays > 0 ? +(dayShiftUsefulMinutes / (dayShiftDays * 60)).toFixed(1) : 0,
       offDaysUsefulAvg: offDays > 0 ? +(offDaysUsefulMinutes / (offDays * 60)).toFixed(1) : 0,
+      caffeineSafeDays,
+      caffeineHighDays,
+      nightShiftDays,
+      dayShiftDays,
+      offDays,
     };
   }, [selectedMonth, selectedYear, daysInMonth, activeProfile, dayOverrides, refreshKey]);
 
@@ -694,6 +708,233 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
           </div>
           <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-300">
             {monthlyData.avgDailyCaffeineMg <= 300 ? '✅ محدوده استاندارد و ایمن قلب' : '⚠️ مرزی؛ کاهش مصرف در شیفت شب'}
+          </div>
+        </div>
+      </div>
+
+      {/* 3.5. Visual Charts (نمودارهای دایره‌ای تحلیل وضعیت ماهانه خواب و کافئین) */}
+      <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">
+        <div className="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+          <div>
+            <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
+              <Activity className="w-5 h-5 text-indigo-600" />
+              <span>نمودارهای مقایسه‌ای وضعیت خواب، بیداری و کافئین در این ماه</span>
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              تحلیل بصری برای ارزیابی سریع و با یک نگاه از وضعیت سلامتی در شیفت‌های کاری
+            </p>
+          </div>
+          <span className="text-xs font-bold text-slate-500 bg-slate-100 dark:bg-slate-800 px-3 py-1 rounded-xl">
+            {MONTH_NAMES_FA[selectedMonth - 1]} {toPersianDigits(selectedYear)}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {/* Chart 1: Sleep Quality Breakdown (خواب مفید در برابر خواب نامنظم/مقطع) */}
+          <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/60 flex flex-col items-center">
+            <h4 className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200 mb-1 flex items-center gap-1.5 self-start">
+              <Moon className="w-4 h-4 text-blue-500" />
+              <span>نسبت خواب مفید به خواب مقطع / غیرمفید</span>
+            </h4>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 self-start mb-4">
+              نشان‌دهنده بازدهی واقعی خواب در شب‌ها و روزهای استراحت شیفتی
+            </p>
+
+            {/* Circular Donut Diagram */}
+            {monthlyData.totalSleepHours > 0 ? (
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-6 w-full my-2">
+                <div className="relative w-36 h-36 flex items-center justify-center">
+                  <svg className="w-full h-full -rotate-90 transform" viewBox="0 0 100 100">
+                    {/* Background circle */}
+                    <circle
+                      cx="50"
+                      cy="50"
+                      r="38"
+                      className="stroke-slate-200 dark:stroke-slate-700"
+                      strokeWidth="16"
+                      fill="transparent"
+                    />
+                    {/* Disturbed sleep segment */}
+                    <circle
+                      cx="50"
+                      cy="50"
+                      r="38"
+                      className="stroke-amber-400 dark:stroke-amber-500"
+                      strokeWidth="16"
+                      strokeDasharray={`${2 * Math.PI * 38}`}
+                      strokeDashoffset="0"
+                      fill="transparent"
+                    />
+                    {/* Useful sleep segment */}
+                    <circle
+                      cx="50"
+                      cy="50"
+                      r="38"
+                      className="stroke-blue-600 dark:stroke-blue-500"
+                      strokeWidth="16"
+                      strokeDasharray={`${2 * Math.PI * 38}`}
+                      strokeDashoffset={`${(2 * Math.PI * 38) * (1 - (monthlyData.totalUsefulHours / monthlyData.totalSleepHours))}`}
+                      strokeLinecap="round"
+                      fill="transparent"
+                    />
+                  </svg>
+                  <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                    <span className="text-xl font-black font-mono text-slate-900 dark:text-white">
+                      {toPersianDigits(monthlyData.sleepEfficiency)}٪
+                    </span>
+                    <span className="text-[9px] font-bold text-slate-500 dark:text-slate-400">راندمان خواب</span>
+                  </div>
+                </div>
+
+                {/* Legend & Details */}
+                <div className="space-y-3 w-full sm:w-auto text-xs">
+                  <div className="flex items-center justify-between sm:justify-start gap-3">
+                    <div className="flex items-center gap-2">
+                      <span className="w-3.5 h-3.5 rounded-full bg-blue-600 shrink-0" />
+                      <span className="text-slate-700 dark:text-slate-300 font-bold">خواب عمیق و مفید:</span>
+                    </div>
+                    <span className="font-mono font-black text-blue-600 dark:text-blue-400">
+                      {toPersianDigits(monthlyData.totalUsefulHours)} ساعت ({toPersianDigits(monthlyData.sleepEfficiency)}٪)
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between sm:justify-start gap-3">
+                    <div className="flex items-center gap-2">
+                      <span className="w-3.5 h-3.5 rounded-full bg-amber-400 shrink-0" />
+                      <span className="text-slate-700 dark:text-slate-300 font-bold">خواب مقطع و سبک:</span>
+                    </div>
+                    <span className="font-mono font-black text-amber-600 dark:text-amber-400">
+                      {toPersianDigits(monthlyData.totalDisturbedHours)} ساعت ({toPersianDigits(100 - monthlyData.sleepEfficiency)}٪)
+                    </span>
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-200 dark:border-slate-700/80 text-[11px] text-slate-600 dark:text-slate-400">
+                    مجموع ساعات خواب در ماه: <strong className="font-mono text-slate-800 dark:text-slate-200">{toPersianDigits(monthlyData.totalSleepHours)} ساعت</strong>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="text-xs text-slate-400 py-6">هنوز داده خوابی در این ماه ثبت نشده است</div>
+            )}
+          </div>
+
+          {/* Chart 2: Caffeine Intake Status (روزهای ایمن در برابر مصرف بیش از حد) */}
+          <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/60 flex flex-col items-center">
+            <h4 className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200 mb-1 flex items-center gap-1.5 self-start">
+              <Coffee className="w-4 h-4 text-amber-600" />
+              <span>ارزیابی مصرف کافئین در طول ماه (روزهای ایمن vs پرمصرف)</span>
+            </h4>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 self-start mb-4">
+              بررسی حفظ محدوده مجاز روزانه (زیر ۳۰۰ میلی‌گرم) برای محافظت از قلب و خواب
+            </p>
+
+            {/* Circular Donut Diagram for Caffeine */}
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-6 w-full my-2">
+              <div className="relative w-36 h-36 flex items-center justify-center">
+                <svg className="w-full h-full -rotate-90 transform" viewBox="0 0 100 100">
+                  {/* Background circle */}
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="38"
+                    className="stroke-slate-200 dark:stroke-slate-700"
+                    strokeWidth="16"
+                    fill="transparent"
+                  />
+                  {/* High caffeine days (Red/Rose) */}
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="38"
+                    className="stroke-rose-500"
+                    strokeWidth="16"
+                    strokeDasharray={`${2 * Math.PI * 38}`}
+                    strokeDashoffset="0"
+                    fill="transparent"
+                  />
+                  {/* Safe caffeine days (Emerald) */}
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="38"
+                    className="stroke-emerald-500"
+                    strokeWidth="16"
+                    strokeDasharray={`${2 * Math.PI * 38}`}
+                    strokeDashoffset={`${(2 * Math.PI * 38) * (1 - (monthlyData.caffeineSafeDays / daysInMonth))}`}
+                    strokeLinecap="round"
+                    fill="transparent"
+                  />
+                </svg>
+                <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                  <span className="text-xl font-black font-mono text-emerald-600 dark:text-emerald-400">
+                    {toPersianDigits(Math.round((monthlyData.caffeineSafeDays / daysInMonth) * 100))}٪
+                  </span>
+                  <span className="text-[9px] font-bold text-slate-500 dark:text-slate-400">روزهای ایمن</span>
+                </div>
+              </div>
+
+              {/* Legend & Details */}
+              <div className="space-y-3 w-full sm:w-auto text-xs">
+                <div className="flex items-center justify-between sm:justify-start gap-3">
+                  <div className="flex items-center gap-2">
+                    <span className="w-3.5 h-3.5 rounded-full bg-emerald-500 shrink-0" />
+                    <span className="text-slate-700 dark:text-slate-300 font-bold">مصرف در محدوده ایمن:</span>
+                  </div>
+                  <span className="font-mono font-black text-emerald-600 dark:text-emerald-400">
+                    {toPersianDigits(monthlyData.caffeineSafeDays)} روز ({toPersianDigits(Math.round((monthlyData.caffeineSafeDays / daysInMonth) * 100))}٪)
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between sm:justify-start gap-3">
+                  <div className="flex items-center gap-2">
+                    <span className="w-3.5 h-3.5 rounded-full bg-rose-500 shrink-0" />
+                    <span className="text-slate-700 dark:text-slate-300 font-bold">مصرف بالا و مرزی:</span>
+                  </div>
+                  <span className="font-mono font-black text-rose-600 dark:text-rose-400">
+                    {toPersianDigits(monthlyData.caffeineHighDays)} روز ({toPersianDigits(Math.round((monthlyData.caffeineHighDays / daysInMonth) * 100))}٪)
+                  </span>
+                </div>
+
+                <div className="pt-2 border-t border-slate-200 dark:border-slate-700/80 text-[11px] text-slate-600 dark:text-slate-400">
+                  میانگین روزانه کافئین: <strong className="font-mono text-slate-800 dark:text-slate-200">{toPersianDigits(monthlyData.avgDailyCaffeineMg)} میلی‌گرم</strong> (حداکثر مجاز: ۴۰۰mg)
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Shift Health Comparison Insights (مقایسه خواب در شیفت شب در برابر روز و استراحت) */}
+        <div className="p-4 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/40">
+          <div className="flex items-center gap-2 text-indigo-900 dark:text-indigo-200 font-black text-xs mb-2">
+            <Sparkles className="w-4 h-4 text-indigo-600" />
+            <span>مقایسه کیفیت خواب بر اساس نوع شیفت کاری شما:</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-indigo-100 dark:border-indigo-900/30">
+              <span className="text-slate-500 dark:text-slate-400 block text-[11px]">شیفت شب ({toPersianDigits(monthlyData.nightShiftDays)} روز):</span>
+              <strong className="text-sm font-mono text-indigo-600 dark:text-indigo-400">
+                میانگین {toPersianDigits(monthlyData.nightShiftUsefulAvg)} ساعت
+              </strong>
+              <span className="text-[10px] text-slate-400 block mt-0.5">
+                {monthlyData.nightShiftUsefulAvg < 5.5 ? '⚠️ نیاز به تاریکی کامل و چرت قبل شیفت' : 'خوب'}
+              </span>
+            </div>
+
+            <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-indigo-100 dark:border-indigo-900/30">
+              <span className="text-slate-500 dark:text-slate-400 block text-[11px]">شیفت روز/عصر ({toPersianDigits(monthlyData.dayShiftDays)} روز):</span>
+              <strong className="text-sm font-mono text-blue-600 dark:text-blue-400">
+                میانگین {toPersianDigits(monthlyData.dayShiftUsefulAvg)} ساعت
+              </strong>
+              <span className="text-[10px] text-slate-400 block mt-0.5">ثبات ریتم شبانه‌روزی</span>
+            </div>
+
+            <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-indigo-100 dark:border-indigo-900/30">
+              <span className="text-slate-500 dark:text-slate-400 block text-[11px]">روزهای استراحت ({toPersianDigits(monthlyData.offDays)} روز):</span>
+              <strong className="text-sm font-mono text-emerald-600 dark:text-emerald-400">
+                میانگین {toPersianDigits(monthlyData.offDaysUsefulAvg)} ساعت
+              </strong>
+              <span className="text-[10px] text-slate-400 block mt-0.5">جبران بدهی خواب</span>
+            </div>
           </div>
         </div>
       </div>

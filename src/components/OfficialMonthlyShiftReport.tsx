@@ -52,6 +52,7 @@ import {
 } from '../utils/rosterCalculator';
 import { pushBackHandler } from '../utils/backButtonManager';
 import { exportElementToPdf } from '../utils/pdfGenerator';
+import { cleanAndReconcileWorkshopOverrides } from '../utils/overrideIntegrity';
 
 const STORAGE_WORKSHOPS_KEY = 'shiftyar_workshops_list';
 const STORAGE_STAFF_KEY = 'shiftyar_workshop_staff_list';
@@ -173,12 +174,20 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
 
   // Load overrides from props or localStorage
   const workshopOverrides = useMemo<WorkshopDayOverride[]>(() => {
-    if (propWorkshopOverrides && Array.isArray(propWorkshopOverrides)) return propWorkshopOverrides;
+    if (propWorkshopOverrides && Array.isArray(propWorkshopOverrides)) {
+      return cleanAndReconcileWorkshopOverrides(propWorkshopOverrides);
+    }
     try {
       const saved =
         localStorage.getItem('shiftyar_workshop_overrides_v2') ||
         localStorage.getItem(STORAGE_WORKSHOP_OVERRIDES_KEY);
-      return saved ? JSON.parse(saved) : [];
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          return cleanAndReconcileWorkshopOverrides(parsed);
+        }
+      }
+      return [];
     } catch {
       return [];
     }

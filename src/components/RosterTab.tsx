@@ -34,6 +34,11 @@ import {
 import { getTodayJalali, toPersianDigits, WEEKDAY_NAMES_FA, getWeekdayIndex, MONTH_NAMES_FA, SUPPORTED_JALALI_YEARS } from '../utils/jalali';
 import { DEFAULT_ROSTER_CONFIG } from '../utils/rosterCalculator';
 import { getLicenseInfo, FREE_LIMITS, LicenseInfo } from '../utils/licenseManager';
+import {
+  prepareWorkshopOverridesForSave,
+  cleanAndReconcileWorkshopOverrides,
+  findRelatedWorkshopOverrideIdsToDelete,
+} from '../utils/overrideIntegrity';
 import { PersonnelMonthlyMatrix } from './PersonnelMonthlyMatrix';
 import { WorkshopManagementPanel } from './WorkshopManagementPanel';
 import { OfficialMonthlyShiftReport } from './OfficialMonthlyShiftReport';
@@ -167,7 +172,13 @@ export const RosterTab: React.FC<RosterTabProps> = ({
       const saved =
         localStorage.getItem('shiftyar_workshop_overrides_v2') ||
         localStorage.getItem(STORAGE_WORKSHOP_OVERRIDES_KEY);
-      return saved ? JSON.parse(saved) : [];
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          return cleanAndReconcileWorkshopOverrides(parsed);
+        }
+      }
+      return [];
     } catch {
       return [];
     }
@@ -260,72 +271,25 @@ export const RosterTab: React.FC<RosterTabProps> = ({
     setWorkshopOverrides((prev) => prev.filter((o) => o.staffId !== staffId));
   };
 
-  // Override Save Handler (supports bidirectional swaps)
+  // Override Save Handler (supports bidirectional swaps and automated orphan purge)
   const handleSaveOverride = (
     override: WorkshopDayOverride,
     linkedOverride?: WorkshopDayOverride
   ) => {
     setWorkshopOverrides((prev) => {
-      let next = prev.filter(
-        (o) =>
-          !(
-            o.staffId === override.staffId &&
-            Number(o.jalaliYear) === Number(override.jalaliYear) &&
-            Number(o.jalaliMonth) === Number(override.jalaliMonth) &&
-            Number(o.jalaliDay) === Number(override.jalaliDay)
-          )
-      );
-
-      if (linkedOverride) {
-        next = next.filter(
-          (o) =>
-            !(
-              o.staffId === linkedOverride.staffId &&
-              Number(o.jalaliYear) === Number(linkedOverride.jalaliYear) &&
-              Number(o.jalaliMonth) === Number(linkedOverride.jalaliMonth) &&
-              Number(o.jalaliDay) === Number(linkedOverride.jalaliDay)
-            )
-        );
-        next.push(linkedOverride);
-      }
-
-      next.push(override);
-      return next;
+      const incoming = linkedOverride ? [override, linkedOverride] : [override];
+      return prepareWorkshopOverridesForSave(incoming, prev);
     });
   };
 
   const handleDeleteOverride = (overrideId: string, linkedOverrideId?: string) => {
     setWorkshopOverrides((prev) => {
-      const target = prev.find((o) => o.id === overrideId);
-      const partnerId = linkedOverrideId || target?.linkedOverrideId;
+      const relatedIds = findRelatedWorkshopOverrideIdsToDelete(overrideId, prev);
+      const idsToDelete = new Set<string>(relatedIds);
+      if (linkedOverrideId) idsToDelete.add(linkedOverrideId);
 
-      return prev.filter((o) => {
-        // Drop the target itself
-        if (o.id === overrideId) return false;
-        // Drop if it matches partnerId directly
-        if (partnerId && o.id === partnerId) return false;
-        // Drop if this override explicitly points to overrideId as its linked partner
-        if (o.linkedOverrideId === overrideId) return false;
-        // Drop if it points to partnerId
-        if (partnerId && o.linkedOverrideId === partnerId) return false;
-        // Fallback safety: if target was a swap/leave with partner on same date
-        if (
-          target &&
-          Number(target.jalaliYear) === Number(o.jalaliYear) &&
-          Number(target.jalaliMonth) === Number(o.jalaliMonth) &&
-          Number(target.jalaliDay) === Number(o.jalaliDay)
-        ) {
-          const partnerStaffId = target.swapWithStaffId || target.substituteStaffId;
-          if (
-            partnerStaffId &&
-            o.staffId === partnerStaffId &&
-            (o.swapWithStaffId === target.staffId || o.linkedOverrideId === target.id)
-          ) {
-            return false;
-          }
-        }
-        return true;
-      });
+      const filtered = prev.filter((o) => !idsToDelete.has(o.id));
+      return cleanAndReconcileWorkshopOverrides(filtered);
     });
   };
 

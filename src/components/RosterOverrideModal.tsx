@@ -282,6 +282,21 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
     const candidate = availableSubstitutes.find((s) => s.id === candidateId);
     if (!candidate) return null;
 
+    // Check if candidate already has an active swap on this day
+    const candidateExistingOvr = (workshopOverrides || []).find(
+      (o) =>
+        o.staffId === candidateId &&
+        Number(o.jalaliYear) === Number(selectedYear) &&
+        Number(o.jalaliMonth) === Number(selectedMonth) &&
+        Number(o.jalaliDay) === Number(selectedDay)
+    );
+    if (candidateExistingOvr?.type === 'swap' && candidateExistingOvr.swapWithStaffName) {
+      return {
+        severity: 'warning' as const,
+        message: `توجه: ${candidate.name} در این روز دارای جابه‌جایی ثبت‌شده با «${candidateExistingOvr.swapWithStaffName}» است. با انتخاب این فرد، جابه‌جایی قبلی او به صورت خودکار لغو و تقویم همکار قبلی وی به شیفت رسمی بازخواهد گشت.`,
+      };
+    }
+
     if (candidate.isOff) {
       return {
         severity: 'safe' as const,
@@ -382,9 +397,15 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
     const overrideId = currentOverride
       ? currentOverride.id
       : `ov-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`;
+
+    const isSameSwapPartner =
+      currentOverride?.type === 'swap' &&
+      currentOverride.swapWithStaffId === swapWithStaffId;
+
     const linkedId =
-      currentOverride?.linkedOverrideId ||
-      `ov-linked-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`;
+      isSameSwapPartner && currentOverride?.linkedOverrideId
+        ? currentOverride.linkedOverrideId
+        : `ov-linked-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`;
 
     if (overrideType === 'swap') {
       if (hasSwapSubstitute && !swapWithStaffId) {
@@ -911,6 +932,14 @@ export const RosterOverrideModal: React.FC<RosterOverrideModalProps> = ({
             {/* If has substitute */}
             {hasSwapSubstitute ? (
               <div className="space-y-3 pt-2 border-t border-purple-200/60 dark:border-purple-800/40">
+                {currentOverride?.type === 'swap' && currentOverride.swapWithStaffName && (
+                  <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-[11px] text-amber-900 dark:text-amber-200 flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <span className="leading-relaxed">
+                      <strong>توجه:</strong> در حال حاضر برای {activeStaff?.name} جابه‌جایی با «{currentOverride.swapWithStaffName}» ثبت شده است. در صورت ثبت جابه‌جایی جدید با فرد دیگر، جابه‌جایی قبلی به طور خودکار لغو شده و تقویم همکار قبلی به شیفت رسمی خود بازمی‌گردد.
+                    </span>
+                  </div>
+                )}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">

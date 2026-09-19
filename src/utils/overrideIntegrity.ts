@@ -1,4 +1,4 @@
-import { DayOverride, ShiftProfile } from '../types';
+import { DayOverride, ShiftProfile, WorkshopDayOverride } from '../types';
 
 /**
  * Ensures data integrity across DayOverrides:
@@ -371,4 +371,262 @@ export function prepareOverridesForSave(
 
   // Reconcile and purge any remaining orphans
   return cleanAndReconcileDayOverrides(filtered, allProfiles);
+}
+
+/**
+ * Reconciles WorkshopDayOverrides to enforce data integrity:
+ * 1. Uniqueness: At most one override per staff member per day (latest entry wins).
+ * 2. Purges orphaned swaps: If Person A has a swap with Person B, but Person B no longer
+ *    has a reciprocal swap with Person A (e.g. Person B swapped with Person C, took leave,
+ *    or deleted their override), Person A's obsolete swap is automatically removed so their
+ *    calendar reverts to the official roster without phantom changes.
+ */
+export function cleanAndReconcileWorkshopOverrides(
+  overrides: WorkshopDayOverride[]
+): WorkshopDayOverride[] {
+  if (!Array.isArray(overrides) || overrides.length === 0) return [];
+
+  // Step 1: Ensure uniqueness per staff per date (keep newest createdAt or latest entry)
+  const dateStaffMap = new Map<string, WorkshopDayOverride>();
+  for (const ov of overrides) {
+    if (!ov || !ov.staffId || !ov.id) continue;
+    const key = `${ov.staffId}_${Number(ov.jalaliYear)}_${Number(ov.jalaliMonth)}_${Number(ov.jalaliDay)}`;
+    const existing = dateStaffMap.get(key);
+    if (!existing) {
+      dateStaffMap.set(key, ov);
+    } else {
+      const existingTime = existing.createdAt ? new Date(existing.createdAt).getTime() : 0;
+      const newTime = ov.createdAt ? new Date(ov.createdAt).getTime() : 0;
+      if (newTime >= existingTime) {
+        dateStaffMap.set(key, ov);
+      }
+    }
+  }
+
+  const unique = Array.from(dateStaffMap.values());
+
+  // Step 2: Date index for fast cross-referencing
+  const dateIndex = new Map<string, Map<string, WorkshopDayOverride>>();
+  for (const ov of unique) {
+    const dateKey = `${Number(ov.jalaliYear)}_${Number(ov.jalaliMonth)}_${Number(ov.jalaliDay)}`;
+    if (!dateIndex.has(dateKey)) {
+      dateIndex.set(dateKey, new Map());
+    }
+    dateIndex.get(dateKey)!.set(ov.staffId, ov);
+  }
+
+  // Step 3: Purge broken / orphaned swaps
+  const validOverrides: WorkshopDayOverride[] = [];
+  for (const ov of unique) {
+    if (ov.type === 'swap' && ov.hasSubstitute && ov.swapWithStaffId) {
+      const dateKey = `${Number(ov.jalaliYear)}_${Number(ov.jalaliMonth)}_${Number(ov.jalaliDay)}`;
+      const partnerOvr = dateIndex.get(dateKey)?.get(ov.swapWithStaffId);
+
+      // If partner override is missing, or not a swap, or partner's swap is with someone else:
+      if (!partnerOvr || partnerOvr.type !== 'swap' || partnerOvr.swapWithStaffId !== ov.staffId) {
+        // Orphaned / superseded swap -> purge so staff calendar returns to clean roster schedule
+        continue;
+      }
+    }
+    validOverrides.push(ov);
+  }
+
+  return validOverrides;
+}
+
+/**
+ * Prepares and reconciles WorkshopDayOverrides when saving new overrides in workshop/group calendar.
+ *
+ * Solves the critical issue reported:
+ * "در قسمت گروهی و کارگاه اگر من یک نفر دوم تغییراتی بدم در تقویم روگرفت ثبت میشه
+ * ولی اگر نفر دوم با نفر سوم در همان روز تغییراتی بده در تقویم نفر اول تغییرات نفر دوم هنوز هست"
+ *
+ * When Staff B updates their shift/override on date X (e.g. Swapping with Staff C, taking leave, etc.):
+ * - Any obsolete reciprocal swap that Staff A had with Staff B on that date is automatically purged.
+ * - Any obsolete reciprocal swap that any previous partner of Staff C had on that date is also purged.
+ * - Staff A's calendar reverts to their normal roster schedule without leaving phantom or stranded changes.
+ */
+export function prepareWorkshopOverridesForSave(
+  incoming: WorkshopDayOverride | WorkshopDayOverride[],
+  currentOverrides: WorkshopDayOverride[]
+): WorkshopDayOverride[] {
+  const newOverridesList = (Array.isArray(incoming) ? incoming : [incoming]).filter(Boolean);
+  if (newOverridesList.length === 0) return currentOverrides;
+
+  const idsToRemove = new Set<string>();
+
+  for (const newOvr of newOverridesList) {
+    const { staffId, jalaliYear, jalaliMonth, jalaliDay } = newOvr;
+    const y = Number(jalaliYear);
+    const m = Number(jalaliMonth);
+    const d = Number(jalaliDay);
+
+    // 1. Direct match: previous override for this staff on this date
+    const prevOvr = currentOverrides.find(
+      (o) =>
+        o.staffId === staffId &&
+        Number(o.jalaliYear) === y &&
+        Number(o.jalaliMonth) === m &&
+        Number(o.jalaliDay) === d
+    );
+
+    if (prevOvr) {
+      idsToRemove.add(prevOvr.id);
+
+      // If prev was a swap with a partner:
+      const prevPartnerId = prevOvr.swapWithStaffId;
+      if (prevOvr.type === 'swap' && prevPartnerId) {
+        // Is new override still a mutual swap with this same partner?
+        const isStillSameSwap =
+          newOvr.type === 'swap' && newOvr.swapWithStaffId === prevPartnerId;
+        if (!isStillSameSwap) {
+          // The old partner (e.g. Person 1) is no longer swapping with this staff (Person 2).
+          // Remove old partner's counterpart swap on this date!
+          const partnerOvr = currentOverrides.find(
+            (o) =>
+              o.staffId === prevPartnerId &&
+              Number(o.jalaliYear) === y &&
+              Number(o.jalaliMonth) === m &&
+              Number(o.jalaliDay) === d &&
+              (o.swapWithStaffId === staffId ||
+                o.linkedOverrideId === prevOvr.id ||
+                o.id === prevOvr.linkedOverrideId)
+          );
+          if (partnerOvr) {
+            idsToRemove.add(partnerOvr.id);
+          }
+        }
+      }
+
+      // If prev was a leave with substitute:
+      const prevSubId = prevOvr.substituteStaffId;
+      if (prevOvr.type === 'leave' && prevSubId) {
+        const isStillSameSubstitute =
+          newOvr.type === 'leave' &&
+          newOvr.hasSubstitute &&
+          newOvr.substituteStaffId === prevSubId;
+        if (!isStillSameSubstitute) {
+          const subOvr = currentOverrides.find(
+            (o) =>
+              o.staffId === prevSubId &&
+              Number(o.jalaliYear) === y &&
+              Number(o.jalaliMonth) === m &&
+              Number(o.jalaliDay) === d &&
+              (o.linkedOverrideId === prevOvr.id || o.id === prevOvr.linkedOverrideId)
+          );
+          if (subOvr) {
+            idsToRemove.add(subOvr.id);
+          }
+        }
+      }
+    }
+
+    // 2. Check ANY other override on this date that references this staffId as partner or substitute
+    for (const other of currentOverrides) {
+      if (
+        Number(other.jalaliYear) === y &&
+        Number(other.jalaliMonth) === m &&
+        Number(other.jalaliDay) === d &&
+        other.staffId !== staffId
+      ) {
+        // If other was a swap with this staff member:
+        if (other.type === 'swap' && other.swapWithStaffId === staffId) {
+          const isReciprocal =
+            newOvr.type === 'swap' && newOvr.swapWithStaffId === other.staffId;
+          if (!isReciprocal) {
+            idsToRemove.add(other.id);
+          }
+        }
+
+        // If other linked directly to this staff member's previous override
+        if (
+          prevOvr &&
+          (other.linkedOverrideId === prevOvr.id || other.id === prevOvr.linkedOverrideId)
+        ) {
+          const isReciprocal =
+            (newOvr.type === 'swap' && newOvr.swapWithStaffId === other.staffId) ||
+            (newOvr.type === 'leave' && newOvr.substituteStaffId === other.staffId);
+          if (!isReciprocal) {
+            idsToRemove.add(other.id);
+          }
+        }
+      }
+    }
+  }
+
+  // Filter out all obsolete IDs
+  let next = currentOverrides.filter((o) => !idsToRemove.has(o.id));
+
+  // Also upsert incoming overrides
+  for (const newOvr of newOverridesList) {
+    const y = Number(newOvr.jalaliYear);
+    const m = Number(newOvr.jalaliMonth);
+    const d = Number(newOvr.jalaliDay);
+
+    const existingIdx = next.findIndex(
+      (o) =>
+        o.staffId === newOvr.staffId &&
+        Number(o.jalaliYear) === y &&
+        Number(o.jalaliMonth) === m &&
+        Number(o.jalaliDay) === d
+    );
+    if (existingIdx >= 0) {
+      next[existingIdx] = newOvr;
+    } else {
+      next.push(newOvr);
+    }
+  }
+
+  return cleanAndReconcileWorkshopOverrides(next);
+}
+
+/**
+ * Identifies an override and all its reciprocally linked partners for deletion.
+ */
+export function findRelatedWorkshopOverrideIdsToDelete(
+  targetOverrideId: string,
+  overrides: WorkshopDayOverride[]
+): string[] {
+  const target = overrides.find((o) => o.id === targetOverrideId);
+  if (!target) return [targetOverrideId];
+
+  const idsToDelete = new Set<string>([target.id]);
+  const y = Number(target.jalaliYear);
+  const m = Number(target.jalaliMonth);
+  const d = Number(target.jalaliDay);
+
+  for (const ov of overrides) {
+    if (
+      Number(ov.jalaliYear) === y &&
+      Number(ov.jalaliMonth) === m &&
+      Number(ov.jalaliDay) === d
+    ) {
+      if (
+        (target.linkedOverrideId && ov.id === target.linkedOverrideId) ||
+        (ov.linkedOverrideId && ov.linkedOverrideId === target.id)
+      ) {
+        idsToDelete.add(ov.id);
+      }
+
+      if (
+        target.type === 'swap' &&
+        target.swapWithStaffId &&
+        ov.staffId === target.swapWithStaffId &&
+        ov.type === 'swap' &&
+        ov.swapWithStaffId === target.staffId
+      ) {
+        idsToDelete.add(ov.id);
+      }
+
+      if (
+        target.type === 'leave' &&
+        target.substituteStaffId &&
+        ov.staffId === target.substituteStaffId
+      ) {
+        idsToDelete.add(ov.id);
+      }
+    }
+  }
+
+  return Array.from(idsToDelete);
 }

@@ -3,6 +3,8 @@
 // and protects against accidental exit with double-back exit confirmation.
 
 import { useEffect, useRef } from 'react';
+import { App as CapApp } from '@capacitor/app';
+import { isNativePlatform, exitNativeApp } from './nativeMobile';
 
 type BackHandler = () => boolean | void;
 
@@ -93,8 +95,9 @@ export function initGlobalBackButtonManager(
     // restricted iframe fallback
   }
 
-  window.addEventListener('popstate', () => {
-    // 0. If this popstate was triggered by our own programmatic history.back() for a closing modal, consume it
+  // Common back-press logic shared across web popstate and Capacitor native backButton
+  const handleBackEvent = () => {
+    // 0. If programmatic popstate, ignore
     if (programmaticBackCount > 0) {
       programmaticBackCount--;
       return;
@@ -117,17 +120,18 @@ export function initGlobalBackButtonManager(
     const steppedBack = onGoBackStep();
     if (steppedBack) {
       try {
-        // Re-push guard state so the next back press is also caught
         window.history.pushState({ shiftyar_guard: true }, '', '');
       } catch {}
       return;
     }
 
     // 3. User is at root history with no open modals:
-    // Handle double-tap back to exit guard
     const now = Date.now();
     if (now - lastBackPressTime < 2200) {
       // User tapped back twice within 2.2 seconds -> allow exit
+      if (isNativePlatform()) {
+        exitNativeApp();
+      }
       return;
     }
 
@@ -135,8 +139,21 @@ export function initGlobalBackButtonManager(
     showExitToast('برای خروج از برنامه، مجدداً دکمه بازگشت را بزنید');
 
     try {
-      // Re-push guard state to prevent exiting on the first press
       window.history.pushState({ shiftyar_guard: true }, '', '');
     } catch {}
-  });
+  };
+
+  // Listen to browser popstate (Web / PWA / Fallback)
+  window.addEventListener('popstate', handleBackEvent);
+
+  // Listen to native Android hardware back button via Capacitor plugin
+  try {
+    if (isNativePlatform()) {
+      CapApp.addListener('backButton', () => {
+        handleBackEvent();
+      });
+    }
+  } catch (e) {
+    console.log('Capacitor backButton listener init:', e);
+  }
 }

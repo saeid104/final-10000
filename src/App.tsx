@@ -59,13 +59,14 @@ import { SupervisorPlanningCalendar } from './components/SupervisorPlanningCalen
 import { VipUpgradeModal } from './components/VipUpgradeModal';
 import { SalaryEstimatorModal } from './components/SalaryEstimatorModal';
 import { initGlobalBackButtonManager } from './utils/backButtonManager';
+import { triggerHaptic, updateNativeStatusBar } from './utils/nativeMobile';
 import { reconcileOverridesWithProfiles, cascadeProfileRename } from './utils/profileNameResolver';
 import {
   cleanAndReconcileDayOverrides,
   findRelatedOverrideIds,
   prepareOverridesForSave,
 } from './utils/overrideIntegrity';
-import shiftyarAppIcon from './assets/images/shiftyar_app_icon_1787826513661.jpg';
+import shiftyarAppIcon from './assets/images/app_icon_shiftyar_1789814532044.jpg';
 
 const STORAGE_SHIFTS_KEY = 'shiftyar_shifts_v1';
 const STORAGE_SETTINGS_KEY = 'shiftyar_settings_v1';
@@ -153,6 +154,7 @@ export default function App() {
 
   const navigateToTab = (tab: typeof activeTab, pushHistory = true) => {
     if (tab === activeTabRef.current) return;
+    triggerHaptic('selection');
     if (pushHistory) {
       tabHistoryRef.current.push(tab);
       try {
@@ -234,8 +236,10 @@ export default function App() {
         }
         if (parsed.isDarkMode) {
           document.documentElement.classList.add('dark');
+          updateNativeStatusBar(true);
         } else {
           document.documentElement.classList.remove('dark');
+          updateNativeStatusBar(false);
         }
       }
     } catch (e) {
@@ -898,8 +902,10 @@ export default function App() {
     if (newSettings.isDarkMode !== undefined) {
       if (newSettings.isDarkMode) {
         document.documentElement.classList.add('dark');
+        updateNativeStatusBar(true);
       } else {
         document.documentElement.classList.remove('dark');
+        updateNativeStatusBar(false);
       }
     }
   };
@@ -1069,7 +1075,7 @@ export default function App() {
         </header>
 
         {/* Content Area */}
-        <main className="flex-1 p-4 md:p-5">
+        <main className="flex-1 p-3.5 sm:p-4 md:p-5 pb-24 md:pb-28">
           {activeTab === 'graphic_calendar' && (
             <GraphicCalendarTab
               profiles={profiles}
@@ -1220,7 +1226,7 @@ export default function App() {
         </main>
 
         {/* Bottom Navigation Bar */}
-        <nav className="fixed bottom-0 left-0 right-0 max-w-2xl mx-auto bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 z-40 px-1 py-1.5 flex items-center justify-around shadow-lg">
+        <nav className="fixed bottom-0 left-0 right-0 max-w-2xl mx-auto bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 z-40 px-1 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom,0px))] flex items-center justify-around shadow-lg">
           {/* Tab 1: Graphic Calendar & Custom Patterns */}
           <button
             id="nav-tab-graphic-calendar"

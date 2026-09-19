@@ -48,6 +48,11 @@ import {
   toPersianDigits,
 } from '../utils/jalali';
 import { getHolidayForDay } from '../utils/holidays';
+import {
+  prepareWorkshopOverridesForSave,
+  cleanAndReconcileWorkshopOverrides,
+  findRelatedWorkshopOverrideIdsToDelete,
+} from '../utils/overrideIntegrity';
 import { getGroupShiftForDate, getShiftKindMeta, DEFAULT_ROSTER_CONFIG } from '../utils/rosterCalculator';
 import { OfficialMonthlyShiftReport } from './OfficialMonthlyShiftReport';
 import { pushBackHandler } from '../utils/backButtonManager';
@@ -146,7 +151,13 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
   const [workshopOverrides, setWorkshopOverrides] = useState<WorkshopDayOverride[]>(() => {
     try {
       const saved = localStorage.getItem('shiftyar_workshop_overrides_v2');
-      return saved ? JSON.parse(saved) : [];
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          return cleanAndReconcileWorkshopOverrides(parsed);
+        }
+      }
+      return [];
     } catch {
       return [];
     }
@@ -581,17 +592,6 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
 
     const targetDate = { year: selectedYear, month: selectedMonth, day };
 
-    // Remove existing override for this staff on this day
-    const filtered = workshopOverrides.filter(
-      (o) =>
-        !(
-          o.staffId === targetStaff.id &&
-          o.jalaliYear === selectedYear &&
-          o.jalaliMonth === selectedMonth &&
-          o.jalaliDay === day
-        )
-    );
-
     const newOverride: WorkshopDayOverride = {
       id: `wov-${Date.now()}-${targetStaff.id}`,
       workshopId: currentWorkshop.id,
@@ -615,28 +615,19 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
       createdAt: new Date().toISOString(),
     };
 
-    let updated = [...filtered, newOverride];
+    let partnerOverride: WorkshopDayOverride | undefined = undefined;
 
     // If it's a two-way swap, also register reciprocal override for the partner
     if (actionType === 'swap' && swapTargetStaffId) {
       const partner = currentWorkshopStaff.find((s) => s.id === swapTargetStaffId);
       if (partner) {
-        const partnerFiltered = updated.filter(
-          (o) =>
-            !(
-              o.staffId === partner.id &&
-              o.jalaliYear === selectedYear &&
-              o.jalaliMonth === selectedMonth &&
-              o.jalaliDay === day
-            )
-        );
-
+        const partnerOverrideId = `wov-${Date.now() + 1}-${partner.id}`;
         // In reciprocal swap: if targetStaff is assigned DAY_12H, partner typically takes NIGHT_12H or vice versa
         const partnerReciprocalKind: 'DAY_12H' | 'NIGHT_12H' | 'OFF' =
           swapShiftKind === 'DAY_12H' ? 'NIGHT_12H' : swapShiftKind === 'NIGHT_12H' ? 'DAY_12H' : 'DAY_12H';
 
-        const partnerOverride: WorkshopDayOverride = {
-          id: `wov-${Date.now() + 1}-${partner.id}`,
+        partnerOverride = {
+          id: partnerOverrideId,
           workshopId: currentWorkshop.id,
           staffId: partner.id,
           staffName: partner.name,
@@ -647,14 +638,18 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
           swapWithStaffId: targetStaff.id,
           swapWithStaffName: targetStaff.name,
           swapShiftKind: partnerReciprocalKind,
+          linkedOverrideId: newOverride.id,
           notes: `تعویض متقابل نوبت با ${targetStaff.name}`,
           createdAt: new Date().toISOString(),
         };
-        updated = [...partnerFiltered, partnerOverride];
+        newOverride.linkedOverrideId = partnerOverrideId;
       }
     }
 
-    setWorkshopOverrides(updated);
+    setWorkshopOverrides((prev) => {
+      const incoming = partnerOverride ? [newOverride, partnerOverride] : [newOverride];
+      return prepareWorkshopOverridesForSave(incoming, prev);
+    });
     setIsActionModalOpen(false);
     setActionStaffMember(null);
     showToast(
@@ -663,17 +658,33 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
   };
 
   const handleRemoveOverride = (staffId: string, day: number) => {
-    setWorkshopOverrides((prev) =>
-      prev.filter(
+    setWorkshopOverrides((prev) => {
+      const existing = prev.find(
+        (o) =>
+          o.staffId === staffId &&
+          Number(o.jalaliYear) === Number(selectedYear) &&
+          Number(o.jalaliMonth) === Number(selectedMonth) &&
+          Number(o.jalaliDay) === Number(day)
+      );
+
+      if (existing) {
+        const relatedIds = findRelatedWorkshopOverrideIdsToDelete(existing.id, prev);
+        const idsToDelete = new Set(relatedIds);
+        const filtered = prev.filter((o) => !idsToDelete.has(o.id));
+        return cleanAndReconcileWorkshopOverrides(filtered);
+      }
+
+      const filtered = prev.filter(
         (o) =>
           !(
             o.staffId === staffId &&
-            o.jalaliYear === selectedYear &&
-            o.jalaliMonth === selectedMonth &&
-            o.jalaliDay === day
+            Number(o.jalaliYear) === Number(selectedYear) &&
+            Number(o.jalaliMonth) === Number(selectedMonth) &&
+            Number(o.jalaliDay) === Number(day)
           )
-      )
-    );
+      );
+      return cleanAndReconcileWorkshopOverrides(filtered);
+    });
     showToast('دستور ثبت‌شده حذف گردید و شیفت به برنامه پیش‌فرض بازگشت.');
   };
 

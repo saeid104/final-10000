@@ -19,11 +19,11 @@ jobs:
         with:
           node-version: 20
 
-      - name: 3. Setup Java 21 JDK
+      - name: 3. Setup Java 17 JDK
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '21'
+          java-version: '17'
 
       - name: 4. Install Node Dependencies
         run: npm install --legacy-peer-deps
@@ -33,7 +33,7 @@ jobs:
 
       - name: 6. Setup Capacitor Native Android Project
         run: |
-          npm install --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android
+          npm install --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android @capacitor/app @capacitor/haptics @capacitor/status-bar
           rm -rf android capacitor.config.ts capacitor.config.json capacitor.config.js
           npx cap init "شیفت‌یار" "ir.shiftyar.app" --web-dir dist
           npx cap add android
@@ -41,15 +41,18 @@ jobs:
 
       - name: 7. Configure Android Keystore & Gradle Build
         run: |
-          # ساخت کی‌استور ثابت و دائمی برای اینکه آپدیت‌های آینده در بازار و مایکت پذیرفته شوند
+          # ساخت کی‌استور معتبر و ثابت برای انتشار در بازار و مایکت
           keytool -genkey -v -keystore android/app/shiftyar-release.keystore \
             -alias shiftyar_key -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=ShiftYar, OU=App, O=ShiftYarDev, L=Tehran, ST=Tehran, C=IR" \
             -storepass shiftyar123456 -keypass shiftyar123456
 
-          cat << 'EOF' >> android/app/build.gradle
+          # تنظیم دقیق و اصولی امضای دیجیتال و نسخه برنامه در فایل build.gradle بدون تداخل
+          node -e "
+          const fs = require('fs');
+          let gradle = fs.readFileSync('android/app/build.gradle', 'utf8');
 
-          android {
+          const signingBlock = \`
               signingConfigs {
                   releaseSign {
                       storeFile file('shiftyar-release.keystore')
@@ -58,30 +61,25 @@ jobs:
                       keyPassword 'shiftyar123456'
                   }
               }
-              defaultConfig {
-                  applicationId "ir.shiftyar.app"
-                  versionCode ${{ github.run_number || 100 }}
-                  versionName "2.1.${{ github.run_number || 100 }}"
-              }
-              buildTypes {
-                  debug {
-                      signingConfig signingConfigs.releaseSign
-                  }
-                  release {
-                      signingConfig signingConfigs.releaseSign
-                      minifyEnabled false
-                      shrinkResources false
-                  }
-              }
-          }
-          EOF
+          \`;
+
+          gradle = gradle.replace(/android\s*\{/, 'android {' + signingBlock);
+          gradle = gradle.replace(/buildTypes\s*\{\s*release\s*\{/, 'buildTypes {\n        release {\n            signingConfig signingConfigs.releaseSign');
+
+          const runNum = process.env.GITHUB_RUN_NUMBER || '100';
+          gradle = gradle.replace(/versionCode\s+\d+/, 'versionCode ' + runNum);
+          gradle = gradle.replace(/versionName\s+\"[^\"]+\"/, 'versionName \"2.1.' + runNum + '\"');
+
+          fs.writeFileSync('android/app/build.gradle', gradle);
+          console.log('Successfully injected release signing configuration into android/app/build.gradle');
+          "
 
       - name: 8. Build Android APK and AAB
         run: |
           cd android
           chmod +x gradlew
-          # ساخت همزمان فایل APK برای نصب مستقیم و فایل AAB برای انتشار در بازار و مایکت
-          ./gradlew assembleRelease bundleRelease --no-daemon
+          # ساخت همزمان فایل APK برای تست مستقیم و فایل AAB برای انتشار در بازار و مایکت
+          ./gradlew assembleRelease bundleRelease --no-daemon --stacktrace
 
       - name: 9. Upload APK (فایل نصبی مستقیم برای گوشی)
         uses: actions/upload-artifact@v4

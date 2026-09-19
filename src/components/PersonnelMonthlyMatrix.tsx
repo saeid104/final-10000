@@ -8,8 +8,11 @@ import {
   ArrowLeftRight,
   Sun,
   Moon,
+  Sunset,
   Coffee,
   Clock,
+  Zap,
+  Plane,
   Award,
   Sparkles,
   Info,
@@ -809,7 +812,22 @@ export const PersonnelMonthlyMatrix: React.FC<PersonnelMonthlyMatrixProps> = ({
                   <span className="text-[10px] text-slate-400 font-bold">وضعیت فعلی</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  {myShiftToday?.effectiveShift === 'DAY_12H' ? (
+                  {myShiftToday?.override?.type === 'overtime' ? (
+                    <span className="px-3 py-1.5 rounded-xl bg-orange-500 text-white font-black text-xs flex items-center gap-1.5 shadow-xs">
+                      <Zap className="w-4 h-4 text-amber-200 animate-pulse" />
+                      <span>اضافه‌کاری ({toPersianDigits(myShiftToday.override.overtimeHours || 0)} ساعت)</span>
+                    </span>
+                  ) : myShiftToday?.override?.type === 'leave' ? (
+                    <span className="px-3 py-1.5 rounded-xl bg-pink-600 text-white font-black text-xs flex items-center gap-1.5 shadow-xs">
+                      <Plane className="w-4 h-4" />
+                      <span>مرخصی ({myShiftToday.override.leaveType === 'sick' ? 'استعلاجی' : 'استحقاقی'})</span>
+                    </span>
+                  ) : myShiftToday?.override?.type === 'repair' ? (
+                    <span className="px-3 py-1.5 rounded-xl bg-purple-600 text-white font-black text-xs flex items-center gap-1.5 shadow-xs">
+                      <Wrench className="w-4 h-4" />
+                      <span>تعمیرات و اورهال</span>
+                    </span>
+                  ) : myShiftToday?.effectiveShift === 'DAY_12H' ? (
                     <span className="px-3 py-1.5 rounded-xl bg-amber-500 text-white font-black text-xs flex items-center gap-1.5 shadow-xs">
                       <Sun className="w-4 h-4" />
                       <span>روزکار ۱۲ ساعته (۰۷:۰۰ الی ۱۹:۰۰)</span>
@@ -840,7 +858,22 @@ export const PersonnelMonthlyMatrix: React.FC<PersonnelMonthlyMatrixProps> = ({
                   <span className="text-[10px] text-slate-400 font-bold">پیش‌بینی نوبت</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  {myShiftTomorrow?.effectiveShift === 'DAY_12H' ? (
+                  {myShiftTomorrow?.override?.type === 'overtime' ? (
+                    <span className="px-3 py-1.5 rounded-xl bg-orange-500 text-white font-black text-xs flex items-center gap-1.5 shadow-xs">
+                      <Zap className="w-4 h-4 text-amber-200 animate-pulse" />
+                      <span>اضافه‌کاری ({toPersianDigits(myShiftTomorrow.override.overtimeHours || 0)} ساعت)</span>
+                    </span>
+                  ) : myShiftTomorrow?.override?.type === 'leave' ? (
+                    <span className="px-3 py-1.5 rounded-xl bg-pink-600 text-white font-black text-xs flex items-center gap-1.5 shadow-xs">
+                      <Plane className="w-4 h-4" />
+                      <span>مرخصی ({myShiftTomorrow.override.leaveType === 'sick' ? 'استعلاجی' : 'استحقاقی'})</span>
+                    </span>
+                  ) : myShiftTomorrow?.override?.type === 'repair' ? (
+                    <span className="px-3 py-1.5 rounded-xl bg-purple-600 text-white font-black text-xs flex items-center gap-1.5 shadow-xs">
+                      <Wrench className="w-4 h-4" />
+                      <span>تعمیرات و اورهال</span>
+                    </span>
+                  ) : myShiftTomorrow?.effectiveShift === 'DAY_12H' ? (
                     <span className="px-3 py-1.5 rounded-xl bg-amber-500 text-white font-black text-xs flex items-center gap-1.5 shadow-xs">
                       <Sun className="w-4 h-4" />
                       <span>روزکار ۱۲ ساعته (۰۷:۰۰ الی ۱۹:۰۰)</span>

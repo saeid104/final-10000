@@ -26,6 +26,8 @@ import {
   Calculator,
   Plane,
   Briefcase,
+  Shield,
+  Timer,
 } from 'lucide-react';
 import { ShiftProfile, DayOverride } from '../types';
 import {
@@ -84,6 +86,93 @@ const getCalendarPillTitle = (resolved: ReturnType<typeof resolveShiftForDate>):
   if (title.includes('روز')) return 'روزکار';
   if (title.includes('۲۴') || title.includes('24')) return '۲۴س';
   return title;
+};
+
+// Helper to get beautiful, dedicated icons for all shift types (day, evening, night, 24h, overtime, off, leave, mission, duty, etc.)
+const getShiftIcon = (
+  shift: {
+    shortCode?: string;
+    displayTitle?: string;
+    isOff?: boolean;
+    override?: DayOverride;
+    step?: { type?: string };
+  },
+  sizeClass = 'w-7 h-7',
+  isHeroLarge = false
+) => {
+  const code = shift?.shortCode || '';
+  const title = (shift?.displayTitle || '').trim().toLowerCase();
+  const overrideType = shift?.override?.type;
+  const stepType = shift?.step?.type;
+
+  // 1. مرخصی (Leave)
+  if (overrideType === 'leave' || code === 'م' || title.includes('مرخصی')) {
+    return <Plane className={`${sizeClass} text-white`} />;
+  }
+
+  // 2. اضافه‌کار (Overtime)
+  if (overrideType === 'overtime' || code === 'اض' || title.includes('اضاف') || title.includes('overtime')) {
+    return <Zap className={`${sizeClass} text-amber-300 ${isHeroLarge ? 'animate-pulse' : ''}`} />;
+  }
+
+  // 3. مأموریت کاری (Mission)
+  if (overrideType === 'mission' || code === 'ما' || title.includes('مأموریت') || title.includes('ماموریت')) {
+    return <Briefcase className={`${sizeClass} text-white`} />;
+  }
+
+  // 4. شیفت ۲۴ ساعته یا شبانه‌روزی (24-Hour Shift)
+  if (
+    code === '۲۴' ||
+    code === '24' ||
+    title.includes('۲۴') ||
+    title.includes('24') ||
+    stepType === '24h' ||
+    title.includes('شبانه‌روزی') ||
+    title.includes('شبانه روزی')
+  ) {
+    if (isHeroLarge) {
+      return (
+        <div className="flex flex-col items-center justify-center leading-none select-none">
+          <Clock className="w-5 h-5 text-white mb-0.5" />
+          <span className="text-[10px] font-black tracking-tighter text-amber-300 font-mono">۲۴س</span>
+        </div>
+      );
+    }
+    return <Clock className={`${sizeClass} text-white`} />;
+  }
+
+  // 5. شیفت عصر یا عصرکار (Evening Shift)
+  if (code === 'ع' || title.includes('عصر') || stepType === 'evening') {
+    return <Sunset className={`${sizeClass} text-white`} />;
+  }
+
+  // 6. شیفت شب یا شب‌کار (Night Shift)
+  if (code === 'ش' || title.includes('شب') || stepType === 'night') {
+    return <Moon className={`${sizeClass} text-white`} />;
+  }
+
+  // 7. کشیک / حراست / نگهبانی (Duty / Guard)
+  if (title.includes('کشیک') || title.includes('نگهبان') || title.includes('حراست')) {
+    return <Shield className={`${sizeClass} text-white`} />;
+  }
+
+  // 8. کارکرد ساعتی (Hourly Work)
+  if (overrideType === 'hourly_work' || code === 'س') {
+    return <Timer className={`${sizeClass} text-white`} />;
+  }
+
+  // 9. استراحت / آف (Off / Rest)
+  if (shift?.isOff || code === 'ا' || title.includes('استراحت') || title.includes('آف') || stepType === 'off') {
+    return <Coffee className={`${sizeClass} text-white`} />;
+  }
+
+  // 10. شیفت روز یا صبح (Day / Morning Shift)
+  if (code === 'ر' || title.includes('روز') || title.includes('صبح') || stepType === 'day' || stepType === 'morning') {
+    return <Sun className={`${sizeClass} text-white ${isHeroLarge ? 'animate-spin-slow' : ''}`} />;
+  }
+
+  // پیش‌فرض برای نوبت‌های متفرقه دیگر
+  return <Sparkles className={`${sizeClass} text-white`} />;
 };
 
 export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
@@ -454,18 +543,9 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
             <div
               className="w-14 h-14 rounded-2xl flex items-center justify-center shrink-0 shadow-lg text-white font-black text-xl border border-white/20"
               style={{ backgroundColor: todayShift.displayColor || '#4f46e5' }}
+              title={`شیفت امروز: ${todayShift.displayTitle}`}
             >
-              {todayShift.shortCode === 'ر' ? (
-                <Sun className="w-7 h-7 text-white animate-spin-slow" />
-              ) : todayShift.shortCode === 'ش' ? (
-                <Moon className="w-7 h-7 text-white" />
-              ) : todayShift.isOff ? (
-                <Coffee className="w-7 h-7 text-white" />
-              ) : todayShift.override?.type === 'leave' ? (
-                <span className="text-2xl">✈️</span>
-              ) : (
-                <span>{todayShift.shortCode}</span>
-              )}
+              {getShiftIcon(todayShift, 'w-7 h-7', true)}
             </div>
 
             <div className="space-y-1">
@@ -474,13 +554,14 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
                   امروز ({toPersianDigits(today.day)} {MONTH_NAMES_FA[today.month - 1]}):
                 </span>
                 <span
-                  className="px-2.5 py-0.5 rounded-full text-xs font-black shadow-xs"
+                  className="px-2.5 py-0.5 rounded-full text-xs font-black shadow-xs flex items-center gap-1.5"
                   style={{
                     backgroundColor: todayShift.displayColor,
                     color: '#ffffff',
                   }}
                 >
-                  {todayShift.displayTitle}
+                  {getShiftIcon(todayShift, 'w-3.5 h-3.5', false)}
+                  <span>{todayShift.displayTitle}</span>
                 </span>
                 {todayShift.override && (
                   <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-400/40 px-2 py-0.5 rounded-md font-bold">
@@ -488,6 +569,10 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
                       ? 'مرخصی ثبت‌شده'
                       : todayShift.override.type === 'swap'
                       ? 'جابجایی شیفت'
+                      : todayShift.override.type === 'overtime'
+                      ? 'اضافه‌کاری'
+                      : todayShift.override.type === 'mission'
+                      ? 'مأموریت'
                       : 'تغییر دستی'}
                   </span>
                 )}
@@ -511,11 +596,29 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
               </div>
 
               {/* Tomorrow quick preview */}
-              <div className="text-[11px] text-slate-400 pt-0.5 flex items-center gap-1.5">
+              <div className="text-xs text-slate-300 pt-1 flex items-center gap-2 flex-wrap">
                 <span className="text-slate-300 font-bold">نوبت فردا:</span>
-                <span className="text-slate-200 font-bold">
-                  {tomorrowShift.displayTitle} {tomorrowShift.displayTime ? `(${tomorrowShift.displayTime})` : ''}
+                <span
+                  className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-black shadow-xs"
+                  style={{
+                    backgroundColor: tomorrowShift.displayColor || '#475569',
+                    color: '#ffffff',
+                  }}
+                >
+                  {getShiftIcon(tomorrowShift, 'w-3.5 h-3.5', false)}
+                  <span>{tomorrowShift.displayTitle}</span>
                 </span>
+                {tomorrowShift.displayTime ? (
+                  <span className="font-mono text-[11px] text-slate-300 flex items-center gap-1">
+                    <Clock className="w-3 h-3 text-sky-400" />
+                    <span>ساعت: {tomorrowShift.displayTime}</span>
+                  </span>
+                ) : tomorrowShift.isOff ? (
+                  <span className="text-emerald-300 text-[11px] font-bold flex items-center gap-1">
+                    <Coffee className="w-3 h-3 text-emerald-400" />
+                    <span>استراحت کامل</span>
+                  </span>
+                ) : null}
               </div>
             </div>
           </div>

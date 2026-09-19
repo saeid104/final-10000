@@ -29,6 +29,11 @@ import {
   Flame,
   Check,
   Filter,
+  Eye,
+  Utensils,
+  Gauge,
+  ShieldAlert,
+  HelpCircle,
 } from 'lucide-react';
 import { ShiftProfile, DayOverride, DailySleepLog } from '../types';
 import {
@@ -89,6 +94,12 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
   const [editWaterGlasses, setEditWaterGlasses] = useState<number>(8);
   const [editCaffeineCups, setEditCaffeineCups] = useState<number>(2);
   const [editNotes, setEditNotes] = useState<string>('');
+  const [editFatigueScore, setEditFatigueScore] = useState<number>(75);
+  const [editHadPowerNap, setEditHadPowerNap] = useState<boolean>(false);
+  const [editNapMinutes, setEditNapMinutes] = useState<number>(20);
+  const [editLightProtocol, setEditLightProtocol] = useState<boolean>(true);
+  const [editHealthyNutrition, setEditHealthyNutrition] = useState<boolean>(true);
+  const [showBiorhythmGuide, setShowBiorhythmGuide] = useState<boolean>(false);
   const [saveToast, setSaveToast] = useState<string | null>(null);
   const [copyToast, setCopyToast] = useState<boolean>(false);
 
@@ -157,6 +168,15 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
     let caffeineSafeDays = 0;
     let caffeineHighDays = 0;
 
+    // Shift safety, alertness, nap & protocol metrics
+    let totalFatigueScore = 0;
+    let alertSafeDays = 0; // Days with alertness score >= 70
+    let alertRiskDays = 0; // Days with alertness score < 50
+    let totalNapsCount = 0;
+    let totalNapMinutes = 0;
+    let lightProtocolDays = 0;
+    let healthyNutritionDays = 0;
+
     const daysList = [];
 
     for (let d = 1; d <= daysInMonth; d++) {
@@ -174,6 +194,11 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
       let dayQuality = 4;
       let isCustomLogged = false;
       let dayNotes = '';
+      let dayFatigue = isNight ? 68 : isOff ? 92 : 82;
+      let dayHadNap = isNight ? true : false;
+      let dayNapMinutes = isNight ? 20 : 0;
+      let dayLightProtocol = isNight ? true : false;
+      let dayHealthyNutrition = true;
 
       if (savedSleepStr) {
         try {
@@ -182,8 +207,32 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
           dayDisturbedMin = Math.round(parsed.disturbedHours * 60);
           dayQuality = parsed.qualityRating || 4;
           dayNotes = parsed.notes || '';
+          if (typeof parsed.fatigueScore === 'number') dayFatigue = parsed.fatigueScore;
+          if (typeof parsed.hadPowerNap === 'boolean') dayHadNap = parsed.hadPowerNap;
+          if (typeof parsed.napMinutes === 'number') dayNapMinutes = parsed.napMinutes;
+          if (typeof parsed.lightProtocolFollowed === 'boolean') dayLightProtocol = parsed.lightProtocolFollowed;
+          if (typeof parsed.healthyNutrition === 'boolean') dayHealthyNutrition = parsed.healthyNutrition;
           isCustomLogged = true;
           loggedDaysCount++;
+        } catch (e) {}
+      }
+
+      // Check external local storage keys as fallback
+      const savedFatigue = localStorage.getItem(`shiftyar_fatigue_${selectedYear}_${selectedMonth}_${d}`);
+      if (savedFatigue) {
+        try {
+          const parsedF = JSON.parse(savedFatigue);
+          if (typeof parsedF.score === 'number') dayFatigue = parsedF.score;
+        } catch (e) {}
+      }
+      const savedNap = localStorage.getItem(`shiftyar_nap_${selectedYear}_${selectedMonth}_${d}`);
+      if (savedNap) {
+        try {
+          const parsedN = JSON.parse(savedNap);
+          if (typeof parsedN.taken === 'boolean') {
+            dayHadNap = parsedN.taken;
+            dayNapMinutes = parsedN.minutes || 20;
+          }
         } catch (e) {}
       }
 
@@ -253,6 +302,18 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
         caffeineHighDays++;
       }
 
+      // 4. Aggregate Fatigue & Safety Protocols
+      totalFatigueScore += dayFatigue;
+      if (dayFatigue >= 70) alertSafeDays++;
+      else if (dayFatigue < 50) alertRiskDays++;
+
+      if (dayHadNap) {
+        totalNapsCount++;
+        totalNapMinutes += dayNapMinutes;
+      }
+      if (dayLightProtocol) lightProtocolDays++;
+      if (dayHealthyNutrition) healthyNutritionDays++;
+
       daysList.push({
         day: d,
         shiftTitle: shift?.displayTitle || (isOff ? 'استراحت' : 'شیفت'),
@@ -268,6 +329,11 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
         caffeineCups: dayCaffCups,
         caffeineMg: dayCaffMg,
         isCustomLogged,
+        fatigueScore: dayFatigue,
+        hadPowerNap: dayHadNap,
+        napMinutes: dayNapMinutes,
+        lightProtocol: dayLightProtocol,
+        healthyNutrition: dayHealthyNutrition,
       });
     }
 
@@ -284,20 +350,33 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
 
     const avgDailyCaffeineMg = Math.round(totalCaffeineMg / daysInMonth);
 
-    // Overall Circadian Health Score (0 - 100)
+    const avgFatigueScore = Math.round(totalFatigueScore / daysInMonth);
+    const lightProtocolRate = nightShiftDays > 0 ? Math.min(100, Math.round((lightProtocolDays / nightShiftDays) * 100)) : 100;
+    const healthyNutritionRate = Math.min(100, Math.round((healthyNutritionDays / daysInMonth) * 100));
+
+    // Comprehensive 360 Health & Circadian Score (0 - 100)
+    // Sleep (35 pts), Hydration (20 pts), Caffeine (15 pts), Alertness (20 pts), Protocols (10 pts)
     let healthScore = 0;
-    if (avgUsefulDaily >= 7) healthScore += 45;
-    else if (avgUsefulDaily >= 6) healthScore += 38;
-    else if (avgUsefulDaily >= 5) healthScore += 28;
-    else healthScore += 18;
+    if (avgUsefulDaily >= 7) healthScore += 35;
+    else if (avgUsefulDaily >= 6) healthScore += 28;
+    else if (avgUsefulDaily >= 5) healthScore += 20;
+    else healthScore += 12;
 
-    if (avgDailyWater >= 8) healthScore += 30;
-    else if (avgDailyWater >= 6) healthScore += 24;
-    else healthScore += 15;
+    if (avgDailyWater >= 8) healthScore += 20;
+    else if (avgDailyWater >= 6) healthScore += 15;
+    else healthScore += 10;
 
-    if (avgDailyCaffeineMg <= 250) healthScore += 25;
-    else if (avgDailyCaffeineMg <= 400) healthScore += 18;
-    else healthScore += 8;
+    if (avgDailyCaffeineMg <= 250) healthScore += 15;
+    else if (avgDailyCaffeineMg <= 400) healthScore += 10;
+    else healthScore += 5;
+
+    if (avgFatigueScore >= 75) healthScore += 20;
+    else if (avgFatigueScore >= 60) healthScore += 14;
+    else healthScore += 7;
+
+    if (lightProtocolRate >= 70 && healthyNutritionRate >= 70) healthScore += 10;
+    else if (lightProtocolRate >= 50) healthScore += 6;
+    else healthScore += 3;
 
     return {
       totalUsefulHours,
@@ -324,6 +403,15 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
       nightShiftDays,
       dayShiftDays,
       offDays,
+      avgFatigueScore,
+      alertSafeDays,
+      alertRiskDays,
+      totalNapsCount,
+      totalNapMinutes,
+      lightProtocolDays,
+      lightProtocolRate,
+      healthyNutritionDays,
+      healthyNutritionRate,
     };
   }, [selectedMonth, selectedYear, daysInMonth, activeProfile, dayOverrides, refreshKey]);
 
@@ -347,6 +435,11 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
     let dM = 0;
     let qual = 4;
     let notes = '';
+    let fatScore = 75;
+    let hadNap = false;
+    let napMinutes = 20;
+    let lightProtocol = true;
+    let healthyNutrition = true;
 
     if (savedSleepStr) {
       try {
@@ -357,6 +450,11 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
         dM = Math.round((parsed.disturbedHours - dH) * 60);
         qual = parsed.qualityRating || 4;
         notes = parsed.notes || '';
+        if (typeof parsed.fatigueScore === 'number') fatScore = parsed.fatigueScore;
+        if (typeof parsed.hadPowerNap === 'boolean') hadNap = parsed.hadPowerNap;
+        if (typeof parsed.napMinutes === 'number') napMinutes = parsed.napMinutes;
+        if (typeof parsed.lightProtocolFollowed === 'boolean') lightProtocol = parsed.lightProtocolFollowed;
+        if (typeof parsed.healthyNutrition === 'boolean') healthyNutrition = parsed.healthyNutrition;
       } catch (e) {}
     } else {
       const shift = resolveShiftForDate(activeProfile, { year: targetYear, month: targetMonth, day: dayNum }, dayOverrides);
@@ -366,13 +464,35 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
         dH = 1;
         dM = 30;
         qual = 3;
+        fatScore = 65;
+        hadNap = true;
       } else if (shift?.step?.type === 'off' || !shift?.step) {
         uH = 8;
         uM = 0;
         dH = 0;
         dM = 30;
         qual = 5;
+        fatScore = 90;
       }
+    }
+
+    // Check localStorage fallbacks
+    const savedFatigue = localStorage.getItem(`shiftyar_fatigue_${targetYear}_${targetMonth}_${dayNum}`);
+    if (savedFatigue) {
+      try {
+        const f = JSON.parse(savedFatigue);
+        if (typeof f.score === 'number') fatScore = f.score;
+      } catch (e) {}
+    }
+    const savedNap = localStorage.getItem(`shiftyar_nap_${targetYear}_${targetMonth}_${dayNum}`);
+    if (savedNap) {
+      try {
+        const n = JSON.parse(savedNap);
+        if (typeof n.taken === 'boolean') {
+          hadNap = n.taken;
+          napMinutes = n.minutes || 20;
+        }
+      } catch (e) {}
     }
 
     setEditingDay(dayNum);
@@ -383,6 +503,11 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
     setEditQuality(qual);
     setEditWaterGlasses(savedWaterStr ? Number(savedWaterStr) : 8);
     setEditNotes(notes);
+    setEditFatigueScore(fatScore);
+    setEditHadPowerNap(hadNap);
+    setEditNapMinutes(napMinutes);
+    setEditLightProtocol(lightProtocol);
+    setEditHealthyNutrition(healthyNutrition);
 
     let caffCount = 2;
     if (savedCaffStr) {
@@ -416,10 +541,23 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
       qualityRating: editQuality,
       notes: editNotes.trim(),
       updatedAt: new Date().toISOString(),
+      fatigueScore: editFatigueScore,
+      hadPowerNap: editHadPowerNap,
+      napMinutes: editNapMinutes,
+      lightProtocolFollowed: editLightProtocol,
+      healthyNutrition: editHealthyNutrition,
     };
 
     localStorage.setItem(`shiftyar_sleep_log_${selectedYear}_${selectedMonth}_${editingDay}`, JSON.stringify(log));
     localStorage.setItem(`water_${selectedYear}_${selectedMonth}_${editingDay}`, String(editWaterGlasses));
+    localStorage.setItem(
+      `shiftyar_fatigue_${selectedYear}_${selectedMonth}_${editingDay}`,
+      JSON.stringify({ score: editFatigueScore, timestamp: Date.now() })
+    );
+    localStorage.setItem(
+      `shiftyar_nap_${selectedYear}_${selectedMonth}_${editingDay}`,
+      JSON.stringify({ taken: editHadPowerNap, minutes: editNapMinutes, timestamp: Date.now() })
+    );
 
     // Save caffeine cups baseline
     const caffLogs = Array.from({ length: editCaffeineCups }).map((_, i) => ({
@@ -452,13 +590,17 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
 
   // Copy monthly summary text
   const handleCopySummary = () => {
-    const text = `📊 گزارش کارنامه سلامت و خواب شیفت‌کاران - ماه ${MONTH_NAMES_FA[selectedMonth - 1]} ${selectedYear}
-▫️ میانگین خواب مفید روزانه: ${monthlyData.avgUsefulDaily} ساعت
-▫️ راندمان کلی خواب: ${monthlyData.sleepEfficiency}٪
-▫️ کل ساعات خواب مؤثر: ${monthlyData.totalUsefulHours} ساعت
-▫️ مجموع مصرف آب: ${monthlyData.totalWaterGlasses} لیوان (${monthlyData.totalWaterLiters} لیتر)
-▫️ شاخص بیولوژیک سلامت: ${monthlyData.healthScore} از ۱۰۰
-ثبت‌شده با دستیار هوشمند شیفت‌یار`;
+    const text = `📊 کارنامه جامع سلامت و ریتم بیولوژیک شیفت‌کاران - ماه ${MONTH_NAMES_FA[selectedMonth - 1]} ${toPersianDigits(selectedYear)}
+▫️ نمره جامع سلامت ۳۶۰ درجه: ${toPersianDigits(monthlyData.healthScore)} از ۱۰۰
+▫️ میانگین خواب مفید روزانه: ${toPersianDigits(monthlyData.avgUsefulDaily)} ساعت (راندمان: ${toPersianDigits(monthlyData.sleepEfficiency)}٪)
+▫️ کل خواب مفید و ترمیمی: ${toPersianDigits(monthlyData.totalUsefulHours)} ساعت | خواب مقطع: ${toPersianDigits(monthlyData.totalDisturbedHours)} ساعت
+▫️ شاخص هوشیاری و انرژی شیفت: ${toPersianDigits(monthlyData.avgFatigueScore)}٪ (${toPersianDigits(monthlyData.alertSafeDays)} روز ایمن)
+▫️ چرت استراتژیک ناسا: ${toPersianDigits(monthlyData.totalNapsCount)} نوبت (${toPersianDigits(monthlyData.totalNapMinutes)} دقیقه کل)
+▫️ رعایت پروتکل عینک و تاریکی اتاق: ${toPersianDigits(monthlyData.lightProtocolRate)}٪
+▫️ رعایت تغذیه سبک شیفت شب: ${toPersianDigits(monthlyData.healthyNutritionRate)}٪
+▫️ هیدراتاسیون: ${toPersianDigits(monthlyData.totalWaterGlasses)} لیوان آب (${toPersianDigits(monthlyData.totalWaterLiters)} لیتر)
+▫️ مصرف کافئین: میانگین ${toPersianDigits(monthlyData.avgDailyCaffeineMg)} میلی‌گرم در روز (${toPersianDigits(monthlyData.caffeineSafeDays)} روز ایمن)
+ثبت و تحلیل‌شده با دستیار هوشمند شیفت‌یار`;
 
     navigator.clipboard.writeText(text);
     setCopyToast(true);
@@ -624,7 +766,7 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
         </div>
       </div>
 
-      {/* 3. Four Core Pillars: Useful Sleep, Disturbed Sleep, Hydration, Caffeine */}
+      {/* 3. Eight Core Pillars: Sleep, Disturbed Sleep, Water, Caffeine, Alertness, Nap, Light, Nutrition */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Pillar 1: Useful & Deep Sleep */}
         <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3 relative overflow-hidden">
@@ -708,6 +850,90 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
           </div>
           <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-300">
             {monthlyData.avgDailyCaffeineMg <= 300 ? '✅ محدوده استاندارد و ایمن قلب' : '⚠️ مرزی؛ کاهش مصرف در شیفت شب'}
+          </div>
+        </div>
+
+        {/* Pillar 5: Fatigue & Alertness Score (تست هوشیاری و ایمنی شیفت) */}
+        <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3 relative overflow-hidden">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">میانگین شاخص هوشیاری شیفت</span>
+            <div className="w-8 h-8 rounded-xl bg-purple-100 dark:bg-purple-950/80 text-purple-600 dark:text-purple-400 flex items-center justify-center">
+              <Gauge className="w-4 h-4" />
+            </div>
+          </div>
+          <div>
+            <div className="text-2xl font-black font-mono text-slate-900 dark:text-white">
+              {toPersianDigits(monthlyData.avgFatigueScore)}٪
+            </div>
+            <div className="text-[11px] text-purple-600 dark:text-purple-400 font-bold mt-0.5">
+              {monthlyData.avgFatigueScore >= 75 ? 'ایمنی شغلی عالی و هوشیار' : 'خستگی انباشته؛ نیاز به ریکاوری'}
+            </div>
+          </div>
+          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-300">
+            <strong>{toPersianDigits(monthlyData.alertSafeDays)} روز</strong> ایمن (بالای ۷۰٪) | <strong className="text-rose-600">{toPersianDigits(monthlyData.alertRiskDays)} روز</strong> هشدار خواب‌آلودگی
+          </div>
+        </div>
+
+        {/* Pillar 6: NASA Power Nap Compliance (چرت استراتژیک) */}
+        <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3 relative overflow-hidden">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">چرت استراتژیک ناسا</span>
+            <div className="w-8 h-8 rounded-xl bg-amber-100 dark:bg-amber-950/80 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+              <Zap className="w-4 h-4" />
+            </div>
+          </div>
+          <div>
+            <div className="text-2xl font-black font-mono text-slate-900 dark:text-white">
+              {toPersianDigits(monthlyData.totalNapsCount)} <span className="text-xs font-normal font-sans text-slate-500">نوبت</span>
+            </div>
+            <div className="text-[11px] text-amber-600 dark:text-amber-400 font-bold mt-0.5">
+              مجموع {toPersianDigits(monthlyData.totalNapMinutes)} دقیقه چرت بازدارنده میکروخواب
+            </div>
+          </div>
+          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-300">
+            کمک به افزایش ۳۴٪ راندمان و هوشیاری در ساعات اوج خواب‌آلودگی (۲ الی ۵ صبح)
+          </div>
+        </div>
+
+        {/* Pillar 7: Light Protocol & Melatonin Protection (عینک دودی و اتاق تاریک) */}
+        <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3 relative overflow-hidden">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">پروتکل نور و محافظت ملاتونین</span>
+            <div className="w-8 h-8 rounded-xl bg-teal-100 dark:bg-teal-950/80 text-teal-600 dark:text-teal-400 flex items-center justify-center">
+              <Eye className="w-4 h-4" />
+            </div>
+          </div>
+          <div>
+            <div className="text-2xl font-black font-mono text-slate-900 dark:text-white">
+              {toPersianDigits(monthlyData.lightProtocolRate)}٪
+            </div>
+            <div className="text-[11px] text-teal-600 dark:text-teal-400 font-bold mt-0.5">
+              {monthlyData.lightProtocolDays} روز رعایت عینک دودی در مسیر بازگشت
+            </div>
+          </div>
+          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-300">
+            جلوگیری از فریب مغز توسط نور صبحگاهی و تسهیل ترشح هورمون خواب روزانه
+          </div>
+        </div>
+
+        {/* Pillar 8: Healthy Night Shift Nutrition (تغذیه سبک و بدون رفلاکس) */}
+        <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3 relative overflow-hidden">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">تغذیه سالم شیفت شب</span>
+            <div className="w-8 h-8 rounded-xl bg-emerald-100 dark:bg-emerald-950/80 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+              <Utensils className="w-4 h-4" />
+            </div>
+          </div>
+          <div>
+            <div className="text-2xl font-black font-mono text-slate-900 dark:text-white">
+              {toPersianDigits(monthlyData.healthyNutritionRate)}٪
+            </div>
+            <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-bold mt-0.5">
+              پرهیز از کربوهیدرات سنگین و تند در نیمه‌شب
+            </div>
+          </div>
+          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-300">
+            پیشگیری از رفلاکس معده، افت شدید قند خون و احساس رخوت در ساعات پایانی شیفت
           </div>
         </div>
       </div>
@@ -901,6 +1127,158 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
               </div>
             </div>
           </div>
+
+          {/* Chart 3: Fatigue & Alertness Safety (تست هوشیاری و ایمنی شیفت) */}
+          <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/60 flex flex-col items-center">
+            <h4 className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200 mb-1 flex items-center gap-1.5 self-start">
+              <Gauge className="w-4 h-4 text-purple-600" />
+              <span>ارزیابی سطح هوشیاری و پیشگیری از خستگی مفرط</span>
+            </h4>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 self-start mb-4">
+              تحلیل نمرات تست هوشیاری و تفکیک روزهای ایمن در برابر روزهای افت شدید انرژی
+            </p>
+
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-6 w-full my-2">
+              <div className="relative w-36 h-36 flex items-center justify-center">
+                <svg className="w-full h-full -rotate-90 transform" viewBox="0 0 100 100">
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="38"
+                    className="stroke-slate-200 dark:stroke-slate-700"
+                    strokeWidth="16"
+                    fill="transparent"
+                  />
+                  {/* Risk Alert Days (Rose) */}
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="38"
+                    className="stroke-rose-500"
+                    strokeWidth="16"
+                    strokeDasharray={`${2 * Math.PI * 38}`}
+                    strokeDashoffset="0"
+                    fill="transparent"
+                  />
+                  {/* Safe Alert Days (Purple) */}
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="38"
+                    className="stroke-purple-600 dark:stroke-purple-500"
+                    strokeWidth="16"
+                    strokeDasharray={`${2 * Math.PI * 38}`}
+                    strokeDashoffset={`${(2 * Math.PI * 38) * (1 - (monthlyData.alertSafeDays / (monthlyData.alertSafeDays + (monthlyData.alertRiskDays || 1))))}`}
+                    strokeLinecap="round"
+                    fill="transparent"
+                  />
+                </svg>
+                <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                  <span className="text-xl font-black font-mono text-purple-600 dark:text-purple-400">
+                    {toPersianDigits(monthlyData.avgFatigueScore)}٪
+                  </span>
+                  <span className="text-[9px] font-bold text-slate-500 dark:text-slate-400">میانگین هوشیاری</span>
+                </div>
+              </div>
+
+              {/* Legend & Details */}
+              <div className="space-y-3 w-full sm:w-auto text-xs">
+                <div className="flex items-center justify-between sm:justify-start gap-3">
+                  <div className="flex items-center gap-2">
+                    <span className="w-3.5 h-3.5 rounded-full bg-purple-600 shrink-0" />
+                    <span className="text-slate-700 dark:text-slate-300 font-bold">روزهای با هوشیاری ایمن (بالای ۷۰٪):</span>
+                  </div>
+                  <span className="font-mono font-black text-purple-600 dark:text-purple-400">
+                    {toPersianDigits(monthlyData.alertSafeDays)} روز
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between sm:justify-start gap-3">
+                  <div className="flex items-center gap-2">
+                    <span className="w-3.5 h-3.5 rounded-full bg-rose-500 shrink-0" />
+                    <span className="text-slate-700 dark:text-slate-300 font-bold">روزهای خواب‌آلودگی پرخطر:</span>
+                  </div>
+                  <span className="font-mono font-black text-rose-600 dark:text-rose-400">
+                    {toPersianDigits(monthlyData.alertRiskDays)} روز
+                  </span>
+                </div>
+
+                <div className="pt-2 border-t border-slate-200 dark:border-slate-700/80 text-[11px] text-slate-600 dark:text-slate-400">
+                  وضعیت کلی: <strong className="font-bold text-slate-800 dark:text-slate-200">{monthlyData.avgFatigueScore >= 70 ? '✅ آمادگی و تمرکز مطلوب شغلی' : '⚠️ نیاز به استراحت و چرت کوتاه'}</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Chart 4: Recovery Protocols Adherence (چرت استراتژیک، عینک دودی، تغذیه) */}
+          <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/60 flex flex-col items-center">
+            <h4 className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200 mb-1 flex items-center gap-1.5 self-start">
+              <ShieldCheck className="w-4 h-4 text-teal-600" />
+              <span>پایبندی به پروتکل‌های طلایی سلامت شیفت‌کاری</span>
+            </h4>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 self-start mb-4">
+              میزان رعایت چرت استراتژیک ناسا، عینک دودی ضد نور صبحگاهی و تغذیه سالم
+            </p>
+
+            <div className="w-full space-y-3.5 py-1">
+              {/* Protocol 1: Power Nap */}
+              <div>
+                <div className="flex items-center justify-between text-xs mb-1">
+                  <span className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                    <Zap className="w-3.5 h-3.5 text-amber-500" />
+                    <span>چرت استراتژیک قبل و بین شیفت ({toPersianDigits(monthlyData.totalNapsCount)} نوبت ثبت‌شده)</span>
+                  </span>
+                  <span className="font-mono font-black text-amber-600 dark:text-amber-400">
+                    {toPersianDigits(monthlyData.totalNapMinutes)} دقیقه کل
+                  </span>
+                </div>
+                <div className="w-full bg-slate-200 dark:bg-slate-700 rounded-full h-2 overflow-hidden">
+                  <div
+                    className="bg-amber-500 h-full rounded-full transition-all"
+                    style={{ width: `${Math.min(100, Math.round((monthlyData.totalNapsCount / (monthlyData.nightShiftDays || 1)) * 100))}%` }}
+                  />
+                </div>
+              </div>
+
+              {/* Protocol 2: Light & Sunglasses */}
+              <div>
+                <div className="flex items-center justify-between text-xs mb-1">
+                  <span className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                    <Eye className="w-3.5 h-3.5 text-teal-500" />
+                    <span>پروتکل عینک دودی و اتاق تاریک در شیفت شب</span>
+                  </span>
+                  <span className="font-mono font-black text-teal-600 dark:text-teal-400">
+                    {toPersianDigits(monthlyData.lightProtocolRate)}٪
+                  </span>
+                </div>
+                <div className="w-full bg-slate-200 dark:bg-slate-700 rounded-full h-2 overflow-hidden">
+                  <div
+                    className="bg-teal-500 h-full rounded-full transition-all"
+                    style={{ width: `${monthlyData.lightProtocolRate}%` }}
+                  />
+                </div>
+              </div>
+
+              {/* Protocol 3: Healthy Nutrition */}
+              <div>
+                <div className="flex items-center justify-between text-xs mb-1">
+                  <span className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                    <Utensils className="w-3.5 h-3.5 text-emerald-500" />
+                    <span>تغذیه سبک و پرهیز از رفلاکس معده</span>
+                  </span>
+                  <span className="font-mono font-black text-emerald-600 dark:text-emerald-400">
+                    {toPersianDigits(monthlyData.healthyNutritionRate)}٪
+                  </span>
+                </div>
+                <div className="w-full bg-slate-200 dark:bg-slate-700 rounded-full h-2 overflow-hidden">
+                  <div
+                    className="bg-emerald-500 h-full rounded-full transition-all"
+                    style={{ width: `${monthlyData.healthyNutritionRate}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
 
         {/* Shift Health Comparison Insights (مقایسه خواب در شیفت شب در برابر روز و استراحت) */}
@@ -1050,6 +1428,76 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
           <span className="text-indigo-600 dark:text-indigo-400 font-bold">
             🌱 تعداد روزهای سپری‌شده از تولد: {toPersianDigits(biorhythm.daysLived.toLocaleString('fa-IR'))} روز
           </span>
+        </div>
+
+        {/* Scientific Biorhythm Explanation Toggle */}
+        <div className="rounded-2xl border border-indigo-100 dark:border-indigo-900/50 bg-indigo-50/60 dark:bg-indigo-950/30 overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setShowBiorhythmGuide(!showBiorhythmGuide)}
+            className="w-full flex items-center justify-between p-3.5 text-right transition cursor-pointer hover:bg-indigo-100/60 dark:hover:bg-indigo-900/40"
+          >
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-indigo-600" />
+              <span className="text-xs sm:text-sm font-black text-indigo-950 dark:text-indigo-200">
+                💡 چرخه‌های سه‌گانه بیوریتم (فیزیکی، احساسی، فکری) چیستند و در شیفت‌کاری چه نقشی دارند؟
+              </span>
+            </div>
+            <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400 shrink-0">
+              {showBiorhythmGuide ? 'بستن راهنما ▲' : 'مشاهده توضیحات علمی ▼'}
+            </span>
+          </button>
+
+          {showBiorhythmGuide && (
+            <div className="p-4 pt-2 border-t border-indigo-100 dark:border-indigo-900/40 text-xs text-slate-700 dark:text-slate-300 space-y-3 leading-relaxed animate-in fade-in duration-200">
+              <p className="text-slate-600 dark:text-slate-300 text-[11px]">
+                نظریه بیوریتم (Biorhythms) بر پایه نوسانات دوره‌ای و سینوسی زیستی انسان از بدو تولد بنا شده است. شناخت این سه فاز به شما کمک می‌کند در شیفت‌های حساس، پیشگیری از خطای انسانی و برنامه‌ریزی استراحت را با دقت علمی انجام دهید:
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                {/* 1. Physical */}
+                <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-rose-200 dark:border-rose-900/50 space-y-1.5">
+                  <div className="flex items-center gap-1.5 font-black text-rose-700 dark:text-rose-400 text-xs">
+                    <Flame className="w-4 h-4 text-rose-500" />
+                    <span>چرخه فیزیکی (۲۳ روزه)</span>
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                    تنظیم‌کننده توان عضلانی، استقامت بدنی، سرعت واکنش، هماهنگی عصبی-عضلانی و مقاومت سیستم ایمنی بدن. در فاز اوج (+)، شیفت‌های بدنی و سرپایی سنگین آسان‌تر است. در فاز ریکاوری (-)، خطر آسیب مفصلی و کوفتگی افزایش می‌یابد.
+                  </p>
+                </div>
+
+                {/* 2. Emotional */}
+                <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-blue-200 dark:border-blue-900/50 space-y-1.5">
+                  <div className="flex items-center gap-1.5 font-black text-blue-700 dark:text-blue-400 text-xs">
+                    <Smile className="w-4 h-4 text-blue-500" />
+                    <span>چرخه احساسی (۲۸ روزه)</span>
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                    تنظیم‌کننده خلق‌وخو، سیستم عصبی خودکار، صبر و آستانه تحمل استرس، روابط کاری با همکاران و بیماران/ارباب‌رجوع. در فاز مثبت، آرامش در بحران بالا است؛ در فاز منفی، تحریک‌پذیری و نوسانات خلقی بیشتر گزارش می‌شود.
+                  </p>
+                </div>
+
+                {/* 3. Intellectual */}
+                <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-emerald-200 dark:border-emerald-900/50 space-y-1.5">
+                  <div className="flex items-center gap-1.5 font-black text-emerald-700 dark:text-emerald-400 text-xs">
+                    <Brain className="w-4 h-4 text-emerald-500" />
+                    <span>چرخه فکری / ذهنی (۳۳ روزه)</span>
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                    بیانگر تمرکز، سرعت یادگیری، هوشیاری تحلیلی، حافظه کاری و تصمیم‌گیری دقیق. در فاز اوج، محاسبات دارویی و مدیریت ریسک عالی است؛ در فاز پایین، استفاده مضاعف از چک‌لیست و بررسی دوطرفه پیشنهاد می‌شود.
+                  </p>
+                </div>
+              </div>
+
+              {/* Critical Days Info */}
+              <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/40 flex items-start gap-2 text-[11px] text-amber-900 dark:text-amber-200">
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <span>
+                  <strong>نکته مهم ارگونومی طب کار (روزهای بحرانی):</strong> روزهایی که نمودار هر چرخه از خط صفر عبور می‌کند (گذار از مثبت به منفی یا برعکس)، «روز بحرانی» نام دارد. طبق آمار ارگونومی، بیشترین حوادث شغلی و لغزش‌ها در روزهای بحرانی فیزیکی یا فکری رخ می‌دهد؛ در این روزها تمرکز مضاعف و استراحت کافی داشته باشید.
+                </span>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* 3 Biorhythm Pillars */}
@@ -1243,6 +1691,31 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
                     </span>
                     <span>•</span>
                     <span className="text-sky-600 font-mono">{toPersianDigits(d.waterGlasses)} لیوان آب</span>
+                  </div>
+                  {/* Comprehensive Badges from other tabs */}
+                  <div className="flex items-center gap-1.5 flex-wrap mt-1 text-[10px]">
+                    <span className={`px-1.5 py-0.5 rounded-md font-mono font-bold ${
+                      d.fatigueScore >= 70
+                        ? 'bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300'
+                        : 'bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300'
+                    }`}>
+                      🧠 {toPersianDigits(d.fatigueScore)}٪ هوشیاری
+                    </span>
+                    {d.hadPowerNap && (
+                      <span className="px-1.5 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 font-bold">
+                        ⚡ چرت {toPersianDigits(d.napMinutes)}m
+                      </span>
+                    )}
+                    {d.lightProtocolFollowed && (
+                      <span className="px-1.5 py-0.5 rounded-md bg-teal-100 dark:bg-teal-950 text-teal-700 dark:text-teal-300 font-bold" title="رعایت عینک دودی و اتاق تاریک">
+                        🕶️ عینک
+                      </span>
+                    )}
+                    {d.healthyNutrition && (
+                      <span className="px-1.5 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 font-bold" title="تغذیه سبک شیفت">
+                        🥗 تغذیه
+                      </span>
+                    )}
                   </div>
                   {d.notes && (
                     <div className="text-[10px] text-slate-400 truncate mt-0.5 max-w-[170px]">
@@ -1484,6 +1957,115 @@ export const MonthlyHealthReport: React.FC<MonthlyHealthReportProps> = ({
                   </button>
                 </div>
               </div>
+            </div>
+
+            {/* Alertness & Fatigue Level */}
+            <div className="bg-purple-50/60 dark:bg-purple-950/40 p-3.5 rounded-2xl border border-purple-200 dark:border-purple-800 space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold text-purple-950 dark:text-purple-200 flex items-center gap-1.5">
+                  <Gauge className="w-4 h-4 text-purple-600" />
+                  <span>شاخص هوشیاری و انرژی در این شیفت:</span>
+                </label>
+                <span className="font-mono font-black text-sm text-purple-600 dark:text-purple-400">
+                  {toPersianDigits(editFatigueScore)}٪
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5">
+                {[
+                  { score: 95, label: 'عالی و هوشیار' },
+                  { score: 75, label: 'مطلوب و پایدار' },
+                  { score: 55, label: 'افت انرژی' },
+                  { score: 35, label: 'خواب‌آلوده' },
+                ].map((btn) => (
+                  <button
+                    key={btn.score}
+                    type="button"
+                    onClick={() => setEditFatigueScore(btn.score)}
+                    className={`py-1.5 px-1 rounded-xl text-center text-xs font-bold transition cursor-pointer flex flex-col items-center gap-0.5 ${
+                      Math.abs(editFatigueScore - btn.score) <= 10
+                        ? 'bg-purple-600 text-white shadow-xs ring-2 ring-purple-400'
+                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-purple-50'
+                    }`}
+                  >
+                    <span>{toPersianDigits(btn.score)}٪</span>
+                    <span className="text-[9px] font-normal leading-tight">{btn.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* NASA Power Nap */}
+            <div className="bg-amber-50/60 dark:bg-amber-950/40 p-3.5 rounded-2xl border border-amber-200 dark:border-amber-800 space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold text-amber-950 dark:text-amber-200 flex items-center gap-1.5">
+                  <Zap className="w-4 h-4 text-amber-600" />
+                  <span>چرت استراتژیک ناسا (Power Nap):</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setEditHadPowerNap(!editHadPowerNap)}
+                  className={`px-3 py-1 rounded-xl text-xs font-bold transition cursor-pointer ${
+                    editHadPowerNap
+                      ? 'bg-amber-500 text-white shadow-xs'
+                      : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  {editHadPowerNap ? '✅ چرت زدم' : '❌ نزدم'}
+                </button>
+              </div>
+
+              {editHadPowerNap && (
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <span className="text-xs text-slate-600 dark:text-slate-300">مدت زمان چرت:</span>
+                  <div className="flex items-center gap-1.5">
+                    {[15, 20, 26, 45].map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setEditNapMinutes(m)}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-mono font-bold transition cursor-pointer ${
+                          editNapMinutes === m
+                            ? 'bg-amber-600 text-white'
+                            : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                        }`}
+                      >
+                        {toPersianDigits(m)} دقیقه
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Shift Protocols Compliance */}
+            <div className="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-2 text-xs">
+              <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                پروتکل‌های محافظتی شیفت کاری در این روز:
+              </label>
+              
+              <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={editLightProtocol}
+                  onChange={(e) => setEditLightProtocol(e.target.checked)}
+                  className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500"
+                />
+                <span className="text-slate-700 dark:text-slate-300">
+                  🕶️ استفاده از عینک آفتابی در بازگشت صبح و اتاق خواب تاریک
+                </span>
+              </label>
+
+              <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={editHealthyNutrition}
+                  onChange={(e) => setEditHealthyNutrition(e.target.checked)}
+                  className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500"
+                />
+                <span className="text-slate-700 dark:text-slate-300">
+                  🥗 تغذیه سبک و پرهیز از فست‌فود و غذای سنگین نیمه‌شب
+                </span>
+              </label>
             </div>
 
             {/* Note Input */}

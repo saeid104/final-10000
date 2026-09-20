@@ -51,60 +51,9 @@ const STORAGE_WORKSHOPS_KEY = 'shiftyar_workshops_list';
 const STORAGE_STAFF_KEY = 'shiftyar_workshop_staff_list';
 const STORAGE_WORKSHOP_OVERRIDES_KEY = 'shiftyar_workshop_overrides_list';
 
-const DEFAULT_WORKSHOPS: Workshop[] = [
-  {
-    id: 'ws-1',
-    name: 'ایستگاه و کارگاه شماره ۱ (واحد فرآیند و تولید)',
-    description: 'خطوط اصلی تولید و بهره‌برداری پیوسته',
-    managerName: 'مهندس رضایی',
-    color: '#2563eb',
-    defaultPatternId: '2D_2N_4OFF',
-  },
-  {
-    id: 'ws-2',
-    name: 'ایستگاه و کارگاه شماره ۲ (تعمیرات و نگهداری مکانیک و برق)',
-    description: 'تعمیرات دوره‌ای، مکانیک، ابزار دقیق و برقی',
-    managerName: 'مهندس حسینی',
-    color: '#059669',
-    defaultPatternId: 'DAY_ONLY',
-  },
-  {
-    id: 'ws-10',
-    name: 'ایستگاه شماره ۱۰ (انبار و تدارکات قطعات)',
-    description: 'مدیریت موجودی، توزیع قطعات یدکی و لجستیک',
-    managerName: 'مهندس اکبری',
-    color: '#d97706',
-    defaultPatternId: '1D_1N_2OFF',
-  },
-  {
-    id: 'ws-3',
-    name: 'ایستگاه شماره ۳ (کنترل کیفیت و آزمایشگاه)',
-    description: 'پایش مستمر کیفیت، بازرسی و آزمایشگاه متالورژی',
-    managerName: 'دکتر شادمان',
-    color: '#7c3aed',
-    defaultPatternId: '12_24_12_48',
-  },
-];
+const DEFAULT_WORKSHOPS: Workshop[] = [];
 
-const DEFAULT_STAFF: WorkshopStaffMember[] = [
-  { id: 'st-1', workshopId: 'ws-1', name: 'قاسمی', role: 'سرشیفت', groupId: 'group-a', phone: '09131110001' },
-  { id: 'st-2', workshopId: 'ws-1', name: 'محمدی', role: 'اپراتور ارشد', groupId: 'group-a', phone: '09131110002' },
-  { id: 'st-3', workshopId: 'ws-1', name: 'نادری', role: 'سرشیفت', groupId: 'group-b', phone: '09131110003' },
-  { id: 'st-4', workshopId: 'ws-1', name: 'دوستی', role: 'اپراتور', groupId: 'group-b', phone: '09131110004' },
-  { id: 'st-5', workshopId: 'ws-1', name: 'ابراهیمی', role: 'سرشیفت', groupId: 'group-c', phone: '09131110005' },
-  { id: 'st-6', workshopId: 'ws-1', name: 'شادمان', role: 'اپراتور', groupId: 'group-c', phone: '09131110006' },
-  { id: 'st-7', workshopId: 'ws-1', name: 'فروزمند', role: 'سرشیفت', groupId: 'group-d', phone: '09131110007' },
-  { id: 'st-8', workshopId: 'ws-1', name: 'جهانبانی', role: 'اپراتور', groupId: 'group-d', phone: '09131110008' },
-
-  { id: 'st-9', workshopId: 'ws-2', name: 'فاضل', role: 'سرشیفت', groupId: 'group-a', phone: '09132220001' },
-  { id: 'st-10', workshopId: 'ws-2', name: 'اسکندری', role: 'تکنسین برق', groupId: 'group-a', phone: '09132220002' },
-  { id: 'st-11', workshopId: 'ws-2', name: 'شهسواری', role: 'سرشیفت', groupId: 'group-b', phone: '09132220003' },
-  { id: 'st-12', workshopId: 'ws-2', name: 'دیلمی نژاد', role: 'تکنسین مکانیک', groupId: 'group-b', phone: '09132220004' },
-  { id: 'st-13', workshopId: 'ws-2', name: 'حاجیان', role: 'سرشیفت', groupId: 'group-c', phone: '09132220005' },
-  { id: 'st-14', workshopId: 'ws-2', name: 'تقوی', role: 'تکنسین مکانیک', groupId: 'group-c', phone: '09132220006' },
-  { id: 'st-15', workshopId: 'ws-2', name: 'موسوی', role: 'سرشیفت', groupId: 'group-d', phone: '09132220007' },
-  { id: 'st-16', workshopId: 'ws-2', name: 'صفاری', role: 'تکنسین برق', groupId: 'group-d', phone: '09132220008' },
-];
+const DEFAULT_STAFF: WorkshopStaffMember[] = [];
 
 interface RosterTabProps {
   config: GroupRosterConfig;
@@ -149,8 +98,18 @@ export const RosterTab: React.FC<RosterTabProps> = ({
   // State: Workshops
   const [workshops, setWorkshops] = useState<Workshop[]>(() => {
     try {
+      if (localStorage.getItem('shiftyar_purge_v5_blank_slate') !== 'true') {
+        return [];
+      }
       const saved = localStorage.getItem(STORAGE_WORKSHOPS_KEY);
-      return saved ? JSON.parse(saved) : DEFAULT_WORKSHOPS;
+      if (saved) {
+        const parsed: Workshop[] = JSON.parse(saved);
+        const mockIds = new Set(['ws-1', 'ws-2', 'ws-3', 'ws-10', 'ws-production', 'ws-maintenance', 'ws-warehouse']);
+        return Array.isArray(parsed)
+          ? parsed.filter((w) => !mockIds.has(w.id) && !w.name?.includes('اصفهان') && !w.name?.includes('ایستگاه ۱'))
+          : [];
+      }
+      return DEFAULT_WORKSHOPS;
     } catch {
       return DEFAULT_WORKSHOPS;
     }
@@ -159,8 +118,33 @@ export const RosterTab: React.FC<RosterTabProps> = ({
   // State: Staff members
   const [staffList, setStaffList] = useState<WorkshopStaffMember[]>(() => {
     try {
+      if (localStorage.getItem('shiftyar_purge_v5_blank_slate') !== 'true') {
+        return [];
+      }
       const saved = localStorage.getItem(STORAGE_STAFF_KEY);
-      return saved ? JSON.parse(saved) : DEFAULT_STAFF;
+      if (saved) {
+        const parsed: WorkshopStaffMember[] = JSON.parse(saved);
+        const mockStaffIds = new Set([
+          'st-1', 'st-2', 'st-3', 'st-4', 'st-5', 'st-6', 'st-7', 'st-8',
+          'st-9', 'st-10', 'st-11', 'st-12', 'st-13', 'st-14', 'st-15', 'st-16',
+          'st-101', 'st-102', 'st-103', 'st-104', 'st-105', 'st-106', 'st-107', 'st-108',
+          'st-201', 'st-202', 'st-203', 'st-204', 'st-301', 'st-302', 'st-303', 'st-304'
+        ]);
+        const mockWorkshopIds = new Set(['ws-1', 'ws-2', 'ws-3', 'ws-10', 'ws-production', 'ws-maintenance', 'ws-warehouse']);
+        return Array.isArray(parsed)
+          ? parsed.filter(
+              (s) =>
+                !mockStaffIds.has(s.id) &&
+                !mockWorkshopIds.has(s.workshopId) &&
+                !s.name?.includes('وحید') &&
+                !s.name?.includes('انارکاوه') &&
+                !s.name?.includes('انرکاوه') &&
+                !s.name?.includes('اسکندری') &&
+                !s.name?.includes('اسکتدری')
+            )
+          : [];
+      }
+      return DEFAULT_STAFF;
     } catch {
       return DEFAULT_STAFF;
     }
@@ -169,13 +153,24 @@ export const RosterTab: React.FC<RosterTabProps> = ({
   // State: Shift Overrides / Swaps / Leaves
   const [workshopOverrides, setWorkshopOverrides] = useState<WorkshopDayOverride[]>(() => {
     try {
+      if (localStorage.getItem('shiftyar_purge_v5_blank_slate') !== 'true') {
+        return [];
+      }
       const saved =
         localStorage.getItem('shiftyar_workshop_overrides_v2') ||
         localStorage.getItem(STORAGE_WORKSHOP_OVERRIDES_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
-          return cleanAndReconcileWorkshopOverrides(parsed);
+          const mockStaffIds = new Set([
+            'st-1', 'st-2', 'st-3', 'st-4', 'st-5', 'st-6', 'st-7', 'st-8',
+            'st-9', 'st-10', 'st-11', 'st-12', 'st-13', 'st-14', 'st-15', 'st-16',
+            'st-101', 'st-102', 'st-103', 'st-104', 'st-105', 'st-106', 'st-107', 'st-108',
+            'st-201', 'st-202', 'st-203', 'st-204', 'st-301', 'st-302', 'st-303', 'st-304'
+          ]);
+          const mockWorkshopIds = new Set(['ws-1', 'ws-2', 'ws-3', 'ws-10', 'ws-production', 'ws-maintenance', 'ws-warehouse']);
+          const cleaned = parsed.filter((o: any) => !mockStaffIds.has(o.staffId) && !mockWorkshopIds.has(o.workshopId));
+          return cleanAndReconcileWorkshopOverrides(cleaned);
         }
       }
       return [];
@@ -206,6 +201,39 @@ export const RosterTab: React.FC<RosterTabProps> = ({
       window.removeEventListener('shiftyar_license_changed', handleLicenseChange);
     };
   }, []);
+
+  // Listen to system data purge / reset events
+  useEffect(() => {
+    const handleDataCleared = () => {
+      setWorkshops([]);
+      setStaffList([]);
+      setWorkshopOverrides([]);
+      if (onUpdateConfig) {
+        onUpdateConfig({
+          ...config,
+          groups: config.groups.map((g) => ({ ...g, members: [], workshopId: 'all' })),
+        });
+      }
+    };
+    window.addEventListener('shiftyar_data_cleared', handleDataCleared);
+    return () => {
+      window.removeEventListener('shiftyar_data_cleared', handleDataCleared);
+    };
+  }, [config, onUpdateConfig]);
+
+  // Clean any legacy group members automatically
+  useEffect(() => {
+    if (config?.groups && config.groups.some((g) => Array.isArray(g.members) && g.members.length > 0)) {
+      const sanitized = config.groups.map((g) => ({
+        ...g,
+        members: [],
+      }));
+      onUpdateConfig({
+        ...config,
+        groups: sanitized,
+      });
+    }
+  }, [config, onUpdateConfig]);
 
   // Sync state to LocalStorage
   useEffect(() => {

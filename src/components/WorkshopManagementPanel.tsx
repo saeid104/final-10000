@@ -87,14 +87,10 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
   // ACTIVE WORKSHOP STATE (Top level)
   // ----------------------------------------------------
   const [selectedWorkshopId, setSelectedWorkshopId] = useState<string>(
-    workshops[0]?.id || 'ws-1'
+    workshops[0]?.id || ''
   );
   const selectedWorkshop =
-    workshops.find((w) => w.id === selectedWorkshopId) || workshops[0] || {
-      id: 'ws-1',
-      name: 'کارگاه اصلی',
-      color: '#2563eb',
-    };
+    workshops.find((w) => w.id === selectedWorkshopId) || workshops[0] || null;
 
   // Toast notification
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -139,7 +135,7 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
 
     const newStaff: WorkshopStaffMember = {
       id: `st-${Date.now()}`,
-      workshopId: selectedWorkshop.id,
+      workshopId: selectedWorkshop?.id || '',
       groupId: groupId,
       name: input.name.trim(),
       role: input.role.trim() || 'اپراتور',
@@ -455,7 +451,7 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
         ...editingStaff,
         name: staffName.trim(),
         role: staffRole.trim() || 'پرسنل',
-        workshopId: staffWorkshopId || selectedWorkshop.id,
+        workshopId: staffWorkshopId || selectedWorkshop?.id || '',
         groupId: staffGroupId,
         phone: staffPhone.trim() || undefined,
       };
@@ -1158,7 +1154,7 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
             <div className="flex items-center justify-between">
               <span className="text-xs font-black text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
                 <Users className="w-4 h-4 text-amber-600" />
-                پرسنل بدون گروه کاری در «{selectedWorkshop.name}» ({toPersianDigits(unassignedStaffInWorkshop.length)} نفر):
+                پرسنل بدون گروه کاری در «{selectedWorkshop?.name || 'کارگاه'}» ({toPersianDigits(unassignedStaffInWorkshop.length)} نفر):
               </span>
               <span className="text-[11px] text-amber-700 dark:text-amber-300">
                 لطفاً این افراد را به یکی از گروه‌های کاری منتسب کنید:

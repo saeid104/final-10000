@@ -187,9 +187,14 @@ export default function App() {
     try {
       const savedShifts = localStorage.getItem(STORAGE_SHIFTS_KEY);
       if (savedShifts) {
-        setShifts(JSON.parse(savedShifts));
+        const parsed = JSON.parse(savedShifts);
+        const filtered = Array.isArray(parsed) ? parsed.filter((s: any) => !s.id?.startsWith('sample-')) : [];
+        setShifts(filtered);
       } else {
-        loadInitialSampleData();
+        setShifts([]);
+        try {
+          localStorage.setItem(STORAGE_SHIFTS_KEY, JSON.stringify([]));
+        } catch {}
       }
 
       let loadedProfiles = DEFAULT_PROFILES;
@@ -197,34 +202,163 @@ export default function App() {
       if (savedProfiles) {
         const parsedProfiles = JSON.parse(savedProfiles);
         if (Array.isArray(parsedProfiles) && parsedProfiles.length > 0) {
-          loadedProfiles = parsedProfiles;
-          setProfiles(parsedProfiles);
+          // Remove old mock friend profiles so the calendar and matrix are clean
+          const cleaned = parsedProfiles.filter((p: any) => 
+            !['profile-friend-1', 'profile-friend-2', 'profile-friend-3', 'profile-friend-4', 'profile-friend-5'].includes(p.id)
+          );
+          const sanitized = (cleaned.length > 0 ? cleaned : DEFAULT_PROFILES).map((p: any) => {
+            if (p.id === 'profile-self' && (p.companyName === 'پتروشیمی زاگرس' || p.personName === 'خودم')) {
+              return { ...p, companyName: '', personName: p.personName === 'خودم' ? 'شیفت من' : p.personName };
+            }
+            return p;
+          });
+          loadedProfiles = sanitized;
+          setProfiles(sanitized);
+          try {
+            localStorage.setItem(STORAGE_PROFILES_KEY, JSON.stringify(sanitized));
+          } catch {}
         }
+      } else {
+        setProfiles(DEFAULT_PROFILES);
+        try {
+          localStorage.setItem(STORAGE_PROFILES_KEY, JSON.stringify(DEFAULT_PROFILES));
+        } catch {}
       }
 
       const savedOverrides = localStorage.getItem(STORAGE_OVERRIDES_KEY);
       if (savedOverrides) {
         const parsedOverrides = JSON.parse(savedOverrides);
         if (Array.isArray(parsedOverrides)) {
-          const namedReconciled = reconcileOverridesWithProfiles(parsedOverrides, loadedProfiles);
+          const mockPersons = new Set([
+            'علی محمدی', 'مهدی رضایی', 'سارا حسینی', 'حمید کریمی', 'امید عباسی',
+            'علی رضایی', 'رضا عظیمی', 'حسین کریمی', 'محمد حسینی'
+          ]);
+          const nonSample = parsedOverrides.filter((o: any) => {
+            if (!o) return false;
+            if (typeof o.id === 'string' && o.id.startsWith('sample-')) return false;
+            if (o.swapPerson && mockPersons.has(o.swapPerson)) return false;
+            if (o.missionDestination?.includes('عسلویه') || o.missionDestination?.includes('سازمان مرکزی') || o.missionOrderNumber === 'M-1404-89') return false;
+            if (o.noteText?.includes('علی محمدی') || o.noteText?.includes('پوشش نفر غایب') || o.noteText?.includes('بازرسی فنی') || o.noteText?.includes('موافقت سرپرست ثبت شد')) return false;
+            if (o.shiftTitle?.includes('علی محمدی') || o.shiftTitle?.includes('عسلویه به تهران')) return false;
+            return true;
+          });
+          const namedReconciled = reconcileOverridesWithProfiles(nonSample, loadedProfiles);
           const reconciled = cleanAndReconcileDayOverrides(namedReconciled, loadedProfiles);
           setDayOverrides(reconciled);
-          if (reconciled !== parsedOverrides) {
-            try {
-              localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(reconciled));
-            } catch {}
-          }
+          try {
+            localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(reconciled));
+          } catch {}
         }
       }
 
       const savedTransitExpenses = localStorage.getItem(STORAGE_TRANSIT_EXPENSES_KEY);
       if (savedTransitExpenses) {
-        setTransitExpenses(JSON.parse(savedTransitExpenses));
+        const parsed = JSON.parse(savedTransitExpenses);
+        const nonSample = Array.isArray(parsed) ? parsed.filter((e: any) => !e.id?.startsWith('te-sample-')) : [];
+        setTransitExpenses(nonSample);
+        try {
+          localStorage.setItem(STORAGE_TRANSIT_EXPENSES_KEY, JSON.stringify(nonSample));
+        } catch {}
+      }
+
+      // Factory reset / clean slate for workshops, staff, and groups (Purge v5)
+      const FACTORY_CLEAN_KEY = 'shiftyar_purge_v5_blank_slate';
+      const isCleaned = localStorage.getItem(FACTORY_CLEAN_KEY) === 'true';
+
+      if (!isCleaned) {
+        localStorage.setItem('shiftyar_workshops_list', JSON.stringify([]));
+        localStorage.setItem('shiftyar_workshop_staff_list', JSON.stringify([]));
+        localStorage.setItem('shiftyar_workshop_overrides_v2', JSON.stringify([]));
+        localStorage.setItem('shiftyar_workshop_overrides_list', JSON.stringify([]));
+        localStorage.removeItem('shiftyar_official_report_stations');
+        localStorage.removeItem('shiftyar_official_report_drivers');
+        localStorage.removeItem('shiftyar_official_report_contacts');
+        localStorage.removeItem('shiftyar_official_report_manual_shifts');
+        localStorage.removeItem('shiftyar_official_report_title');
+        localStorage.removeItem('shiftyar_my_staff_id');
+        localStorage.setItem(FACTORY_CLEAN_KEY, 'true');
+      } else {
+        // Defensive purge of any legacy workshop entries
+        const savedWorkshops = localStorage.getItem('shiftyar_workshops_list');
+        if (savedWorkshops) {
+          try {
+            const parsed = JSON.parse(savedWorkshops);
+            const mockWorkshopIds = new Set(['ws-1', 'ws-2', 'ws-3', 'ws-10', 'ws-production', 'ws-maintenance', 'ws-warehouse']);
+            const cleanedWorkshops = Array.isArray(parsed)
+              ? parsed.filter((w: any) => !mockWorkshopIds.has(w.id) && !w.name?.includes('اصفهان') && !w.name?.includes('ایستگاه ۱'))
+              : [];
+            localStorage.setItem('shiftyar_workshops_list', JSON.stringify(cleanedWorkshops));
+          } catch {}
+        }
+
+        // Defensive purge of any legacy staff entries
+        const savedStaff = localStorage.getItem('shiftyar_workshop_staff_list');
+        if (savedStaff) {
+          try {
+            const parsed = JSON.parse(savedStaff);
+            const mockStaffIds = new Set([
+              'st-1', 'st-2', 'st-3', 'st-4', 'st-5', 'st-6', 'st-7', 'st-8',
+              'st-9', 'st-10', 'st-11', 'st-12', 'st-13', 'st-14', 'st-15', 'st-16',
+              'st-101', 'st-102', 'st-103', 'st-104', 'st-105', 'st-106', 'st-107', 'st-108',
+              'st-201', 'st-202', 'st-203', 'st-204', 'st-301', 'st-302', 'st-303', 'st-304'
+            ]);
+            const mockWorkshopIds = new Set(['ws-1', 'ws-2', 'ws-3', 'ws-10', 'ws-production', 'ws-maintenance', 'ws-warehouse']);
+            const cleanedStaff = Array.isArray(parsed)
+              ? parsed.filter(
+                  (s: any) =>
+                    !mockStaffIds.has(s.id) &&
+                    !mockWorkshopIds.has(s.workshopId) &&
+                    !s.name?.includes('وحید') &&
+                    !s.name?.includes('انارکاوه') &&
+                    !s.name?.includes('انرکاوه') &&
+                    !s.name?.includes('اسکندری') &&
+                    !s.name?.includes('اسکتدری')
+                )
+              : [];
+            localStorage.setItem('shiftyar_workshop_staff_list', JSON.stringify(cleanedStaff));
+          } catch {}
+        }
+
+        // Defensive purge of any legacy workshop overrides
+        const savedWorkshopOverrides = localStorage.getItem('shiftyar_workshop_overrides_v2') || localStorage.getItem('shiftyar_workshop_overrides_list');
+        if (savedWorkshopOverrides) {
+          try {
+            const parsed = JSON.parse(savedWorkshopOverrides);
+            const mockStaffIds = new Set([
+              'st-1', 'st-2', 'st-3', 'st-4', 'st-5', 'st-6', 'st-7', 'st-8',
+              'st-9', 'st-10', 'st-11', 'st-12', 'st-13', 'st-14', 'st-15', 'st-16',
+              'st-101', 'st-102', 'st-103', 'st-104', 'st-105', 'st-106', 'st-107', 'st-108',
+              'st-201', 'st-202', 'st-203', 'st-204', 'st-301', 'st-302', 'st-303', 'st-304'
+            ]);
+            const mockWorkshopIds = new Set(['ws-1', 'ws-2', 'ws-3', 'ws-10', 'ws-production', 'ws-maintenance', 'ws-warehouse']);
+            const cleanedOverrides = Array.isArray(parsed) ? parsed.filter((o: any) => !mockStaffIds.has(o.staffId) && !mockWorkshopIds.has(o.workshopId)) : [];
+            localStorage.setItem('shiftyar_workshop_overrides_v2', JSON.stringify(cleanedOverrides));
+            localStorage.setItem('shiftyar_workshop_overrides_list', JSON.stringify(cleanedOverrides));
+          } catch {}
+        }
       }
 
       const savedRoster = localStorage.getItem(STORAGE_ROSTER_KEY);
       if (savedRoster) {
-        setRosterConfig(JSON.parse(savedRoster));
+        const parsed = JSON.parse(savedRoster);
+        if (parsed?.groups && Array.isArray(parsed.groups)) {
+          let modified = false;
+          parsed.groups = parsed.groups.map((g: any) => {
+            if (Array.isArray(g.members) && g.members.length > 0) {
+              modified = true;
+              return { ...g, members: [] };
+            }
+            return g;
+          });
+          if (modified) {
+            try {
+              localStorage.setItem(STORAGE_ROSTER_KEY, JSON.stringify(parsed));
+            } catch {}
+          }
+        }
+        setRosterConfig(parsed);
+      } else {
+        setRosterConfig(DEFAULT_ROSTER_CONFIG);
       }
 
       const savedSettings = localStorage.getItem(STORAGE_SETTINGS_KEY);
@@ -530,17 +664,16 @@ export default function App() {
     showToast('تمامی اطلاعات با موفقیت بازیابی شدند.');
   };
 
-  // Load sample initial data (Quick patterns, predefined rotational cycles, sample shifts, sample swaps/leaves, transit expenses)
+  // Load sample initial data (Quick patterns, predefined rotational cycles - keeping user data clean and raw)
   const handleLoadSampleData = () => {
     const today = getTodayJalali();
 
-    // 1. Predefined Quick Shift Patterns & Profiles across various Iranian industries
     const sampleProfiles: ShiftProfile[] = [
       {
         id: 'profile-self',
-        name: 'شیفت من (۲ روز ۲ شب ۴ آف)',
-        personName: 'خودم',
-        companyName: 'پتروشیمی زاگرس',
+        name: 'شیفت من',
+        personName: 'شیفت من',
+        companyName: '',
         isSelf: true,
         color: '#10b981',
         startYear: today.year,
@@ -549,257 +682,26 @@ export default function App() {
         patternSteps: PRESET_PATTERN_TEMPLATES[0].steps, // 2D-2N-4OFF
         updatedAt: new Date().toISOString(),
       },
-      {
-        id: 'profile-friend-1',
-        name: 'شیفت علی محمدی (پتروشیمی)',
-        personName: 'علی محمدی',
-        companyName: 'پتروشیمی زاگرس',
-        isSelf: false,
-        color: '#8b5cf6',
-        startYear: today.year,
-        startMonth: 1,
-        startDay: 3, // Offset cycle for partner shift coverage
-        patternSteps: PRESET_PATTERN_TEMPLATES[0].steps, // 2D-2N-4OFF
-        updatedAt: new Date().toISOString(),
-      },
-      {
-        id: 'profile-friend-2',
-        name: 'شیفت مهدی رضایی (۲۴-۴۸)',
-        personName: 'مهدی رضایی',
-        companyName: 'آتش‌نشانی و ایمنی',
-        isSelf: false,
-        color: '#f59e0b',
-        startYear: today.year,
-        startMonth: 1,
-        startDay: 2,
-        patternSteps: PRESET_PATTERN_TEMPLATES[1].steps, // 24/48
-        updatedAt: new Date().toISOString(),
-      },
-      {
-        id: 'profile-friend-3',
-        name: 'شیفت کادر درمان (بیمارستان)',
-        personName: 'سارا حسینی',
-        companyName: 'بیمارستان امام',
-        isSelf: false,
-        color: '#06b6d4',
-        startYear: today.year,
-        startMonth: 1,
-        startDay: 1,
-        patternSteps: PRESET_PATTERN_TEMPLATES.find((t) => t.id === 'HOSPITAL_D_E_N_OFF')?.steps || PRESET_PATTERN_TEMPLATES[0].steps,
-        updatedAt: new Date().toISOString(),
-      },
-      {
-        id: 'profile-friend-4',
-        name: 'شیفت اقماری پارس جنوبی (۱۴-۱۴)',
-        personName: 'حمید کریمی',
-        companyName: 'منطقه ویژه عسلویه',
-        isSelf: false,
-        color: '#10b981',
-        startYear: today.year,
-        startMonth: 1,
-        startDay: 1,
-        patternSteps: PRESET_PATTERN_TEMPLATES.find((t) => t.id === '14D_14OFF')?.steps || PRESET_PATTERN_TEMPLATES[0].steps,
-        updatedAt: new Date().toISOString(),
-      },
-      {
-        id: 'profile-friend-5',
-        name: 'شیفت حراست و نگهبانی (۲۴-۲۴)',
-        personName: 'حسین احمدی',
-        companyName: 'حراست فاز ۱۲',
-        isSelf: false,
-        color: '#ec4899',
-        startYear: today.year,
-        startMonth: 1,
-        startDay: 1,
-        patternSteps: PRESET_PATTERN_TEMPLATES.find((t) => t.id === '24_24')?.steps || PRESET_PATTERN_TEMPLATES[1].steps,
-        updatedAt: new Date().toISOString(),
-      },
     ];
 
-    // 2. Sample Calendar Shifts
-    const sampleShifts: Shift[] = [
-      {
-        id: 'sample-1',
-        title: 'شیفت روزکار (۱۲ ساعته)',
-        type: 'morning',
-        date: new Date().toISOString(),
-        jalaliYear: today.year,
-        jalaliMonth: today.month,
-        jalaliDay: today.day,
-        startTime: '07:00',
-        endTime: '19:00',
-        color: '#10b981',
-        workplace: 'واحد بهره‌برداری پتروشیمی',
-        notes: 'بررسی لاگ‌شیت تجهیزات و تحویل شیفت',
-        status: 'completed',
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      },
-      {
-        id: 'sample-2',
-        title: 'شیفت شب‌کار (۱۲ ساعته)',
-        type: 'night',
-        date: new Date(Date.now() + 86400000).toISOString(),
-        jalaliYear: today.year,
-        jalaliMonth: today.month,
-        jalaliDay: today.day + 1 <= 30 ? today.day + 1 : 1,
-        startTime: '19:00',
-        endTime: '07:00',
-        color: '#1e3a8a',
-        workplace: 'اتاق کنترل مرکزی',
-        notes: 'پایش پارامترهای عملیاتی شیفت شب',
-        status: 'planned',
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      },
-      {
-        id: 'sample-3',
-        title: 'کشیک آماده‌باش (آنکال)',
-        type: 'custom',
-        date: new Date(Date.now() + 86400000 * 3).toISOString(),
-        jalaliYear: today.year,
-        jalaliMonth: today.month,
-        jalaliDay: Math.min(today.day + 3, 28),
-        startTime: '08:00',
-        endTime: '20:00',
-        color: '#eab308',
-        workplace: 'آماده‌باش در منزل / پاسخگویی تلفنی',
-        notes: 'پاسخگویی به حوادث اضطراری احتمالی',
-        status: 'planned',
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      },
-      {
-        id: 'sample-4',
-        title: 'مأموریت اداری و اعزام کاری',
-        type: 'custom',
-        date: new Date(Date.now() + 86400000 * 5).toISOString(),
-        jalaliYear: today.year,
-        jalaliMonth: today.month,
-        jalaliDay: Math.min(today.day + 5, 29),
-        startTime: '08:00',
-        endTime: '16:00',
-        color: '#9f1239',
-        workplace: 'دفتر مرکزی تهران',
-        notes: 'جلسه بازرسی فنی سالیانه و تدوین چک‌لیست ایمنی',
-        status: 'planned',
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      },
-    ];
-
-    // 3. Sample Day Overrides (Sample Swaps, Leaves, Overtime, Missions)
-    const sampleOverrides: DayOverride[] = [
-      {
-        id: 'sample-ovr-1',
-        profileId: 'profile-self',
-        jalaliYear: today.year,
-        jalaliMonth: today.month,
-        jalaliDay: Math.min(Math.max(today.day - 3, 2), 27),
-        type: 'swap',
-        shiftTitle: 'جابجایی (جایگزین علی محمدی)',
-        customColor: '#eab308',
-        startTime: '07:00',
-        endTime: '19:00',
-        noteText: 'تعویض نوبت روز با علی محمدی به دلیل امور اداری',
-        swapPerson: 'علی محمدی',
-        createdAt: new Date().toISOString(),
-      },
-      {
-        id: 'sample-ovr-2',
-        profileId: 'profile-self',
-        jalaliYear: today.year,
-        jalaliMonth: today.month,
-        jalaliDay: Math.min(today.day + 4, 28),
-        type: 'leave',
-        leaveType: 'annual',
-        shiftTitle: 'مرخصی استحقاقی (تایید شده)',
-        customColor: '#ec4899',
-        noteText: 'مرخصی استحقاقی سالیانه - موافقت سرپرست ثبت شد',
-        createdAt: new Date().toISOString(),
-      },
-      {
-        id: 'sample-ovr-3',
-        profileId: 'profile-self',
-        jalaliYear: today.year,
-        jalaliMonth: today.month,
-        jalaliDay: Math.min(today.day + 6, 29),
-        type: 'overtime',
-        overtimeHours: 4,
-        shiftTitle: 'اضافه‌کاری اختیاری (۴ ساعت)',
-        customColor: '#f97316',
-        startTime: '19:00',
-        endTime: '23:00',
-        noteText: 'پوشش نفر غایب شیفت عصر',
-        createdAt: new Date().toISOString(),
-      },
-      {
-        id: 'sample-ovr-4',
-        profileId: 'profile-self',
-        jalaliYear: today.year,
-        jalaliMonth: today.month,
-        jalaliDay: Math.min(today.day + 2, 28),
-        type: 'mission',
-        missionType: 'daily',
-        shiftTitle: 'مأموریت کاری (عسلویه به تهران)',
-        missionDestination: 'سازمان مرکزی',
-        missionOrderNumber: 'M-1404-89',
-        customColor: '#9f1239',
-        startTime: '08:00',
-        endTime: '16:30',
-        noteText: 'حکم مأموریت رسمی بازرسی فنی',
-        createdAt: new Date().toISOString(),
-      },
-    ];
-
-    // 4. Sample Transit & Snapp Expenses
-    const sampleExpenses: TransitExpense[] = [
-      {
-        id: 'sample-exp-1',
-        jalaliYear: today.year,
-        jalaliMonth: today.month,
-        jalaliDay: Math.max(today.day - 1, 1),
-        serviceType: 'snapp',
-        amount: 85000,
-        reason: 'service_missed',
-        origin: 'منزل',
-        destination: 'درب ورودی مجتمع',
-        note: 'سرویس رفت به شیفت به دلیل جا ماندن از مینی‌بوس',
-        createdAt: new Date().toISOString(),
-      },
-      {
-        id: 'sample-exp-2',
-        jalaliYear: today.year,
-        jalaliMonth: today.month,
-        jalaliDay: today.day,
-        serviceType: 'other',
-        amount: 50000,
-        reason: 'no_service',
-        origin: 'مجتمع پتروشیمی',
-        destination: 'میدان مرکزی شهر',
-        note: 'کرایه خطی بازگشت از شیفت شب',
-        createdAt: new Date().toISOString(),
-      },
-    ];
-
-    updateShiftsState(sampleShifts);
+    updateShiftsState([]);
     setProfiles(sampleProfiles);
     try {
       localStorage.setItem(STORAGE_PROFILES_KEY, JSON.stringify(sampleProfiles));
     } catch {}
     setActiveProfileId('profile-self');
 
-    setDayOverrides(sampleOverrides);
+    setDayOverrides([]);
     try {
-      localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(sampleOverrides));
+      localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify([]));
     } catch {}
 
-    setTransitExpenses(sampleExpenses);
+    setTransitExpenses([]);
     try {
-      localStorage.setItem(STORAGE_TRANSIT_EXPENSES_KEY, JSON.stringify(sampleExpenses));
+      localStorage.setItem(STORAGE_TRANSIT_EXPENSES_KEY, JSON.stringify([]));
     } catch {}
 
-    showToast('الگوهای سریع، شیفت‌های نمونه صنایع و جابجایی‌های آزمایشی با موفقیت بارگذاری شدند.');
+    showToast('الگوهای پایه شیفت تنظیم شدند (برنامه در حالت خام و آماده ورود اطلاعات است).');
   };
 
   const loadInitialSampleData = () => {
@@ -812,6 +714,7 @@ export default function App() {
     overrides?: boolean;
     transit?: boolean;
     health?: boolean;
+    workshops?: boolean;
     resetProfiles?: boolean;
   }) => {
     let clearedCount = 0;
@@ -854,6 +757,29 @@ export default function App() {
       } catch (e) {
         console.warn('Error clearing health keys:', e);
       }
+    }
+
+    if (options.workshops) {
+      localStorage.setItem('shiftyar_workshops_list', JSON.stringify([]));
+      localStorage.setItem('shiftyar_workshop_staff_list', JSON.stringify([]));
+      localStorage.setItem('shiftyar_workshop_overrides_v2', JSON.stringify([]));
+      localStorage.setItem('shiftyar_workshop_overrides_list', JSON.stringify([]));
+      localStorage.removeItem('shiftyar_my_staff_id');
+      localStorage.removeItem('shiftyar_official_report_stations');
+      localStorage.removeItem('shiftyar_official_report_drivers');
+      localStorage.removeItem('shiftyar_official_report_contacts');
+      localStorage.removeItem('shiftyar_official_report_manual_shifts');
+      localStorage.removeItem('shiftyar_official_report_title');
+      const cleanRoster = {
+        ...rosterConfig,
+        groups: rosterConfig.groups.map((g) => ({ ...g, members: [], workshopId: 'all' })),
+      };
+      setRosterConfig(cleanRoster);
+      try {
+        localStorage.setItem(STORAGE_ROSTER_KEY, JSON.stringify(cleanRoster));
+      } catch {}
+      window.dispatchEvent(new CustomEvent('shiftyar_data_cleared'));
+      clearedCount++;
     }
 
     if (options.resetProfiles) {
@@ -923,7 +849,29 @@ export default function App() {
     localStorage.removeItem(STORAGE_TRANSIT_EXPENSES_KEY);
     setTransitExpenses([]);
 
-    // 4. Clear user health / sleep / water logs and manual report logs from localStorage
+    // 4. Clear workshops, staff, and workshop overrides completely
+    localStorage.setItem('shiftyar_workshops_list', JSON.stringify([]));
+    localStorage.setItem('shiftyar_workshop_staff_list', JSON.stringify([]));
+    localStorage.setItem('shiftyar_workshop_overrides_v2', JSON.stringify([]));
+    localStorage.setItem('shiftyar_workshop_overrides_list', JSON.stringify([]));
+    localStorage.removeItem('shiftyar_my_staff_id');
+    localStorage.removeItem('shiftyar_official_report_stations');
+    localStorage.removeItem('shiftyar_official_report_drivers');
+    localStorage.removeItem('shiftyar_official_report_contacts');
+    localStorage.removeItem('shiftyar_official_report_manual_shifts');
+    localStorage.removeItem('shiftyar_official_report_title');
+
+    // 5. Reset roster groups to have no members
+    const cleanRoster = {
+      ...rosterConfig,
+      groups: rosterConfig.groups.map((g) => ({ ...g, members: [], workshopId: 'all' })),
+    };
+    setRosterConfig(cleanRoster);
+    try {
+      localStorage.setItem(STORAGE_ROSTER_KEY, JSON.stringify(cleanRoster));
+    } catch {}
+
+    // 6. Clear user health / sleep / water logs and manual report logs from localStorage
     try {
       const keysToRemove: string[] = [];
       for (let i = 0; i < localStorage.length; i++) {
@@ -933,8 +881,9 @@ export default function App() {
           (key.startsWith('shiftyar_sleep_log_') ||
             key.startsWith('shiftyar_water_log_') ||
             key.startsWith('shiftyar_caffeine_log_') ||
-            key.startsWith('shiftyar_official_report_manual_shifts') ||
-            key.startsWith('shiftyar_workshop_overrides'))
+            key.startsWith('shiftyar_nap_') ||
+            key.startsWith('shiftyar_official_report_') ||
+            key.startsWith('shiftyar_workshop_'))
         ) {
           keysToRemove.push(key);
         }
@@ -944,14 +893,17 @@ export default function App() {
       console.warn('Error clearing extra local keys:', e);
     }
 
-    // 5. Preserve quick preset patterns & reset to standard default profiles
+    // 7. Preserve quick preset patterns & reset to standard default profiles
     setProfiles(DEFAULT_PROFILES);
     try {
       localStorage.setItem(STORAGE_PROFILES_KEY, JSON.stringify(DEFAULT_PROFILES));
     } catch {}
     setActiveProfileId('profile-self');
 
-    showToast('اطلاعات ثبت‌شده شما با موفقیت پاکسازی شدند و الگوهای پیش‌فرض برنامه حفظ شدند.');
+    // Notify any active listeners (like RosterTab)
+    window.dispatchEvent(new CustomEvent('shiftyar_data_cleared'));
+
+    showToast('تمامی اطلاعات با موفقیت پاکسازی شدند و برنامه کاملاً خام و آماده استفاده شد.');
   };
 
   const activeProfile = profiles.find((p) => p.id === activeProfileId) || profiles[0];

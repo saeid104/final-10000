@@ -33,6 +33,7 @@ interface SettingsTabProps {
     overrides?: boolean;
     transit?: boolean;
     health?: boolean;
+    workshops?: boolean;
     resetProfiles?: boolean;
   }) => void;
   onOpenUserGuide: () => void;
@@ -70,6 +71,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     overrides: true,
     transit: true,
     health: true,
+    workshops: true,
     resetProfiles: true,
   });
 
@@ -520,10 +522,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 <span className="w-2 h-2 rounded-full bg-teal-500 shrink-0" />
                 <span><strong>اقماری پارس جنوبی و عسلویه:</strong> ۱۴ روز کار و ۱۴ روز استراحت</span>
               </div>
-              <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
-                <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
-                <span><strong>سوابق کاری آزمایشی:</strong> جابجایی تایید شده، مرخصی، مأموریت کاری اداری و اسنپ</span>
-              </div>
             </div>
 
             <div className="flex items-center justify-end gap-2">
@@ -599,6 +597,16 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   type="checkbox"
                   checked={clearSelection.health}
                   onChange={(e) => setClearSelection((prev) => ({ ...prev, health: e.target.checked }))}
+                  className="rounded text-rose-600 focus:ring-rose-500 w-4 h-4 cursor-pointer"
+                />
+              </label>
+
+              <label className="flex items-center justify-between p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+                <span className="font-bold text-slate-800 dark:text-slate-200">کارگاه‌ها، پرسنل کارگاهی و اعضای گروه‌های نوبت‌کاری</span>
+                <input
+                  type="checkbox"
+                  checked={clearSelection.workshops}
+                  onChange={(e) => setClearSelection((prev) => ({ ...prev, workshops: e.target.checked }))}
                   className="rounded text-rose-600 focus:ring-rose-500 w-4 h-4 cursor-pointer"
                 />
               </label>

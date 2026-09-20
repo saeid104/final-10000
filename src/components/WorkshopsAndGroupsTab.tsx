@@ -1268,7 +1268,7 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
                   type="text"
                   value={workshopNameInput}
                   onChange={(e) => setWorkshopNameInput(e.target.value)}
-                  placeholder="مثال: کارگاه شماره ۱ (واحد فرآیند و تولید) یا ایستگاه اصفهان ۱"
+                  placeholder="مثال: کارگاه شماره ۱ (واحد فرآیند و تولید)"
                   className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-bold"
                 />
               </div>

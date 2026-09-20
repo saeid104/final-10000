@@ -7,40 +7,7 @@ import {
   toPersianDigits,
 } from './jalali';
 
-export const DEFAULT_WORKSHOPS: Workshop[] = [
-  {
-    id: 'ws-1',
-    name: 'ایستگاه و کارگاه شماره ۱ (واحد فرآیند و تولید)',
-    description: 'خطوط اصلی تولید و بهره‌برداری پیوسته',
-    managerName: 'مهندس رضایی',
-    color: '#2563eb',
-    defaultPatternId: '2D_2N_4OFF',
-  },
-  {
-    id: 'ws-2',
-    name: 'ایستگاه و کارگاه شماره ۲ (تعمیرات و نگهداری مکانیک و برق)',
-    description: 'تعمیرات دوره‌ای، مکانیک، ابزار دقیق و برقی',
-    managerName: 'مهندس حسینی',
-    color: '#059669',
-    defaultPatternId: 'DAY_ONLY',
-  },
-  {
-    id: 'ws-10',
-    name: 'ایستگاه شماره ۱۰ (انبار و تدارکات قطعات)',
-    description: 'مدیریت موجودی، توزیع قطعات یدکی و لجستیک',
-    managerName: 'مهندس اکبری',
-    color: '#d97706',
-    defaultPatternId: '1D_1N_2OFF',
-  },
-  {
-    id: 'ws-3',
-    name: 'ایستگاه شماره ۳ (کنترل کیفیت و آزمایشگاه)',
-    description: 'پایش مستمر کیفیت، بازرسی و آزمایشگاه متالورژی',
-    managerName: 'دکتر شادمان',
-    color: '#7c3aed',
-    defaultPatternId: '12_24_12_48',
-  },
-];
+export const DEFAULT_WORKSHOPS: Workshop[] = [];
 
 const STORAGE_CUSTOM_PATTERNS_KEY = 'shiftyar_custom_shift_patterns';
 
@@ -315,7 +282,7 @@ export const DEFAULT_GROUPS: ShiftGroup[] = [
     id: 'group-a',
     name: 'گروه الف (A)',
     color: '#2563eb', // Blue
-    members: ['علی رضایی', 'رضا عظیمی', 'حسین کریمی'],
+    members: [],
     patternOffset: 0,
     workshopId: 'all',
     patternId: '2D_2N_4OFF',
@@ -324,7 +291,7 @@ export const DEFAULT_GROUPS: ShiftGroup[] = [
     id: 'group-b',
     name: 'گروه ب (B)',
     color: '#0d9488', // Teal
-    members: ['مهدی احمدی', 'سعید اسکندری', 'محمد حسینی'],
+    members: [],
     patternOffset: 6,
     workshopId: 'all',
     patternId: '2D_2N_4OFF',
@@ -333,7 +300,7 @@ export const DEFAULT_GROUPS: ShiftGroup[] = [
     id: 'group-c',
     name: 'گروه ج (C)',
     color: '#d97706', // Amber
-    members: ['امیر موسوی', 'وحید رحمانی', 'صادق مرادی'],
+    members: [],
     patternOffset: 4,
     workshopId: 'all',
     patternId: '2D_2N_4OFF',
@@ -342,7 +309,7 @@ export const DEFAULT_GROUPS: ShiftGroup[] = [
     id: 'group-d',
     name: 'گروه د (D)',
     color: '#7c3aed', // Purple
-    members: ['پیمان کاظمی', 'جواد ابراهیمی', 'فرزاد شریفی'],
+    members: [],
     patternOffset: 2,
     workshopId: 'all',
     patternId: '2D_2N_4OFF',

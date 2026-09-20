@@ -86,8 +86,8 @@ export interface ShiftPatternStep {
 
 export interface ShiftProfile {
   id: string;
-  name: string; // e.g. "شیفت سعید اسکندری"
-  personName: string; // "سعید اسکندری"
+  name: string; // e.g. "شیفت من"
+  personName: string; // "شیفت من"
   companyName: string; // e.g. "شرکت نفت / پتروشیمی"
   workshop?: string; // کارگاه یا واحد مثلاً "کارگاه مونتاژ"، "کارگاه پتروشیمی"، "واحد بهره‌برداری"
   isSelf: boolean;

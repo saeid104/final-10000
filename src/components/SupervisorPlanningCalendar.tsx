@@ -66,55 +66,11 @@ interface SupervisorPlanningCalendarProps {
   rosterConfig?: GroupRosterConfig;
 }
 
-// Initial seed workshops for new users
-const DEFAULT_WORKSHOPS: Workshop[] = [
-  {
-    id: 'ws-production',
-    name: 'کارگاه شماره ۱ (واحد فرآیند و تولید)',
-    description: 'خطوط اصلی تولید و بهره‌برداری پیوسته',
-    managerName: 'مهندس رضایی',
-    color: '#2563eb', // Blue
-  },
-  {
-    id: 'ws-maintenance',
-    name: 'کارگاه شماره ۲ (تعمیرات و نگهداری مکانیک و برق)',
-    description: 'تعمیرات دوره‌ای، مکانیک، ابزار دقیق و برقی',
-    managerName: 'مهندس حسینی',
-    color: '#059669', // Emerald
-  },
-  {
-    id: 'ws-warehouse',
-    name: 'کارگاه شماره ۳ (انبار، بسته‌بندی و لجستیک)',
-    description: 'تامین قطعات، تحویل مواد اولیه و ارسال محصول',
-    managerName: 'آقای شریفی',
-    color: '#d97706', // Amber
-  },
-];
+// Initial seed workshops for new users (empty for clean startup)
+const DEFAULT_WORKSHOPS: Workshop[] = [];
 
-// Initial seed workshop personnel (explicitly workshop staff, not personal friend profiles!)
-const DEFAULT_WORKSHOP_STAFF: WorkshopStaffMember[] = [
-  // Workshop 1 (Production)
-  { id: 'st-101', workshopId: 'ws-production', name: 'علیرضا رستمی', role: 'سرشیفت تولید', groupId: 'group-a', phone: '09121110001' },
-  { id: 'st-102', workshopId: 'ws-production', name: 'محمد علیزاده', role: 'اپراتور ارشد', groupId: 'group-a', phone: '09121110002' },
-  { id: 'st-103', workshopId: 'ws-production', name: 'مهدی حسینی', role: 'اپراتور فرآیند', groupId: 'group-b', phone: '09121110003' },
-  { id: 'st-104', workshopId: 'ws-production', name: 'کامران امیری', role: 'کمک‌اپراتور', groupId: 'group-b', phone: '09121110004' },
-  { id: 'st-105', workshopId: 'ws-production', name: 'رضا کریمی', role: 'سرشیفت تولید', groupId: 'group-c', phone: '09121110005' },
-  { id: 'st-106', workshopId: 'ws-production', name: 'بابک صادقی', role: 'اپراتور ارشد', groupId: 'group-c', phone: '09121110006' },
-  { id: 'st-107', workshopId: 'ws-production', name: 'علی رحمانی', role: 'اپراتور فرآیند', groupId: 'group-d', phone: '09121110007' },
-  { id: 'st-108', workshopId: 'ws-production', name: 'نوید مرادی', role: 'کمک‌اپراتور', groupId: 'group-d', phone: '09121110008' },
-
-  // Workshop 2 (Maintenance)
-  { id: 'st-201', workshopId: 'ws-maintenance', name: 'بهروز اسدی', role: 'سرشیفت مکانیک', groupId: 'group-a', phone: '09132220001' },
-  { id: 'st-202', workshopId: 'ws-maintenance', name: 'فرشاد احمدی', role: 'تکنسین برق', groupId: 'group-b', phone: '09132220002' },
-  { id: 'st-203', workshopId: 'ws-maintenance', name: 'سعید طاهری', role: 'تکنسین ابزاردقیق', groupId: 'group-c', phone: '09132220003' },
-  { id: 'st-204', workshopId: 'ws-maintenance', name: 'مسعود شریفی', role: 'تکنسین هیدرولیک', groupId: 'group-d', phone: '09132220004' },
-
-  // Workshop 3 (Warehouse)
-  { id: 'st-301', workshopId: 'ws-warehouse', name: 'پیمان یوسفی', role: 'انباردار نوبت‌کار', groupId: 'group-a', phone: '09143330001' },
-  { id: 'st-302', workshopId: 'ws-warehouse', name: 'امیر قاسمی', role: 'راننده لیفتراک', groupId: 'group-b', phone: '09143330002' },
-  { id: 'st-303', workshopId: 'ws-warehouse', name: 'صادق معتمدی', role: 'انباردار نوبت‌کار', groupId: 'group-c', phone: '09143330003' },
-  { id: 'st-304', workshopId: 'ws-warehouse', name: 'جواد رفیعی', role: 'راننده لیفتراک', groupId: 'group-d', phone: '09143330004' },
-];
+// Initial seed workshop personnel (empty for clean startup)
+const DEFAULT_WORKSHOP_STAFF: WorkshopStaffMember[] = [];
 
 export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProps> = ({
   rosterConfig = DEFAULT_ROSTER_CONFIG,
@@ -127,21 +83,50 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
   const [workshops, setWorkshops] = useState<Workshop[]>(() => {
     try {
       const saved = localStorage.getItem('shiftyar_workshops_list');
-      return saved ? JSON.parse(saved) : DEFAULT_WORKSHOPS;
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        const mockIds = new Set(['ws-1', 'ws-2', 'ws-3', 'ws-10', 'ws-production', 'ws-maintenance', 'ws-warehouse']);
+        return Array.isArray(parsed)
+          ? parsed.filter((w: any) => !mockIds.has(w.id) && !w.name?.includes('اصفهان') && !w.name?.includes('ایستگاه ۱'))
+          : [];
+      }
+      return DEFAULT_WORKSHOPS;
     } catch {
       return DEFAULT_WORKSHOPS;
     }
   });
 
   const [selectedWorkshopId, setSelectedWorkshopId] = useState<string>(() => {
-    return workshops[0]?.id || 'ws-production';
+    return workshops[0]?.id || '';
   });
 
   // 2. Workshop Staff Members (Decoupled from personal profiles!)
   const [staffList, setStaffList] = useState<WorkshopStaffMember[]>(() => {
     try {
       const saved = localStorage.getItem('shiftyar_workshop_staff_list');
-      return saved ? JSON.parse(saved) : DEFAULT_WORKSHOP_STAFF;
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        const mockStaffIds = new Set([
+          'st-1', 'st-2', 'st-3', 'st-4', 'st-5', 'st-6', 'st-7', 'st-8',
+          'st-9', 'st-10', 'st-11', 'st-12', 'st-13', 'st-14', 'st-15', 'st-16',
+          'st-101', 'st-102', 'st-103', 'st-104', 'st-105', 'st-106', 'st-107', 'st-108',
+          'st-201', 'st-202', 'st-203', 'st-204', 'st-301', 'st-302', 'st-303', 'st-304'
+        ]);
+        const mockWorkshopIds = new Set(['ws-1', 'ws-2', 'ws-3', 'ws-10', 'ws-production', 'ws-maintenance', 'ws-warehouse']);
+        return Array.isArray(parsed)
+          ? parsed.filter(
+              (s: any) =>
+                !mockStaffIds.has(s.id) &&
+                !mockWorkshopIds.has(s.workshopId) &&
+                !s.name?.includes('وحید') &&
+                !s.name?.includes('انارکاوه') &&
+                !s.name?.includes('انرکاوه') &&
+                !s.name?.includes('اسکندری') &&
+                !s.name?.includes('اسکتدری')
+            )
+          : [];
+      }
+      return DEFAULT_WORKSHOP_STAFF;
     } catch {
       return DEFAULT_WORKSHOP_STAFF;
     }
@@ -154,7 +139,15 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
-          return cleanAndReconcileWorkshopOverrides(parsed);
+          const mockStaffIds = new Set([
+            'st-1', 'st-2', 'st-3', 'st-4', 'st-5', 'st-6', 'st-7', 'st-8',
+            'st-9', 'st-10', 'st-11', 'st-12', 'st-13', 'st-14', 'st-15', 'st-16',
+            'st-101', 'st-102', 'st-103', 'st-104', 'st-105', 'st-106', 'st-107', 'st-108',
+            'st-201', 'st-202', 'st-203', 'st-204', 'st-301', 'st-302', 'st-303', 'st-304'
+          ]);
+          const mockWorkshopIds = new Set(['ws-1', 'ws-2', 'ws-3', 'ws-10', 'ws-production', 'ws-maintenance', 'ws-warehouse']);
+          const cleaned = parsed.filter((o: any) => !mockStaffIds.has(o.staffId) && !mockWorkshopIds.has(o.workshopId));
+          return cleanAndReconcileWorkshopOverrides(cleaned);
         }
       }
       return [];
@@ -768,7 +761,7 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
               }`}
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />
-              <span>فرم گزارش رسمی ماه (طرح اصفهان)</span>
+              <span>فرم گزارش رسمی ماه (طرح استاندارد اداری)</span>
             </button>
             <button
               onClick={() => setActiveViewTab('staff')}
@@ -1116,9 +1109,9 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
                       setSelectedMonth(5); // Mordad 1405
                     }}
                     className="px-2.5 py-1 rounded-xl text-[11px] font-black bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-300 hover:bg-amber-200 transition cursor-pointer"
-                    title="ماه مطابق فرم عکس سند مجتمع اصفهان"
+                    title="مشاهده مرداد ۱۴۰۵"
                   >
-                    مرداد ۱۴۰۵ (عکس شرکت)
+                    مرداد ۱۴۰۵
                   </button>
                   <button
                     onClick={handleNextMonth}

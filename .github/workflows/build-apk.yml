@@ -37,6 +37,13 @@ jobs:
           if [ ! -d "android" ]; then
             npx cap add android
           fi
+          # Ensure gradlew and gradle-wrapper.jar exist even if ignored or missed in git
+          if [ ! -f "android/gradlew" ] || [ ! -f "android/gradle/wrapper/gradle-wrapper.jar" ]; then
+            cd android
+            tar -zxvf /home/runner/work/_actions/../../node_modules/@capacitor/cli/assets/android-template.tar.gz gradlew gradlew.bat gradle/wrapper/gradle-wrapper.jar 2>/dev/null || \
+            tar -zxvf $(node -e "console.log(require('path').dirname(require.resolve('@capacitor/cli/package.json')) + '/assets/android-template.tar.gz')") gradlew gradlew.bat gradle/wrapper/gradle-wrapper.jar 2>/dev/null || true
+            cd ..
+          fi
           npx cap sync android
 
       - name: 7. Configure Android Keystore

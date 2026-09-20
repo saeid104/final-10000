@@ -31,48 +31,23 @@ jobs:
       - name: 5. Build Web Production Files
         run: npm run build
 
-      - name: 6. Setup Capacitor Native Android Project
+      - name: 6. Sync Capacitor Native Android Project
         run: |
-          npm install --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android @capacitor/app @capacitor/haptics @capacitor/status-bar
-          rm -rf android capacitor.config.ts capacitor.config.json capacitor.config.js
-          npx cap init "شیفت‌یار" "ir.shiftyar.app" --web-dir dist
-          npx cap add android
+          npm install --legacy-peer-deps @capacitor/core@6.2.0 @capacitor/cli@6.2.0 @capacitor/android@6.2.0 @capacitor/app@6.0.2 @capacitor/haptics@6.0.2 @capacitor/status-bar@6.0.2
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
           npx cap sync android
 
-      - name: 7. Configure Android Keystore & Gradle Build
+      - name: 7. Configure Android Keystore
         run: |
-          # ساخت کی‌استور معتبر و ثابت برای انتشار در بازار و مایکت
-          keytool -genkey -v -keystore android/app/shiftyar-release.keystore \
-            -alias shiftyar_key -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=ShiftYar, OU=App, O=ShiftYarDev, L=Tehran, ST=Tehran, C=IR" \
-            -storepass shiftyar123456 -keypass shiftyar123456
-
-          # تنظیم دقیق و اصولی امضای دیجیتال و نسخه برنامه در فایل build.gradle بدون تداخل
-          node -e "
-          const fs = require('fs');
-          let gradle = fs.readFileSync('android/app/build.gradle', 'utf8');
-
-          const signingBlock = \`
-              signingConfigs {
-                  releaseSign {
-                      storeFile file('shiftyar-release.keystore')
-                      storePassword 'shiftyar123456'
-                      keyAlias 'shiftyar_key'
-                      keyPassword 'shiftyar123456'
-                  }
-              }
-          \`;
-
-          gradle = gradle.replace(/android\s*\{/, 'android {' + signingBlock);
-          gradle = gradle.replace(/buildTypes\s*\{\s*release\s*\{/, 'buildTypes {\n        release {\n            signingConfig signingConfigs.releaseSign');
-
-          const runNum = process.env.GITHUB_RUN_NUMBER || '100';
-          gradle = gradle.replace(/versionCode\s+\d+/, 'versionCode ' + runNum);
-          gradle = gradle.replace(/versionName\s+\"[^\"]+\"/, 'versionName \"2.1.' + runNum + '\"');
-
-          fs.writeFileSync('android/app/build.gradle', gradle);
-          console.log('Successfully injected release signing configuration into android/app/build.gradle');
-          "
+          # ساخت کی‌استور معتبر و دائمی برای انتشار در بازار و مایکت (در صورت عدم وجود)
+          if [ ! -f "android/app/shiftyar-release.keystore" ]; then
+            keytool -genkeypair -v -keystore android/app/shiftyar-release.keystore \
+              -alias shiftyar_key -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=ShiftYar, OU=App, O=ShiftYarDev, L=Tehran, ST=Tehran, C=IR" \
+              -storepass shiftyar123456 -keypass shiftyar123456
+          fi
 
       - name: 8. Build Android APK and AAB
         run: |

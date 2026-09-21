@@ -368,7 +368,7 @@ export const SupervisorPlanningCalendar: React.FC<SupervisorPlanningCalendarProp
 
     // Default scheduled shift from their shift group in rosterConfig
     const group = rosterConfig.groups.find((g) => g.id === staff.groupId) || rosterConfig.groups[0];
-    const scheduledKind = getGroupShiftForDate(rosterConfig, group, targetDate);
+    const scheduledKind = group ? getGroupShiftForDate(rosterConfig, group, targetDate) : 'OFF';
     const meta = getShiftKindMeta(scheduledKind, rosterConfig);
 
     return {

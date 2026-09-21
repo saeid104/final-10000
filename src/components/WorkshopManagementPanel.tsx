@@ -39,15 +39,16 @@ import {
   GroupShiftKind,
   CustomShiftPattern,
 } from '../types';
-import { toPersianDigits, MONTH_NAMES_FA } from '../utils/jalali';
+import { toPersianDigits, toEnglishDigits, MONTH_NAMES_FA } from '../utils/jalali';
 import {
   getAllShiftPatterns,
   getShiftKindMeta,
   saveCustomShiftPattern,
   deleteCustomShiftPattern,
-  DEFAULT_WORKSHOPS,
 } from '../utils/rosterCalculator';
 import { IranMobileInput, validateIranMobile } from './IranMobileInput';
+import { getLicenseInfo, FREE_LIMITS, LicenseInfo } from '../utils/licenseManager';
+import { VipUpgradeModal } from './VipUpgradeModal';
 
 interface WorkshopManagementPanelProps {
   workshops: Workshop[];
@@ -109,6 +110,11 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
     onConfirm: () => void;
   } | null>(null);
 
+  // VIP License state & modal
+  const [licenseInfo, setLicenseInfo] = useState<LicenseInfo>(getLicenseInfo());
+  const [isVipUpgradeOpen, setIsVipUpgradeOpen] = useState(false);
+  const [vipReason, setVipReason] = useState<string>('');
+
   // ----------------------------------------------------
   // INLINE QUICK-ADD STAFF PER GROUP
   // ----------------------------------------------------
@@ -130,6 +136,12 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
     const input = quickStaffInputs[groupId];
     if (!input || !input.name.trim()) {
       showToast('لطفاً نام پرسنل را وارد کنید.');
+      return;
+    }
+
+    if (licenseInfo.tier !== 'pro' && staffList.length >= FREE_LIMITS.maxStaff) {
+      setVipReason(`در نسخه پایه حداکثر ${toPersianDigits(FREE_LIMITS.maxStaff)} پرسنل پشتیبانی می‌شود. برای افزودن پرسنل نامحدود، ارتقا به نسخه طلایی از کافه‌بازار لازم است.`);
+      setIsVipUpgradeOpen(true);
       return;
     }
 
@@ -167,6 +179,11 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
       setWsDesc(ws.description || '');
       setWsColor(ws.color || '#2563eb');
     } else {
+      if (licenseInfo.tier !== 'pro' && workshops.length >= FREE_LIMITS.maxWorkshops) {
+        setVipReason(`در نسخه رایگان حداکثر ${toPersianDigits(FREE_LIMITS.maxWorkshops)} کارگاه قابل تعریف است. برای ایجاد کارگاه‌ها و ایستگاه‌های نامحدود، ارتقا از طریق کافه‌بازار لازم است.`);
+        setIsVipUpgradeOpen(true);
+        return;
+      }
       setEditingWorkshop(null);
       setWsName('');
       setWsManager('');
@@ -250,12 +267,6 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
     });
   };
 
-  const handleRestoreDefaultWorkshops = () => {
-    DEFAULT_WORKSHOPS.forEach((w) => onSaveWorkshop(w));
-    setSelectedWorkshopId(DEFAULT_WORKSHOPS[0]?.id || '');
-    showToast('کارگاه‌های نمونه استاندارد با موفقیت بارگذاری شدند.');
-  };
-
   // ----------------------------------------------------
   // GROUP MODAL (Add / Edit)
   // ----------------------------------------------------
@@ -264,8 +275,9 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
   const [grpName, setGrpName] = useState('');
   const [grpColor, setGrpColor] = useState('#2563eb');
   const [grpOffset, setGrpOffset] = useState<number>(0);
+  const [grpOffsetStr, setGrpOffsetStr] = useState<string>('0');
   const [grpWorkshopId, setGrpWorkshopId] = useState<string>('all');
-  const [grpStartMode, setGrpStartMode] = useState<'calendar' | 'offset'>('calendar');
+  const [grpStartMode, setGrpStartMode] = useState<'calendar' | 'offset'>('offset');
   const [grpStartYear, setGrpStartYear] = useState<number>(1404);
   const [grpStartMonth, setGrpStartMonth] = useState<number>(1);
   const [grpStartDay, setGrpStartDay] = useState<number>(1);
@@ -276,7 +288,9 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
       setEditingGroup(group);
       setGrpName(group.name);
       setGrpColor(group.color || '#2563eb');
-      setGrpOffset(group.startOffsetDays !== undefined ? group.startOffsetDays : (group.patternOffset || 0));
+      const offsetVal = group.startOffsetDays !== undefined ? group.startOffsetDays : (group.patternOffset || 0);
+      setGrpOffset(offsetVal);
+      setGrpOffsetStr(String(offsetVal));
       setGrpWorkshopId(group.workshopId || 'all');
       if (group.startDate) {
         setGrpStartMode('calendar');
@@ -285,7 +299,7 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
         setGrpStartDay(group.startDate.day || 1);
         setGrpStartShiftKind(group.startShiftKind || 'DAY_12H');
       } else {
-        setGrpStartMode('calendar');
+        setGrpStartMode('offset');
         setGrpStartYear(1404);
         setGrpStartMonth(1);
         setGrpStartDay(1);
@@ -296,8 +310,9 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
       setGrpName('');
       setGrpColor(PRESET_COLORS[rosterConfig.groups.length % PRESET_COLORS.length]);
       setGrpOffset(0);
+      setGrpOffsetStr('0');
       setGrpWorkshopId('all');
-      setGrpStartMode('calendar');
+      setGrpStartMode('offset');
       setGrpStartYear(1404);
       setGrpStartMonth(1);
       setGrpStartDay(1);
@@ -313,6 +328,8 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
       return;
     }
 
+    const safeOffset = Math.max(0, isNaN(grpOffset) ? 0 : grpOffset);
+
     const startDateObj = grpStartMode === 'calendar'
       ? { year: grpStartYear, month: grpStartMonth, day: grpStartDay }
       : undefined;
@@ -325,8 +342,8 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
             name: grpName.trim(),
             color: grpColor,
             workshopId: grpWorkshopId === 'all' ? undefined : grpWorkshopId,
-            startOffsetDays: grpOffset,
-            patternOffset: grpOffset,
+            startOffsetDays: safeOffset,
+            patternOffset: safeOffset,
             startDate: startDateObj,
             startShiftKind: grpStartMode === 'calendar' ? grpStartShiftKind : undefined,
           };
@@ -347,8 +364,8 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
         members: [],
         workshopId: grpWorkshopId === 'all' ? undefined : grpWorkshopId,
         patternId: '2D_2N_4OFF',
-        patternOffset: grpOffset,
-        startOffsetDays: grpOffset,
+        patternOffset: safeOffset,
+        startOffsetDays: safeOffset,
         startDate: startDateObj,
         startShiftKind: grpStartMode === 'calendar' ? grpStartShiftKind : undefined,
       };
@@ -752,7 +769,7 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
               هیچ کارگاهی در سیستم وجود ندارد
             </h4>
             <p className="text-xs font-bold text-slate-500 max-w-md mx-auto">
-              تمام کارگاه‌ها حذف شده‌اند. می‌توانید کارگاه‌های اختصاصی خود را تعریف کنید یا کارگاه‌های نمونه استاندارد را بارگذاری نمایید.
+              تمام کارگاه‌ها حذف شده‌اند. برای شروع، کارگاه کاری مورد نظر خود را تعریف کنید.
             </p>
             <div className="flex items-center justify-center gap-2 flex-wrap pt-2">
               <button
@@ -762,13 +779,6 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
               >
                 <Plus className="w-4 h-4" />
                 <span>+ تعریف اولین کارگاه</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleRestoreDefaultWorkshops}
-                className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold transition cursor-pointer"
-              >
-                بارگذاری کارگاه‌های نمونه استاندارد
               </button>
             </div>
           </div>
@@ -1846,20 +1856,89 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
                     </div>
                   </div>
                 ) : (
-                  <div>
-                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      آفست چرخه شیفت (تعداد روزها):
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={30}
-                      value={grpOffset}
-                      onChange={(e) => setGrpOffset(Number(e.target.value))}
-                      className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 font-bold"
-                    />
-                    <span className="text-[10px] text-slate-500 mt-1 block">
-                      جهت همپوشانی و گردش بین گروه‌ها (مثلاً گروه الف: ۰، گروه ب: ۶، گروه ج: ۴، گروه د: ۲)
+                  <div className="space-y-2.5 pt-1">
+                    <div className="flex items-center justify-between">
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                        آفست چرخه شیفت (تعداد روزها):
+                      </label>
+                      <span className="text-xs font-black text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 px-2 py-0.5 rounded-lg border border-blue-200 dark:border-blue-900">
+                        {toPersianDigits(grpOffset)} روز
+                      </span>
+                    </div>
+
+                    {/* Quick presets for standard rotating patterns */}
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        { label: '۰ روز (گروه الف)', val: 0 },
+                        { label: '۲ روز (گروه د)', val: 2 },
+                        { label: '۴ روز (گروه ج)', val: 4 },
+                        { label: '۶ روز (گروه ب)', val: 6 },
+                      ].map((preset) => (
+                        <button
+                          key={preset.val}
+                          type="button"
+                          onClick={() => {
+                            setGrpOffset(preset.val);
+                            setGrpOffsetStr(String(preset.val));
+                          }}
+                          className={`px-2.5 py-1 text-xs font-bold rounded-lg border transition cursor-pointer ${
+                            grpOffset === preset.val
+                              ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                              : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = Math.max(0, grpOffset - 1);
+                          setGrpOffset(next);
+                          setGrpOffsetStr(String(next));
+                        }}
+                        className="w-10 h-10 flex items-center justify-center rounded-xl bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 font-black text-lg border border-slate-300 dark:border-slate-700 cursor-pointer shadow-xs active:scale-95 transition"
+                        title="کاهش یک روز"
+                      >
+                        -
+                      </button>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        dir="ltr"
+                        value={grpOffsetStr}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          const english = toEnglishDigits(raw).replace(/[^0-9]/g, '');
+                          setGrpOffsetStr(english);
+                          const parsed = parseInt(english, 10);
+                          setGrpOffset(isNaN(parsed) ? 0 : Math.min(60, parsed));
+                        }}
+                        onBlur={() => {
+                          setGrpOffsetStr(String(grpOffset));
+                        }}
+                        placeholder="0"
+                        className="flex-1 p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 font-black text-center text-base text-slate-800 dark:text-white"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = Math.min(60, grpOffset + 1);
+                          setGrpOffset(next);
+                          setGrpOffsetStr(String(next));
+                        }}
+                        className="w-10 h-10 flex items-center justify-center rounded-xl bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 font-black text-lg border border-slate-300 dark:border-slate-700 cursor-pointer shadow-xs active:scale-95 transition"
+                        title="افزایش یک روز"
+                      >
+                        +
+                      </button>
+                    </div>
+
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block leading-relaxed">
+                      جهت همپوشانی و گردش بین ۴ گروه (مثلاً گروه اول: ۰، گروه دوم: ۶، گروه سوم: ۴، گروه چهارم: ۲)
                     </span>
                   </div>
                 )}
@@ -2060,6 +2139,14 @@ export const WorkshopManagementPanel: React.FC<WorkshopManagementPanelProps> = (
           </div>
         </div>
       )}
+
+      {/* Bazaar VIP Upgrade Modal */}
+      <VipUpgradeModal
+        isOpen={isVipUpgradeOpen}
+        onClose={() => setIsVipUpgradeOpen(false)}
+        reasonMessage={vipReason}
+        onLicenseChanged={() => setLicenseInfo(getLicenseInfo())}
+      />
     </div>
   );
 };

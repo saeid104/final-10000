@@ -277,44 +277,7 @@ export const PRESET_PATTERNS: Record<
   },
 };
 
-export const DEFAULT_GROUPS: ShiftGroup[] = [
-  {
-    id: 'group-a',
-    name: 'گروه الف (A)',
-    color: '#2563eb', // Blue
-    members: [],
-    patternOffset: 0,
-    workshopId: 'all',
-    patternId: '2D_2N_4OFF',
-  },
-  {
-    id: 'group-b',
-    name: 'گروه ب (B)',
-    color: '#0d9488', // Teal
-    members: [],
-    patternOffset: 6,
-    workshopId: 'all',
-    patternId: '2D_2N_4OFF',
-  },
-  {
-    id: 'group-c',
-    name: 'گروه ج (C)',
-    color: '#d97706', // Amber
-    members: [],
-    patternOffset: 4,
-    workshopId: 'all',
-    patternId: '2D_2N_4OFF',
-  },
-  {
-    id: 'group-d',
-    name: 'گروه د (D)',
-    color: '#7c3aed', // Purple
-    members: [],
-    patternOffset: 2,
-    workshopId: 'all',
-    patternId: '2D_2N_4OFF',
-  },
-];
+export const DEFAULT_GROUPS: ShiftGroup[] = [];
 
 export const DEFAULT_ROSTER_CONFIG: GroupRosterConfig = {
   patternId: '2D_2N_4OFF',
@@ -354,9 +317,13 @@ export function getGroupShiftForDate(
     patternId?: string;
     startDate?: { year: number; month: number; day: number };
     startShiftKind?: GroupShiftKind;
-  },
+  } | undefined | null,
   targetDate: JalaliDateObj
 ): GroupShiftKind {
+  if (!group || !group.id) {
+    return 'OFF';
+  }
+
   const normTargetDate: JalaliDateObj = {
     year: Math.floor(Number(targetDate.year)),
     month: Math.floor(Number(targetDate.month)),
@@ -364,7 +331,7 @@ export function getGroupShiftForDate(
   };
 
   const dateKey = `${normTargetDate.year}-${String(normTargetDate.month).padStart(2, '0')}-${String(normTargetDate.day).padStart(2, '0')}_${group.id}`;
-  if (config.overrides && config.overrides[dateKey]) {
+  if (config?.overrides && config.overrides[dateKey]) {
     return config.overrides[dateKey];
   }
 
@@ -400,6 +367,7 @@ export function getGroupShiftForDate(
       day: Math.floor(Number(group.startDate.day)),
     };
     const daysDiff = getJalaliDaysDiff(normStartDate, normTargetDate);
+    if (isNaN(daysDiff)) return 'OFF';
     
     // Find initial starting shift index in pattern sequence if startShiftKind is selected
     let startIdx = 0;
@@ -408,30 +376,35 @@ export function getGroupShiftForDate(
       if (foundIdx >= 0) startIdx = foundIdx;
     } else if (group.startDayInCycle && group.startDayInCycle >= 1) {
       startIdx = (Math.floor(Number(group.startDayInCycle)) - 1) % cycleLen;
+    } else if (group.startOffsetDays !== undefined || group.patternOffset !== undefined) {
+      const rawOff = group.startOffsetDays !== undefined ? Number(group.startOffsetDays) : Number(group.patternOffset || 0);
+      startIdx = isNaN(rawOff) ? 0 : Math.floor(rawOff);
     }
 
     const rawIdx = (daysDiff + startIdx) % cycleLen;
-    const normalizedIdx = (rawIdx + cycleLen) % cycleLen;
+    const normalizedIdx = ((rawIdx % cycleLen) + cycleLen) % cycleLen;
     return seq[normalizedIdx] || 'OFF';
   }
 
   // Fallback to global base date with offset
   const baseDate: JalaliDateObj = {
-    year: Math.floor(Number(config.baseYear || 1404)),
-    month: Math.floor(Number(config.baseMonth || 1)),
-    day: Math.floor(Number(config.baseDay || 1)),
+    year: Math.floor(Number(config?.baseYear || 1404)),
+    month: Math.floor(Number(config?.baseMonth || 1)),
+    day: Math.floor(Number(config?.baseDay || 1)),
   };
 
   const daysDiff = getJalaliDaysDiff(baseDate, normTargetDate);
+  if (isNaN(daysDiff)) return 'OFF';
 
   // Calculate modulo with offset (support startOffsetDays, patternOffset, or startDayInCycle)
-  const offset = group.startOffsetDays !== undefined
-    ? Math.floor(Number(group.startOffsetDays))
+  const rawOffset = group.startOffsetDays !== undefined
+    ? Number(group.startOffsetDays)
     : (group.patternOffset !== undefined
-        ? Math.floor(Number(group.patternOffset))
-        : (group.startDayInCycle ? Math.floor(Number(group.startDayInCycle)) - 1 : 0));
+        ? Number(group.patternOffset)
+        : (group.startDayInCycle ? Number(group.startDayInCycle) - 1 : 0));
+  const offset = isNaN(rawOffset) ? 0 : Math.floor(rawOffset);
   const rawIdx = (daysDiff + offset) % cycleLen;
-  const normalizedIdx = (rawIdx + cycleLen) % cycleLen;
+  const normalizedIdx = ((rawIdx % cycleLen) + cycleLen) % cycleLen;
 
   return seq[normalizedIdx] || 'OFF';
 }

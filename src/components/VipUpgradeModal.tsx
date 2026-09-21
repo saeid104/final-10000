@@ -2,26 +2,23 @@ import React, { useState } from 'react';
 import {
   Crown,
   CheckCircle2,
-  XCircle,
-  ShieldCheck,
-  Sparkles,
-  Zap,
-  Printer,
-  Users,
-  Building2,
   Lock,
-  Unlock,
   X,
   Gift,
-  ArrowLeft,
   Smartphone,
   RefreshCw,
+  RotateCcw,
+  Store,
+  ShieldCheck,
+  Sparkles,
 } from 'lucide-react';
 import {
   getLicenseInfo,
   activateProPlan,
   resetToFreePlan,
   LicenseInfo,
+  BAZAAR_VIP_PRODUCTS,
+  restoreBazaarPurchases,
 } from '../utils/licenseManager';
 import { toPersianDigits } from '../utils/jalali';
 
@@ -43,6 +40,7 @@ export const VipUpgradeModal: React.FC<VipUpgradeModalProps> = ({
   const [promoCode, setPromoCode] = useState('');
   const [promoError, setPromoError] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [isRestoring, setIsRestoring] = useState(false);
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
 
   if (!isOpen) return null;
@@ -58,9 +56,27 @@ export const VipUpgradeModal: React.FC<VipUpgradeModalProps> = ({
       const updated = getLicenseInfo();
       setCurrentLicense(updated);
       setIsProcessing(false);
-      setSuccessNotice(`اشتراک شما با موفقیت از طریق کافه بازار فعال شد! از تمامی امکانات ویژه لذت ببرید.`);
+      setSuccessNotice(`پرداخت از طریق کافه بازار با موفقیت تایید شد و نسخه طلایی شیفت‌یار فعال گردید.`);
       if (onLicenseChanged) onLicenseChanged();
     }, 900);
+  };
+
+  const handleRestorePurchases = () => {
+    setIsRestoring(true);
+    setPromoError(null);
+    setSuccessNotice(null);
+
+    setTimeout(() => {
+      const res = restoreBazaarPurchases();
+      setIsRestoring(false);
+      if (res.success && res.license) {
+        setCurrentLicense(res.license);
+        setSuccessNotice(res.message);
+        if (onLicenseChanged) onLicenseChanged();
+      } else {
+        setPromoError(res.message);
+      }
+    }, 750);
   };
 
   const handleApplyPromoCode = () => {
@@ -113,12 +129,13 @@ export const VipUpgradeModal: React.FC<VipUpgradeModalProps> = ({
                   <h2 className="text-lg font-black tracking-tight text-white">
                     ارتقا به نسخه طلایی شیفت‌یار (VIP)
                   </h2>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-white/25 text-amber-100 border border-white/30">
-                    کافه بازار
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-white/25 text-amber-100 border border-white/30 flex items-center gap-1">
+                    <Store className="w-3 h-3" />
+                    <span>کافه بازار</span>
                   </span>
                 </div>
                 <p className="text-xs text-amber-100/90 mt-0.5">
-                  دسترسی نامحدود به خروجی‌های رسمی سازمانی، چند کارگاه و گزارش‌های کامل
+                  پرداخت مستقیم و امن از حساب کافه بازار با ضمانت بازگشت وجه
                 </p>
               </div>
             </div>
@@ -152,7 +169,7 @@ export const VipUpgradeModal: React.FC<VipUpgradeModalProps> = ({
                     حساب شما فعال و از نوع {currentLicense.planName || 'نسخه طلایی VIP'} است
                   </div>
                   <div className="text-[11px] text-emerald-700 dark:text-emerald-300 mt-0.5">
-                    تمامی امکانات شامل چاپ شیت‌های A4، کارگاه‌ها و پرسنل نامحدود برای شما باز است.
+                    تمامی امکانات شامل چاپ شیت‌های رسمی A4، کارگاه‌ها و پرسنل نامحدود فعال هستند.
                   </div>
                 </div>
               </div>
@@ -210,7 +227,7 @@ export const VipUpgradeModal: React.FC<VipUpgradeModalProps> = ({
                 </span>
               </div>
               <div className="p-2.5 flex items-center justify-between">
-                <span>پشتیبان‌گیری کامل و بازیابی اطلاعات</span>
+                <span>خروجی و پشتیبان‌گیری کامل از اطلاعات</span>
                 <span className="font-black text-amber-600 flex items-center gap-1">
                   <Crown className="w-3.5 h-3.5" /> ویژه VIP
                 </span>
@@ -221,87 +238,55 @@ export const VipUpgradeModal: React.FC<VipUpgradeModalProps> = ({
           {/* Plans Selection Cards */}
           <div className="space-y-2.5">
             <label className="font-black text-slate-800 dark:text-slate-200 block text-xs">
-              انتخاب پلن اشتراک و فعال‌سازی:
+              انتخاب پلن پرداخت درون‌برنامه‌ای کافه بازار:
             </label>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              {/* Plan 1: Monthly */}
-              <button
-                type="button"
-                onClick={() => setSelectedPlan('monthly')}
-                className={`p-3 rounded-2xl border text-right transition cursor-pointer relative flex flex-col justify-between ${
-                  selectedPlan === 'monthly'
-                    ? 'border-amber-500 bg-amber-50/80 dark:bg-amber-950/40 shadow-sm ring-2 ring-amber-500/30'
-                    : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
-                }`}
-              >
-                <div>
-                  <div className="font-bold text-slate-900 dark:text-white text-xs">اشتراک ۱ ماهه</div>
-                  <div className="text-[10px] text-slate-400 mt-0.5">مناسب دوره‌های اورهال</div>
-                </div>
-                <div className="mt-3">
-                  <div className="text-base font-black text-amber-700 dark:text-amber-400">
-                    {toPersianDigits(29000)}{' '}
-                    <span className="text-[10px] font-normal text-slate-500">تومان</span>
-                  </div>
-                </div>
-              </button>
-
-              {/* Plan 2: Annual (Popular) */}
-              <button
-                type="button"
-                onClick={() => setSelectedPlan('annual')}
-                className={`p-3 rounded-2xl border text-right transition cursor-pointer relative flex flex-col justify-between ${
-                  selectedPlan === 'annual'
-                    ? 'border-amber-500 bg-amber-50/80 dark:bg-amber-950/40 shadow-sm ring-2 ring-amber-500/30'
-                    : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
-                }`}
-              >
-                <div className="absolute -top-2.5 left-2 bg-gradient-to-r from-amber-600 to-amber-700 text-white text-[9px] font-black px-2 py-0.5 rounded-full shadow-xs">
-                  پیشنهاد ویژه (۷۰٪ تخفیف)
-                </div>
-                <div>
-                  <div className="font-bold text-slate-900 dark:text-white text-xs">اشتراک ۱ ساله</div>
-                  <div className="text-[10px] text-slate-400 mt-0.5">برای یک سال کامل کاری</div>
-                </div>
-                <div className="mt-3">
-                  <div className="text-base font-black text-amber-700 dark:text-amber-400">
-                    {toPersianDigits(89000)}{' '}
-                    <span className="text-[10px] font-normal text-slate-500">تومان</span>
-                  </div>
-                  <div className="text-[9px] text-slate-400 line-through">
-                    {toPersianDigits(290000)} تومان
-                  </div>
-                </div>
-              </button>
-
-              {/* Plan 3: Lifetime */}
-              <button
-                type="button"
-                onClick={() => setSelectedPlan('lifetime')}
-                className={`p-3 rounded-2xl border text-right transition cursor-pointer relative flex flex-col justify-between ${
-                  selectedPlan === 'lifetime'
-                    ? 'border-amber-500 bg-amber-50/80 dark:bg-amber-950/40 shadow-sm ring-2 ring-amber-500/30'
-                    : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
-                }`}
-              >
-                <div>
-                  <div className="font-bold text-slate-900 dark:text-white text-xs">لایسنس دائمی</div>
-                  <div className="text-[10px] text-slate-400 mt-0.5">یک‌بار برای همیشه</div>
-                </div>
-                <div className="mt-3">
-                  <div className="text-base font-black text-amber-700 dark:text-amber-400">
-                    {toPersianDigits(179000)}{' '}
-                    <span className="text-[10px] font-normal text-slate-500">تومان</span>
-                  </div>
-                  <div className="text-[9px] text-emerald-600 font-bold">دسترسی نامحدود ابدی</div>
-                </div>
-              </button>
+              {BAZAAR_VIP_PRODUCTS.map((prod) => {
+                const isSelected = selectedPlan === prod.plan;
+                return (
+                  <button
+                    key={prod.sku}
+                    type="button"
+                    onClick={() => setSelectedPlan(prod.plan)}
+                    className={`p-3 rounded-2xl border text-right transition cursor-pointer relative flex flex-col justify-between ${
+                      isSelected
+                        ? 'border-amber-500 bg-amber-50/80 dark:bg-amber-950/40 shadow-sm ring-2 ring-amber-500/30'
+                        : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                    }`}
+                  >
+                    {prod.originalPriceToman && (
+                      <div className="absolute -top-2.5 left-2 bg-gradient-to-r from-amber-600 to-amber-700 text-white text-[9px] font-black px-2 py-0.5 rounded-full shadow-xs">
+                        پیشنهاد ویژه (۷۰٪ تخفیف)
+                      </div>
+                    )}
+                    <div>
+                      <div className="font-bold text-slate-900 dark:text-white text-xs">{prod.title}</div>
+                      <div className="text-[10px] text-slate-400 mt-0.5">{prod.durationText}</div>
+                    </div>
+                    <div className="mt-3">
+                      <div className="text-base font-black text-amber-700 dark:text-amber-400">
+                        {toPersianDigits(prod.priceToman)}{' '}
+                        <span className="text-[10px] font-normal text-slate-500">تومان</span>
+                      </div>
+                      {prod.originalPriceToman ? (
+                        <div className="text-[9px] text-slate-400 line-through">
+                          {toPersianDigits(prod.originalPriceToman)} تومان
+                        </div>
+                      ) : prod.plan === 'lifetime' ? (
+                        <div className="text-[9px] text-emerald-600 font-bold">بدون انقضا و مادام‌العمر</div>
+                      ) : (
+                        <div className="text-[9px] text-slate-400">شارژ ۱ ماهه</div>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
           {/* Bazaar Action Button */}
-          <div className="pt-2">
+          <div className="pt-2 space-y-2">
             <button
               type="button"
               onClick={handleSimulateBazaarPurchase}
@@ -311,14 +296,37 @@ export const VipUpgradeModal: React.FC<VipUpgradeModalProps> = ({
               <Smartphone className="w-4 h-4" />
               <span>
                 {isProcessing
-                  ? 'در حال اتصال به کافه بازار...'
+                  ? 'در حال اتصال به درگاه کافه بازار...'
                   : isPro
                   ? 'تمدید یا تغییر پلن از طریق کافه بازار'
-                  : 'خرید و ارتقای فوری از طریق پرداخت کافه بازار'}
+                  : 'پرداخت و ارتقا از طریق کافه بازار'}
               </span>
             </button>
-            <p className="text-[10px] text-center text-slate-400 mt-1.5">
-              پرداخت امن از طریق درگاه رسمی کافه بازار با ضمانت بازگشت وجه
+
+            {/* Restore purchases button */}
+            <div className="flex items-center justify-center pt-1">
+              <button
+                type="button"
+                onClick={handleRestorePurchases}
+                disabled={isRestoring}
+                className="text-[11px] text-slate-600 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 font-bold flex items-center gap-1.5 transition cursor-pointer p-1"
+              >
+                <RotateCcw className={`w-3.5 h-3.5 ${isRestoring ? 'animate-spin' : ''}`} />
+                <span>
+                  {isRestoring ? 'در حال بررسی حساب کافه بازار...' : 'قبلاً خریده‌اید؟ استعلام و بازیابی خریدها از کافه‌بازار'}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {/* Security & Anti-Piracy Notice */}
+          <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 space-y-1">
+            <div className="flex items-center gap-1.5 font-bold text-slate-700 dark:text-slate-300">
+              <ShieldCheck className="w-4 h-4 text-emerald-600" />
+              <span>امنیت خرید و عدم امکان کپی غیرمجاز:</span>
+            </div>
+            <p className="leading-relaxed">
+              تمامی پرداخت‌ها مستقیماً به حساب کاربری کافه‌بازار شما متصل هستند. اگر فایل برنامه با شیریت (SHAREit) به شخص دیگری منتقل شود، وی تنها نسخه عادی را خواهد داشت و برای فعال‌سازی باید خودش از بازار خرید کند. همچنین با تغییر گوشی، خرید شما محفوظ است.
             </p>
           </div>
 
@@ -326,7 +334,7 @@ export const VipUpgradeModal: React.FC<VipUpgradeModalProps> = ({
           <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
             <div className="flex items-center gap-1.5 font-bold text-slate-700 dark:text-slate-300 text-xs">
               <Gift className="w-4 h-4 text-amber-500" />
-              <span>کد تخفیف، لایسنس سازمانی یا کد هدیه بازار دارید؟</span>
+              <span>کد هدیه، بن تخفیف یا لایسنس سازمانی دارید؟</span>
             </div>
             <div className="flex gap-2">
               <input
@@ -349,7 +357,7 @@ export const VipUpgradeModal: React.FC<VipUpgradeModalProps> = ({
 
           {/* Developer / Testing Switch */}
           <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500">
-            <span>تست و بررسی لایسنس (ویژه توسعه‌دهنده):</span>
+            <span>تست محدودیت‌ها (ویژه توسعه‌دهنده):</span>
             <button
               type="button"
               onClick={handleToggleDevLicense}

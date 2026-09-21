@@ -49,6 +49,7 @@ import {
   WEEKDAY_NAMES_FA,
   getDaysInJalaliMonth,
   toPersianDigits,
+  toEnglishDigits,
   getWeekdayIndex,
 } from '../utils/jalali';
 import {
@@ -58,6 +59,8 @@ import {
   DEFAULT_ROSTER_CONFIG,
   resolveDayAttendanceForGroup,
 } from '../utils/rosterCalculator';
+import { getLicenseInfo, FREE_LIMITS, LicenseInfo } from '../utils/licenseManager';
+import { VipUpgradeModal } from './VipUpgradeModal';
 import { ShiftPatternLibraryModal } from './ShiftPatternLibraryModal';
 import { DailyDutyAttendanceModal } from './DailyDutyAttendanceModal';
 import { IranMobileInput, validateIranMobile } from './IranMobileInput';
@@ -151,6 +154,7 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
   const [groupColorInput, setGroupColorInput] = useState('#2563eb');
   const [groupPatternIdInput, setGroupPatternIdInput] = useState('2D_2N_4OFF');
   const [groupOffsetInput, setGroupOffsetInput] = useState<number>(0);
+  const [groupOffsetInputStr, setGroupOffsetInputStr] = useState<string>('0');
 
   // Staff Modal
   const [editingStaff, setEditingStaff] = useState<WorkshopStaffMember | null>(null);
@@ -177,6 +181,19 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
   const [actionMonth, setActionMonth] = useState<number>(today.month);
   const [actionYear, setActionYear] = useState<number>(today.year);
   const [actionNotes, setActionNotes] = useState<string>('');
+
+  // VIP License handling & limits
+  const [licenseInfo, setLicenseInfo] = useState<LicenseInfo>(getLicenseInfo());
+  const [isVipUpgradeOpen, setIsVipUpgradeOpen] = useState(false);
+  const [vipReason, setVipReason] = useState<string>('');
+
+  useEffect(() => {
+    const onLicenseUpdate = () => {
+      setLicenseInfo(getLicenseInfo());
+    };
+    window.addEventListener('shiftyar_license_changed', onLicenseUpdate);
+    return () => window.removeEventListener('shiftyar_license_changed', onLicenseUpdate);
+  }, []);
 
   // Close modals safely on Escape key
   useEffect(() => {
@@ -231,6 +248,11 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
 
   // Open Add Workshop
   const handleOpenAddWorkshop = () => {
+    if (licenseInfo.tier !== 'pro' && workshops.length >= FREE_LIMITS.maxWorkshops) {
+      setVipReason(`در نسخه رایگان حداکثر ${toPersianDigits(FREE_LIMITS.maxWorkshops)} کارگاه قابل تعریف است. برای ایجاد کارگاه‌های نامحدود و چندگانه، به نسخه طلایی (کافه بازار) ارتقا دهید.`);
+      setIsVipUpgradeOpen(true);
+      return;
+    }
     setEditingWorkshop(null);
     setWorkshopNameInput('');
     setWorkshopManagerInput('');
@@ -281,6 +303,7 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
     setGroupColorInput('#3b82f6');
     setGroupPatternIdInput(rosterConfig.patternId || '2D_2N_4OFF');
     setGroupOffsetInput(0);
+    setGroupOffsetInputStr('0');
     setIsGroupModalOpen(true);
   };
 
@@ -290,7 +313,9 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
     setGroupNameInput(group.name);
     setGroupColorInput(group.color || '#3b82f6');
     setGroupPatternIdInput(group.patternId || rosterConfig.patternId || '2D_2N_4OFF');
-    setGroupOffsetInput(group.patternOffset || 0);
+    const initialOff = group.startOffsetDays !== undefined ? group.startOffsetDays : (group.patternOffset || 0);
+    setGroupOffsetInput(initialOff);
+    setGroupOffsetInputStr(String(initialOff));
     setIsGroupModalOpen(true);
   };
 
@@ -299,6 +324,7 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
 
     const patternFound = allPatterns.find((p) => p.id === groupPatternIdInput);
     const patternSeq = patternFound?.sequence || rosterConfig.patternSequence;
+    const safeOffset = Math.max(0, isNaN(groupOffsetInput) ? 0 : groupOffsetInput);
 
     if (editingGroup) {
       const updatedGroups = rosterConfig.groups.map((g) => {
@@ -309,7 +335,9 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
             color: groupColorInput,
             patternId: groupPatternIdInput,
             customSequence: [...patternSeq],
-            patternOffset: groupOffsetInput,
+            patternOffset: safeOffset,
+            startOffsetDays: safeOffset,
+            startDate: undefined,
           };
         }
         return g;
@@ -327,7 +355,8 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
         members: [],
         patternId: groupPatternIdInput,
         customSequence: [...patternSeq],
-        patternOffset: groupOffsetInput,
+        patternOffset: safeOffset,
+        startOffsetDays: safeOffset,
       };
 
       onUpdateRosterConfig({
@@ -342,12 +371,8 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
 
   const handleDeleteGroup = (groupId: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (rosterConfig.groups.length <= 1) {
-      alert('حداقل یک گروه کاری باید در سامانه وجود داشته باشد.');
-      return;
-    }
     const grp = rosterConfig.groups.find((g) => g.id === groupId);
-    if (confirm(`آیا از حذف گروه کاری «${grp?.name}» اطمینان دارید؟`)) {
+    if (confirm(`آیا از حذف گروه کاری «${grp?.name || 'انتخاب‌شده'}» اطمینان دارید؟`)) {
       const updated = rosterConfig.groups.filter((g) => g.id !== groupId);
       onUpdateRosterConfig({
         ...rosterConfig,
@@ -359,6 +384,11 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
   // Open Add Staff
   const handleOpenAddStaff = (workshopId: string, groupId: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
+    if (licenseInfo.tier !== 'pro' && staffList.length >= FREE_LIMITS.maxStaff) {
+      setVipReason(`در نسخه رایگان حداکثر ${toPersianDigits(FREE_LIMITS.maxStaff)} پرسنل در گروه‌ها ثبت می‌شود. برای ثبت پرسنل و اعضای نامحدود، ارتقا به نسخه طلایی از کافه‌بازار الزامی است.`);
+      setIsVipUpgradeOpen(true);
+      return;
+    }
     setEditingStaff(null);
     setTargetWorkshopForStaff(workshopId);
     setTargetGroupForStaff(groupId);
@@ -840,7 +870,20 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
 
                   {/* Render Groups for this workshop */}
                   <div className="grid grid-cols-1 gap-3.5">
-                    {rosterConfig.groups.map((group) => {
+                    {rosterConfig.groups.length === 0 ? (
+                      <div className="text-center py-6 border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl bg-slate-50/50 dark:bg-slate-800/30">
+                        <Users className="w-8 h-8 text-slate-400 mx-auto mb-2" />
+                        <p className="text-xs font-bold text-slate-500 dark:text-slate-400">هیچ گروه کاری در سامانه تعریف نشده است.</p>
+                        <button
+                          onClick={handleOpenAddGroup}
+                          className="mt-2.5 inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition cursor-pointer shadow-sm"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>+ ایجاد اولین گروه کاری</span>
+                        </button>
+                      </div>
+                    ) : (
+                      rosterConfig.groups.map((group) => {
                       const groupKey = `${workshop.id}_${group.id}`;
                       const isGrpExpanded = expandedGroups[groupKey] ?? true;
                       const groupMembers = wsStaff.filter((s) => s.groupId === group.id);
@@ -926,15 +969,13 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
                               </button>
 
                               {/* Delete Group */}
-                              {rosterConfig.groups.length > 1 && (
-                                <button
-                                  onClick={(e) => handleDeleteGroup(group.id, e)}
-                                  className="p-1 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
-                                  title="حذف گروه کاری"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              )}
+                              <button
+                                onClick={(e) => handleDeleteGroup(group.id, e)}
+                                className="p-1 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
+                                title="حذف گروه کاری"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
 
                               {/* Add Staff */}
                               <button
@@ -1111,7 +1152,7 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
                           )}
                         </div>
                       );
-                    })}
+                    }))}
                   </div>
                 </div>
               )}
@@ -1206,18 +1247,87 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
                 </select>
               </div>
 
-              <div>
-                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                  روز شروع در چرخه نوبت (Offset):
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  max={20}
-                  value={groupOffsetInput}
-                  onChange={(e) => setGroupOffsetInput(parseInt(e.target.value, 10) || 0)}
-                  className="w-full p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold text-center"
-                />
+              <div className="space-y-2 pt-1">
+                <div className="flex items-center justify-between">
+                  <label className="font-bold text-slate-700 dark:text-slate-300 text-xs">
+                    روز شروع در چرخه نوبت (Offset):
+                  </label>
+                  <span className="text-xs font-black text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 px-2 py-0.5 rounded-lg border border-indigo-200 dark:border-indigo-900">
+                    {toPersianDigits(groupOffsetInput)} روز
+                  </span>
+                </div>
+
+                {/* Quick presets for 4-group shift cycles */}
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { label: '۰ روز (گروه الف)', val: 0 },
+                    { label: '۲ روز (گروه د)', val: 2 },
+                    { label: '۴ روز (گروه ج)', val: 4 },
+                    { label: '۶ روز (گروه ب)', val: 6 },
+                  ].map((preset) => (
+                    <button
+                      key={preset.val}
+                      type="button"
+                      onClick={() => {
+                        setGroupOffsetInput(preset.val);
+                        setGroupOffsetInputStr(String(preset.val));
+                      }}
+                      className={`px-2.5 py-1 text-xs font-bold rounded-lg border transition cursor-pointer ${
+                        groupOffsetInput === preset.val
+                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                          : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = Math.max(0, groupOffsetInput - 1);
+                      setGroupOffsetInput(next);
+                      setGroupOffsetInputStr(String(next));
+                    }}
+                    className="w-10 h-10 flex items-center justify-center rounded-xl bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 font-black text-lg border border-slate-300 dark:border-slate-700 cursor-pointer shadow-xs active:scale-95 transition"
+                    title="کاهش یک روز"
+                  >
+                    -
+                  </button>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    dir="ltr"
+                    value={groupOffsetInputStr}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      const english = toEnglishDigits(raw).replace(/[^0-9]/g, '');
+                      setGroupOffsetInputStr(english);
+                      const parsed = parseInt(english, 10);
+                      setGroupOffsetInput(isNaN(parsed) ? 0 : Math.min(60, parsed));
+                    }}
+                    onBlur={() => {
+                      setGroupOffsetInputStr(String(groupOffsetInput));
+                    }}
+                    placeholder="0"
+                    className="flex-1 p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 font-black text-center text-base text-slate-800 dark:text-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = Math.min(60, groupOffsetInput + 1);
+                      setGroupOffsetInput(next);
+                      setGroupOffsetInputStr(String(next));
+                    }}
+                    className="w-10 h-10 flex items-center justify-center rounded-xl bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 font-black text-lg border border-slate-300 dark:border-slate-700 cursor-pointer shadow-xs active:scale-95 transition"
+                    title="افزایش یک روز"
+                  >
+                    +
+                  </button>
+                </div>
+
                 <p className="text-[10px] text-slate-400 mt-1">
                   برای شیفت‌های متناوب ۴ گروهی: گروه اول = ۰، گروه دوم = ۶، گروه سوم = ۴، گروه چهارم = ۲
                 </p>
@@ -2243,6 +2353,14 @@ export const WorkshopsAndGroupsTab: React.FC<WorkshopsAndGroupsTabProps> = ({
           </div>
         </div>
       )}
+
+      {/* Bazaar VIP Upgrade Modal */}
+      <VipUpgradeModal
+        isOpen={isVipUpgradeOpen}
+        onClose={() => setIsVipUpgradeOpen(false)}
+        reasonMessage={vipReason}
+        onLicenseChanged={() => setLicenseInfo(getLicenseInfo())}
+      />
     </div>
   );
 };

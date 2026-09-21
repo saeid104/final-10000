@@ -53,6 +53,8 @@ import {
 import { pushBackHandler } from '../utils/backButtonManager';
 import { exportElementToPdf } from '../utils/pdfGenerator';
 import { cleanAndReconcileWorkshopOverrides } from '../utils/overrideIntegrity';
+import { getLicenseInfo, LicenseInfo } from '../utils/licenseManager';
+import { VipUpgradeModal } from './VipUpgradeModal';
 
 const STORAGE_WORKSHOPS_KEY = 'shiftyar_workshops_list';
 const STORAGE_STAFF_KEY = 'shiftyar_workshop_staff_list';
@@ -205,6 +207,19 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
   const [isEditingHeader, setIsEditingHeader] = useState(false);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [copiedToast, setCopiedToast] = useState(false);
+
+  // VIP License
+  const [licenseInfo, setLicenseInfo] = useState<LicenseInfo>(getLicenseInfo());
+  const [isVipModalOpen, setIsVipModalOpen] = useState(false);
+  const [vipReason, setVipReason] = useState('');
+
+  useEffect(() => {
+    const onLicenseUpdate = () => {
+      setLicenseInfo(getLicenseInfo());
+    };
+    window.addEventListener('shiftyar_license_changed', onLicenseUpdate);
+    return () => window.removeEventListener('shiftyar_license_changed', onLicenseUpdate);
+  }, []);
 
   // Sync year/month with initial props
   useEffect(() => {
@@ -398,6 +413,11 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
 
   // Export PDF
   const handleExportPdf = async () => {
+    if (licenseInfo.tier !== 'pro') {
+      setVipReason('خروجی رسمی با کیفیت بالای PDF در ابعاد استاندارد A4 ویژه کاربران نسخه طلایی است. برای فعال‌سازی دائمی یا دوره‌ای از طریق کافه‌بازار اقدام فرمایید.');
+      setIsVipModalOpen(true);
+      return;
+    }
     if (!printAreaRef.current) return;
     setIsExportingPdf(true);
     try {
@@ -416,6 +436,11 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
 
   // Print direct
   const handlePrint = () => {
+    if (licenseInfo.tier !== 'pro') {
+      setVipReason('چاپ مستقیم و دریافت خروجی استاندارد A4 لندسکیپ ویژه مشترکین نسخه طلایی است. جهت استفاده نامحدود، حساب خود را از طریق کافه‌بازار شارژ نمایید.');
+      setIsVipModalOpen(true);
+      return;
+    }
     window.print();
   };
 
@@ -1044,6 +1069,14 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
           </div>
         </div>
       </div>
+
+      {/* Bazaar VIP Upgrade Modal */}
+      <VipUpgradeModal
+        isOpen={isVipModalOpen}
+        onClose={() => setIsVipModalOpen(false)}
+        reasonMessage={vipReason}
+        onLicenseChanged={() => setLicenseInfo(getLicenseInfo())}
+      />
     </div>
   );
 };

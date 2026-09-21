@@ -98,7 +98,7 @@ export const RosterTab: React.FC<RosterTabProps> = ({
   // State: Workshops
   const [workshops, setWorkshops] = useState<Workshop[]>(() => {
     try {
-      if (localStorage.getItem('shiftyar_purge_v5_blank_slate') !== 'true') {
+      if (localStorage.getItem('shiftyar_raw_clean_v8_all_groups_and_data') !== 'true') {
         return [];
       }
       const saved = localStorage.getItem(STORAGE_WORKSHOPS_KEY);
@@ -118,7 +118,7 @@ export const RosterTab: React.FC<RosterTabProps> = ({
   // State: Staff members
   const [staffList, setStaffList] = useState<WorkshopStaffMember[]>(() => {
     try {
-      if (localStorage.getItem('shiftyar_purge_v5_blank_slate') !== 'true') {
+      if (localStorage.getItem('shiftyar_raw_clean_v8_all_groups_and_data') !== 'true') {
         return [];
       }
       const saved = localStorage.getItem(STORAGE_STAFF_KEY);
@@ -153,7 +153,7 @@ export const RosterTab: React.FC<RosterTabProps> = ({
   // State: Shift Overrides / Swaps / Leaves
   const [workshopOverrides, setWorkshopOverrides] = useState<WorkshopDayOverride[]>(() => {
     try {
-      if (localStorage.getItem('shiftyar_purge_v5_blank_slate') !== 'true') {
+      if (localStorage.getItem('shiftyar_raw_clean_v8_all_groups_and_data') !== 'true') {
         return [];
       }
       const saved =

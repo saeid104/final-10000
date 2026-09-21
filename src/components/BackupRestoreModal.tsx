@@ -17,6 +17,13 @@ import {
   RefreshCw,
   HardDrive,
   Check,
+  Folder,
+  FolderOpen,
+  Share2,
+  Copy,
+  HelpCircle,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import {
   Shift,
@@ -28,7 +35,12 @@ import {
 } from '../types';
 import { getTodayJalali, toPersianDigits } from '../utils/jalali';
 import { useModalBackButton } from '../utils/backButtonManager';
-import { downloadTextFile } from '../utils/fileDownloader';
+import {
+  downloadTextFile,
+  saveOrPickFile,
+  downloadBlobFile,
+  shareOrDownloadFile,
+} from '../utils/fileDownloader';
 
 export interface StoredBackupRecord {
   id: string;
@@ -104,6 +116,19 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
   const [savedBackups, setSavedBackups] = useState<StoredBackupRecord[]>([]);
   const [confirmRestoreBackup, setConfirmRestoreBackup] = useState<StoredBackupRecord | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Notice for created backup: location, filename, size, and instant action sheet
+  const [createdBackupNotice, setCreatedBackupNotice] = useState<{
+    fileName: string;
+    savedPath: string;
+    jsonContent: string;
+    fileBlob: Blob;
+    sizeKb: number;
+    method: 'picker' | 'blob_download' | 'share';
+  } | null>(null);
+
+  const [copiedRawJson, setCopiedRawJson] = useState(false);
+  const [showPathGuide, setShowPathGuide] = useState(false);
 
   // Android Back button handler
   useModalBackButton(isOpen, onClose);
@@ -207,7 +232,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
   };
 
   // 1. Create a brand new backup file, save to archive & download directly
-  const handleCreateBackup = () => {
+  const handleCreateBackup = async () => {
     const today = getTodayJalali();
     const now = new Date();
     const hours = String(now.getHours()).padStart(2, '0');
@@ -252,8 +277,23 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
       console.warn('Storage quota exceeded when saving backup history:', e);
     }
 
-    // Trigger file download to device
-    downloadTextFile(jsonContent, fileName, 'application/json;charset=utf-8');
+    // Trigger file download to device with Save As picker or Blob download
+    const saveResult = await saveOrPickFile(jsonContent, fileName, 'application/json;charset=utf-8');
+    const blob = new Blob(['\uFEFF' + jsonContent], { type: 'application/json;charset=utf-8' });
+    const sizeKb = Math.round((blob.size / 1024) * 10) / 10;
+
+    const savedPathNotice = saveResult.method === 'picker'
+      ? `مسیر انتخابی شما: ${saveResult.savedPath || fileName}`
+      : `مدیریت فایل (File Manager) ⟵ حافظه داخلی (Internal Storage) ⟵ پوشه دانلودها (Download)`;
+
+    setCreatedBackupNotice({
+      fileName,
+      savedPath: savedPathNotice,
+      jsonContent,
+      fileBlob: blob,
+      sizeKb,
+      method: saveResult.method,
+    });
 
     // Show diagnostic overview
     setDiagnosticReport({
@@ -270,9 +310,50 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
     });
 
     setMessage({
-      text: `فایل پشتیبان (${fileName}) با موفقیت ایجاد و دانلود شد و در تاریخچه زیر قرار گرفت.`,
+      text: `فایل پشتیبان (${fileName}) با موفقیت ایجاد و دانلود شد. جزئیات محل ذخیره و گزینه‌های ارسال در کادر زیر قرار گرفت.`,
       type: 'success',
     });
+  };
+
+  // Share a backup via native Android / Web share
+  const handleShareBackupRecord = async (record: StoredBackupRecord, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    const jsonStr = JSON.stringify(record.data, null, 2);
+    const blob = new Blob(['\uFEFF' + jsonStr], { type: 'application/json;charset=utf-8' });
+
+    const res = await shareOrDownloadFile({
+      title: `پشتیبان شیفت‌یار (${record.jalaliDate})`,
+      text: `فایل نسخه پشتیبان کامل شیفت‌یار مورخ ${record.jalaliDate}`,
+      filename: record.fileName,
+      fileContent: jsonStr,
+      fileMimeType: 'application/json',
+      imageBlob: blob,
+    });
+
+    if (res.success && res.method === 'native_share') {
+      setMessage({
+        text: 'پنجره اشتراک‌گذاری و ذخیره فایل باز شد.',
+        type: 'success',
+      });
+    }
+  };
+
+  // Copy raw JSON text to clipboard
+  const handleCopyRawBackup = async (content: string) => {
+    try {
+      await navigator.clipboard.writeText(content);
+      setCopiedRawJson(true);
+      setTimeout(() => setCopiedRawJson(false), 2500);
+      setMessage({
+        text: 'متن کامل کد پشتیبان با موفقیت در حافظه کپی شد (می‌توانید آن را در پیام‌رسان‌ها یا یادداشت پیست کنید).',
+        type: 'success',
+      });
+    } catch {
+      setMessage({
+        text: 'امکان کپی متن در مرورگر شما فراهم نشد.',
+        type: 'error',
+      });
+    }
   };
 
   // Re-download an existing backup
@@ -281,7 +362,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
     const jsonContent = JSON.stringify(backup.data, null, 2);
     downloadTextFile(jsonContent, backup.fileName, 'application/json;charset=utf-8');
     setMessage({
-      text: `فایل ${backup.fileName} مجدداً دانلود گردید.`,
+      text: `فایل ${backup.fileName} مجدداً دانلود گردید (در پوشه Download).`,
       type: 'success',
     });
   };
@@ -565,6 +646,148 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
         </div>
 
         {/* ======================================================== */}
+        {/* CREATED BACKUP FILE NOTICE & ACTION SHEET               */}
+        {/* ======================================================== */}
+        {createdBackupNotice && (
+          <div className="bg-emerald-50 dark:bg-emerald-950/40 p-4 rounded-2xl border-2 border-emerald-400 dark:border-emerald-700 space-y-3 animate-in fade-in zoom-in-95">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                  <Check className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="text-xs sm:text-sm font-black text-emerald-950 dark:text-emerald-200">
+                    فایل پشتیبان ایجاد و در حافظه ذخیره گردید
+                  </h4>
+                  <p className="text-[11px] text-emerald-800 dark:text-emerald-300/90 font-medium">
+                    حجم فایل: {toPersianDigits(createdBackupNotice.sizeKb)} کیلوبایت (فرمت استاندارد JSON)
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setCreatedBackupNotice(null)}
+                className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg cursor-pointer"
+                title="بستن این کادر"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Path and Filename Box */}
+            <div className="bg-white dark:bg-slate-900/95 p-3 rounded-xl border border-emerald-200 dark:border-emerald-800/80 text-xs space-y-2">
+              <div className="flex items-center justify-between text-slate-700 dark:text-slate-300 flex-wrap gap-1">
+                <span className="font-bold flex items-center gap-1.5 text-slate-900 dark:text-white">
+                  <FolderOpen className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  <span>نام فایل:</span>
+                </span>
+                <span className="font-mono text-[11px] text-blue-700 dark:text-sky-300 font-bold select-all" dir="ltr">
+                  {createdBackupNotice.fileName}
+                </span>
+              </div>
+
+              <div className="border-t border-slate-100 dark:border-slate-800 pt-2 text-[11px] leading-relaxed text-slate-700 dark:text-slate-300">
+                <span className="font-black text-slate-950 dark:text-white block mb-1">
+                  📂 مسیر و محل فایل در دستگاه شما:
+                </span>
+                <span className="inline-block bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-2.5 py-1 rounded-lg font-bold border border-slate-200 dark:border-slate-700">
+                  {createdBackupNotice.savedPath}
+                </span>
+              </div>
+            </div>
+
+            {/* Direct Action Buttons: Share, Copy, Re-download */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  shareOrDownloadFile({
+                    title: 'فایل پشتیبان شیفت‌یار',
+                    text: `فایل نسخه پشتیبان شیفت‌یار: ${createdBackupNotice.fileName}`,
+                    filename: createdBackupNotice.fileName,
+                    fileContent: createdBackupNotice.jsonContent,
+                    fileMimeType: 'application/json',
+                    imageBlob: createdBackupNotice.fileBlob,
+                  });
+                }}
+                className="px-3 py-2 rounded-xl bg-blue-900 hover:bg-blue-800 text-white font-black text-xs flex items-center justify-center gap-1.5 transition cursor-pointer shadow-xs active:scale-95"
+                title="ارسال مستقیم فایل به ایتا، بله، واتساپ یا ذخیره در مدیریت فایل"
+              >
+                <Share2 className="w-4 h-4" />
+                <span>ارسال مستقیم فایل (ایتا/بله)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleCopyRawBackup(createdBackupNotice.jsonContent)}
+                className="px-3 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer active:scale-95"
+                title="کپی کل محتوای متنی کد پشتیبان در کلیپ‌بورد"
+              >
+                {copiedRawJson ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                <span>{copiedRawJson ? 'کد کپی شد!' : 'کپی متن کد پشتیبان'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => downloadBlobFile(createdBackupNotice.fileBlob, createdBackupNotice.fileName, 'application/json;charset=utf-8')}
+                className="px-3 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer active:scale-95"
+                title="دانلود دوباره فایل روی حافظه دستگاه"
+              >
+                <Download className="w-4 h-4" />
+                <span>دانلود مجدد فایل</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* STORAGE PATH GUIDE ACCORDION */}
+        <div className="bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden text-xs">
+          <button
+            type="button"
+            onClick={() => setShowPathGuide(!showPathGuide)}
+            className="w-full p-3 flex items-center justify-between font-black text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition cursor-pointer"
+          >
+            <span className="flex items-center gap-2">
+              <Folder className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span>فایل‌های پشتیبان در گوشی کجاست و چگونه به گوشی جدید منتقل کنم؟</span>
+            </span>
+            {showPathGuide ? <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" /> : <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />}
+          </button>
+
+          {showPathGuide && (
+            <div className="p-3.5 pt-0 space-y-2.5 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed border-t border-slate-200 dark:border-slate-700/60 mt-1">
+              <div className="space-y-1">
+                <span className="font-black text-slate-900 dark:text-white block">
+                  📱 مسیر فایل در گوشی‌های سامسونگ (Samsung):
+                </span>
+                <p>
+                  برنامه «فایل‌های من (My Files)» را باز کنید ⟵ وارد «حافظه داخلی (Internal Storage)» شوید ⟵ پوشه «Download (دانلودها)» را باز کنید. فایل‌های با نام <code className="font-mono text-blue-600 dark:text-sky-400">shiftyar_backup_...json</code> را مشاهده خواهید کرد.
+                </p>
+              </div>
+
+              <div className="space-y-1">
+                <span className="font-black text-slate-900 dark:text-white block">
+                  📱 مسیر فایل در گوشی‌های شیائومی (Xiaomi) و هواوی:
+                </span>
+                <p>
+                  برنامه «مدیریت فایل (File Manager)» را باز کرده ⟵ از آیکون پوشه بالا، وارد پوشه «Download» شوید.
+                </p>
+              </div>
+
+              <div className="space-y-1">
+                <span className="font-black text-slate-900 dark:text-white block">
+                  🔄 ساده‌ترین روش انتقال به گوشی دیگر:
+                </span>
+                <p>
+                  پس از زدن دکمه پشتیبان در بالا، دکمه آبی‌رنگ «ارسال مستقیم فایل» را بزنید و آن را در «پیام‌های ذخیره‌شده (Saved Messages)» ایتا، بله یا تلگرام بفرستید. سپس در گوشی جدید، فایل را دانلود نموده و از دکمه «انتخاب فایل از دستگاه» در بخش زیر استفاده کنید.
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* ======================================================== */}
         {/* DIAGNOSTIC / TEST REPORT BOX */}
         {/* ======================================================== */}
         {diagnosticReport && (
@@ -743,7 +966,18 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
                         title="مشاهده و تست سلامت جزئیات محتوا قبل از بازگردانی"
                       >
                         <Eye className="w-3 h-3 text-blue-600" />
-                        <span>تست و بررسی</span>
+                        <span>تست</span>
+                      </button>
+
+                      {/* Share */}
+                      <button
+                        type="button"
+                        onClick={(e) => handleShareBackupRecord(item, e)}
+                        className="px-2 py-1 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900 text-blue-800 dark:text-sky-300 text-[11px] font-bold rounded-lg transition flex items-center gap-1 cursor-pointer border border-blue-200 dark:border-blue-900"
+                        title="ارسال مستقیم فایل به ایتا، بله، واتساپ یا تلگرام"
+                      >
+                        <Share2 className="w-3 h-3 text-blue-600 dark:text-sky-400" />
+                        <span>ارسال</span>
                       </button>
 
                       {/* Re-download */}

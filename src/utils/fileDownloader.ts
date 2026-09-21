@@ -9,18 +9,75 @@ export function downloadTextFile(content: string, filename: string, mimeType = '
   try {
     const bom = '\uFEFF';
     const blob = new Blob([bom + content], { type: mimeType });
+    return downloadBlobFile(blob, filename, mimeType);
+  } catch (err) {
+    console.error('Error in text file download:', err);
+    return false;
+  }
+}
+
+/**
+ * Robust Blob file downloader with support for modern File System Access API (Save As Picker)
+ */
+export async function saveOrPickFile(
+  contentOrBlob: string | Blob,
+  filename: string,
+  mimeType = 'application/json'
+): Promise<{ success: boolean; method: 'picker' | 'blob_download' | 'share'; savedPath?: string }> {
+  const blob = typeof contentOrBlob === 'string' 
+    ? new Blob(['\uFEFF' + contentOrBlob], { type: mimeType })
+    : contentOrBlob;
+
+  // 1. Try modern File System Access API (allows user to select their desired folder directly)
+  if (typeof window !== 'undefined' && 'showSaveFilePicker' in window) {
+    try {
+      const ext = filename.split('.').pop() || 'json';
+      const handle = await (window as any).showSaveFilePicker({
+        suggestedName: filename,
+        types: [
+          {
+            description: 'فایل پشتیبان / سند شیفت‌یار',
+            accept: { [mimeType]: [`.${ext}`] },
+          },
+        ],
+      });
+      const writable = await handle.createWritable();
+      await writable.write(blob);
+      await writable.close();
+      return { success: true, method: 'picker', savedPath: handle.name || filename };
+    } catch (pickerErr: any) {
+      // User cancelled picker or permission denied; fallback to normal download
+      if (pickerErr.name === 'AbortError') {
+        return { success: false, method: 'picker' };
+      }
+      console.warn('showSaveFilePicker failed or was not allowed, falling back to download:', pickerErr);
+    }
+  }
+
+  // 2. Standard Blob Download
+  const ok = downloadBlobFile(blob, filename, mimeType);
+  return { 
+    success: ok, 
+    method: 'blob_download', 
+    savedPath: `پوشه دانلودها (Download) > ${filename}` 
+  };
+}
+
+/**
+ * Direct Blob downloader using ObjectURL and hidden <a> trigger
+ */
+export function downloadBlobFile(blob: Blob, filename: string, mimeType = 'application/octet-stream'): boolean {
+  try {
     const url = URL.createObjectURL(blob);
-    
     const link = document.createElement('a');
     link.href = url;
     link.download = filename;
+    link.setAttribute('download', filename);
     link.style.display = 'none';
-    
-    // Add to body and trigger click
+
     document.body.appendChild(link);
     link.click();
-    
-    // Also try direct data URI fallback if needed
+
     setTimeout(() => {
       if (document.body.contains(link)) {
         document.body.removeChild(link);
@@ -28,25 +85,11 @@ export function downloadTextFile(content: string, filename: string, mimeType = '
       try {
         URL.revokeObjectURL(url);
       } catch {}
-    }, 2500);
+    }, 3000);
     return true;
   } catch (err) {
-    console.error('Error in blob download, attempting data URI fallback:', err);
-    try {
-      const encodedUri = encodeURI(`data:${mimeType},` + content);
-      const link = document.createElement('a');
-      link.setAttribute('href', encodedUri);
-      link.setAttribute('download', filename);
-      document.body.appendChild(link);
-      link.click();
-      setTimeout(() => {
-        if (document.body.contains(link)) document.body.removeChild(link);
-      }, 1500);
-      return true;
-    } catch (fallbackErr) {
-      console.error('Data URI fallback failed:', fallbackErr);
-      return false;
-    }
+    console.error('downloadBlobFile error:', err);
+    return false;
   }
 }
 

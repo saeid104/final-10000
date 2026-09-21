@@ -26,6 +26,7 @@ import {
   ArrowRightLeft,
   Briefcase,
   Zap,
+  Share2,
 } from 'lucide-react';
 import {
   GroupRosterConfig,
@@ -54,6 +55,7 @@ import { pushBackHandler } from '../utils/backButtonManager';
 import { exportElementToPdf } from '../utils/pdfGenerator';
 import { cleanAndReconcileWorkshopOverrides } from '../utils/overrideIntegrity';
 import { getLicenseInfo, LicenseInfo } from '../utils/licenseManager';
+import { downloadBlobFile, shareOrDownloadFile } from '../utils/fileDownloader';
 import { VipUpgradeModal } from './VipUpgradeModal';
 
 const STORAGE_WORKSHOPS_KEY = 'shiftyar_workshops_list';
@@ -212,6 +214,13 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
   const [licenseInfo, setLicenseInfo] = useState<LicenseInfo>(getLicenseInfo());
   const [isVipModalOpen, setIsVipModalOpen] = useState(false);
   const [vipReason, setVipReason] = useState('');
+
+  // PDF Generated Success Dialog
+  const [pdfSuccessDialog, setPdfSuccessDialog] = useState<{
+    filename: string;
+    blob: Blob;
+    url: string;
+  } | null>(null);
 
   useEffect(() => {
     const onLicenseUpdate = () => {
@@ -421,12 +430,21 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
     if (!printAreaRef.current) return;
     setIsExportingPdf(true);
     try {
-      await exportElementToPdf(printAreaRef.current, {
+      const res = await exportElementToPdf(printAreaRef.current, {
         filename: `گزارش_شیفت_${selectedYear}_${selectedMonth}.pdf`,
         orientation: 'landscape',
         format: 'a4',
         scale: 2,
+        openInNewTab: false,
       });
+
+      if (res.success && res.blob && res.url && res.filename) {
+        setPdfSuccessDialog({
+          filename: res.filename,
+          blob: res.blob,
+          url: res.url,
+        });
+      }
     } catch (e) {
       console.error('PDF export failed:', e);
     } finally {
@@ -441,7 +459,51 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
       setIsVipModalOpen(true);
       return;
     }
-    window.print();
+
+    try {
+      // In sandbox iframes, window.print() can fail silently.
+      const isFramed = window.self !== window.top;
+      if (isFramed && printAreaRef.current) {
+        // Open a clean standalone printable popup window
+        const printWin = window.open('', '_blank');
+        if (printWin) {
+          printWin.document.write(`
+            <!DOCTYPE html>
+            <html dir="rtl" lang="fa">
+            <head>
+              <meta charset="utf-8">
+              <title>چاپ گزارش رسمی شیفت - ${MONTH_NAMES_FA[selectedMonth - 1]} ${toPersianDigits(selectedYear)}</title>
+              <style>
+                body { font-family: system-ui, Tahoma, sans-serif; margin: 15px; direction: rtl; background: #fff; color: #000; }
+                table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 10px; }
+                th, td { border: 1px solid #1e293b; padding: 4px 6px; text-align: center; }
+                th { background-color: #f1f5f9; font-weight: bold; }
+                @media print {
+                  @page { size: A4 landscape; margin: 8mm; }
+                  body { margin: 0; }
+                }
+              </style>
+            </head>
+            <body>
+              ${printAreaRef.current.innerHTML}
+              <script>
+                window.onload = function() {
+                  window.focus();
+                  window.print();
+                };
+              </script>
+            </body>
+            </html>
+          `);
+          printWin.document.close();
+          return;
+        }
+      }
+      window.print();
+    } catch (printErr) {
+      console.warn('Direct print blocked or failed, falling back to PDF generation:', printErr);
+      handleExportPdf();
+    }
   };
 
   // Copy text summary
@@ -1077,6 +1139,96 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
         reasonMessage={vipReason}
         onLicenseChanged={() => setLicenseInfo(getLicenseInfo())}
       />
+
+      {/* PDF Success Action Sheet / Dialog */}
+      {pdfSuccessDialog && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 max-w-md w-full shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4 animate-in fade-in zoom-in-95 text-right" style={{ direction: 'rtl' }}>
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-2xl bg-emerald-100 dark:bg-emerald-950/80 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <Check className="w-6 h-6" />
+              </div>
+              <div className="space-y-0.5">
+                <h3 className="font-black text-slate-900 dark:text-white text-base">
+                  فایل PDF رسمی آماده شد!
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  فایل با فرمت استاندارد A4 افقی تولید و ارسال گردید.
+                </p>
+              </div>
+            </div>
+
+            {/* Path and File details */}
+            <div className="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 text-xs space-y-2">
+              <div className="flex items-center justify-between text-slate-700 dark:text-slate-300">
+                <span className="font-bold">نام فایل:</span>
+                <span className="font-mono text-[11px] text-blue-600 dark:text-sky-400 select-all" dir="ltr">
+                  {pdfSuccessDialog.filename}
+                </span>
+              </div>
+              <div className="border-t border-slate-200 dark:border-slate-700 pt-2 text-slate-600 dark:text-slate-400 text-[11px] leading-relaxed">
+                <span className="font-black text-slate-800 dark:text-slate-200 block mb-1">
+                  📂 مسیر ذخیره‌سازی در گوشی و کامپیوتر:
+                </span>
+                <span>
+                  مدیریت فایل (File Manager) ⟵ حافظه داخلی (Internal Storage) ⟵ پوشه دانلودها (Download)
+                </span>
+              </div>
+            </div>
+
+            {/* Action buttons */}
+            <div className="space-y-2 pt-1">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    shareOrDownloadFile({
+                      title: 'گزارش رسمی نوبت‌کاری شیفت‌یار',
+                      text: `فایل گزارش رسمی شیفت (${MONTH_NAMES_FA[selectedMonth - 1]} ${toPersianDigits(selectedYear)})`,
+                      filename: pdfSuccessDialog.filename,
+                      imageBlob: pdfSuccessDialog.blob,
+                    });
+                  }}
+                  className="px-3 py-2.5 rounded-xl bg-blue-900 hover:bg-blue-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer shadow-xs"
+                >
+                  <Share2 className="w-4 h-4" />
+                  <span>ارسال به ایتا / بله</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    downloadBlobFile(pdfSuccessDialog.blob, pdfSuccessDialog.filename, 'application/pdf');
+                  }}
+                  className="px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>دانلود مجدد</span>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  window.open(pdfSuccessDialog.url, '_blank');
+                }}
+                className="w-full px-3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center justify-center gap-1.5 transition cursor-pointer shadow-xs"
+              >
+                <Printer className="w-4 h-4" />
+                <span>مشاهده فایل و چاپ مستقیم در مرورگر</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setPdfSuccessDialog(null)}
+                className="w-full py-2 text-center text-xs text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 font-bold cursor-pointer"
+              >
+                بستن پنجره
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

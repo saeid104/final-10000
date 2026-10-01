@@ -416,24 +416,6 @@ export const RosterTab: React.FC<RosterTabProps> = ({
               <span>تعریف ساختار سازمانی و شیفت‌ها</span>
             </button>
           </div>
-
-          {/* VIP Upgrade Pill */}
-          <button
-            type="button"
-            onClick={() => {
-              setVipReason(undefined);
-              setIsVipModalOpen(true);
-            }}
-            className={`flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-black transition cursor-pointer shadow-xs ${
-              licenseInfo.tier === 'pro'
-                ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700/60'
-                : 'bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white'
-            }`}
-            title="ارتقا به نسخه طلایی شیفت‌یار (کافه بازار)"
-          >
-            <Crown className="w-4 h-4 text-amber-200" />
-            <span>{licenseInfo.tier === 'pro' ? 'طلایی (VIP)' : 'ارتقا به VIP'}</span>
-          </button>
         </div>
       </div>
 

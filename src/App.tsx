@@ -58,6 +58,8 @@ import { SleepEnergyModal } from './components/SleepEnergyModal';
 import { SupervisorPlanningCalendar } from './components/SupervisorPlanningCalendar';
 import { VipUpgradeModal } from './components/VipUpgradeModal';
 import { SalaryEstimatorModal } from './components/SalaryEstimatorModal';
+import { AppUpdateNotification } from './components/AppUpdateNotification';
+import { useServiceWorkerUpdate } from './utils/useServiceWorkerUpdate';
 import { initGlobalBackButtonManager } from './utils/backButtonManager';
 import { triggerHaptic, updateNativeStatusBar } from './utils/nativeMobile';
 import { reconcileOverridesWithProfiles, cascadeProfileRename } from './utils/profileNameResolver';
@@ -85,6 +87,9 @@ export default function App() {
   const [activeProfileId, setActiveProfileId] = useState<string>('profile-self');
   const [dayOverrides, setDayOverrides] = useState<DayOverride[]>([]);
   const [transitExpenses, setTransitExpenses] = useState<TransitExpense[]>([]);
+
+  // PWA / Service Worker Update Manager
+  const updateState = useServiceWorkerUpdate();
 
   const [settings, setSettings] = useState<AppSettings>({
     isDarkMode: false,
@@ -453,6 +458,17 @@ export default function App() {
       window.removeEventListener('shiftyar_license_changed', handleLicenseChange);
     };
   }, []);
+
+  // Automatically prompt for lifetime upgrade when trial expires
+  useEffect(() => {
+    if (licenseInfo.isTrialExpired && !licenseInfo.isLifetime) {
+      const hasPrompted = sessionStorage.getItem('shiftyar_trial_expired_prompted');
+      if (!hasPrompted) {
+        sessionStorage.setItem('shiftyar_trial_expired_prompted', 'true');
+        setIsVipUpgradeOpen(true);
+      }
+    }
+  }, [licenseInfo.isTrialExpired, licenseInfo.isLifetime]);
 
   // Sync shifts to local storage
   const updateShiftsState = (newShifts: Shift[]) => {
@@ -1058,20 +1074,34 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-1">
-            {/* VIP License Button */}
+            {/* Lifetime License / Trial Status Button */}
             <button
               onClick={() => setIsVipUpgradeOpen(true)}
-              className={`px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-2xl transition cursor-pointer flex items-center gap-1 text-[11px] font-black shadow-xs ${
-                licenseInfo.tier === 'pro'
-                  ? 'bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700/70'
-                  : 'bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white'
+              className={`px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-2xl transition cursor-pointer flex items-center gap-1.5 text-[11px] font-black shadow-xs ${
+                licenseInfo.isLifetime
+                  ? 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700/70'
+                  : licenseInfo.isTrial
+                  ? 'bg-amber-100 dark:bg-amber-950/80 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-700/70'
+                  : 'bg-gradient-to-r from-amber-500 via-amber-600 to-amber-700 hover:from-amber-600 hover:to-amber-800 text-white shadow-amber-500/20'
               }`}
-              title="ارتقا به نسخه طلایی شیفت‌یار (کافه بازار)"
+              title="لایسنس مادام‌العمر شیفت‌یار (کافه بازار)"
             >
-              <Crown className="w-3.5 h-3.5 text-amber-100" />
-              <span className="hidden sm:inline">
-                {licenseInfo.tier === 'pro' ? 'طلایی VIP' : 'ارتقا به VIP'}
-              </span>
+              {licenseInfo.isLifetime ? (
+                <>
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span className="hidden sm:inline">دائمی فعال</span>
+                </>
+              ) : licenseInfo.isTrial ? (
+                <>
+                  <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 animate-pulse" />
+                  <span>تست: {toPersianDigits(licenseInfo.trialDaysLeft || 0)} روز</span>
+                </>
+              ) : (
+                <>
+                  <Crown className="w-3.5 h-3.5 text-amber-100" />
+                  <span>خرید دائمی</span>
+                </>
+              )}
             </button>
 
             {/* Salary & Overtime Estimator Quick Button */}
@@ -1273,6 +1303,7 @@ export default function App() {
           {activeTab === 'settings' && (
             <SettingsTab
               settings={settings}
+              updateState={updateState}
               onUpdateSettings={handleUpdateSettings}
               onLoadSampleData={handleLoadSampleData}
               onClearAllData={handleClearAll}
@@ -1284,6 +1315,7 @@ export default function App() {
               onOpenBackupRestore={() => setIsBackupRestoreOpen(true)}
               onOpenHealthAdvisor={() => setIsSleepEnergyOpen(true)}
               onOpenSalaryEstimator={() => setIsSalaryEstimatorOpen(true)}
+              onOpenVipUpgrade={() => setIsVipUpgradeOpen(true)}
             />
           )}
         </main>
@@ -1503,6 +1535,9 @@ export default function App() {
           initialYear={sharedYear}
           initialMonth={sharedMonth}
         />
+
+        {/* Floating In-App Update Notification Banner & Mini Button */}
+        <AppUpdateNotification updateState={updateState} />
       </div>
     </div>
   );

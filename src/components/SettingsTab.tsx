@@ -18,13 +18,24 @@ import {
   MessageSquarePlus,
   Send,
   ThumbsUp,
+  RefreshCw,
+  DownloadCloud,
+  CheckCircle2,
+  ArrowUpCircle,
+  Loader2,
+  Crown,
+  ShieldCheck,
+  Clock,
 } from 'lucide-react';
 import { AppSettings } from '../types';
 import { toPersianDigits } from '../utils/jalali';
 import { useModalBackButton } from '../utils/backButtonManager';
+import { ServiceWorkerUpdateState } from '../utils/useServiceWorkerUpdate';
+import { getLicenseInfo, LicenseInfo } from '../utils/licenseManager';
 
 interface SettingsTabProps {
   settings: AppSettings;
+  updateState?: ServiceWorkerUpdateState;
   onUpdateSettings: (newSettings: Partial<AppSettings>) => void;
   onLoadSampleData: () => void;
   onClearAllData: () => void;
@@ -43,10 +54,12 @@ interface SettingsTabProps {
   onOpenBackupRestore: () => void;
   onOpenHealthAdvisor?: () => void;
   onOpenSalaryEstimator?: () => void;
+  onOpenVipUpgrade?: () => void;
 }
 
 export const SettingsTab: React.FC<SettingsTabProps> = ({
   settings,
+  updateState,
   onUpdateSettings,
   onLoadSampleData,
   onClearAllData,
@@ -58,12 +71,21 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   onOpenBackupRestore,
   onOpenHealthAdvisor,
   onOpenSalaryEstimator,
+  onOpenVipUpgrade,
 }) => {
+  const [licenseInfo, setLicenseInfo] = useState<LicenseInfo>(getLicenseInfo());
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [showSampleConfirm, setShowSampleConfirm] = useState(false);
   const [feedbackSubject, setFeedbackSubject] = useState('پیشنهاد الگو یا ویژگی جدید');
   const [feedbackText, setFeedbackText] = useState('');
   const [feedbackSent, setFeedbackSent] = useState(false);
+  const [updateFeedbackMsg, setUpdateFeedbackMsg] = useState<{ type: 'success' | 'info' | 'error'; text: string } | null>(null);
+
+  React.useEffect(() => {
+    const handleLicenseChange = () => setLicenseInfo(getLicenseInfo());
+    window.addEventListener('shiftyar_license_changed', handleLicenseChange);
+    return () => window.removeEventListener('shiftyar_license_changed', handleLicenseChange);
+  }, []);
 
   // Selective Cleanup state
   const [clearSelection, setClearSelection] = useState({
@@ -87,6 +109,86 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         <p className="text-xs text-slate-500 dark:text-slate-400">
           پیکربندی آلارم هوشمند، خروجی پوستر، تطبیق شیفت، پشتیبان‌گیری و راهنمای برنامه
         </p>
+      </div>
+
+      {/* License and Lifetime Status Banner */}
+      <div
+        onClick={onOpenVipUpgrade}
+        className={`p-4 rounded-3xl border transition-all cursor-pointer flex items-center justify-between gap-3 shadow-xs ${
+          licenseInfo.isLifetime
+            ? 'bg-gradient-to-r from-emerald-500/10 via-teal-500/5 to-transparent border-emerald-500/40 hover:border-emerald-500/70'
+            : licenseInfo.isTrial
+            ? 'bg-gradient-to-r from-amber-500/15 via-amber-400/5 to-transparent border-amber-500/40 hover:border-amber-500/70'
+            : 'bg-gradient-to-r from-rose-500/15 via-amber-500/10 to-transparent border-amber-500/50 hover:border-amber-500'
+        }`}
+      >
+        <div className="flex items-center gap-3">
+          <div
+            className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 shadow-sm ${
+              licenseInfo.isLifetime
+                ? 'bg-emerald-600 text-white shadow-emerald-600/20'
+                : licenseInfo.isTrial
+                ? 'bg-amber-500 text-white shadow-amber-500/20'
+                : 'bg-gradient-to-br from-amber-500 to-amber-600 text-white shadow-amber-500/20'
+            }`}
+          >
+            {licenseInfo.isLifetime ? (
+              <ShieldCheck className="w-6 h-6" />
+            ) : licenseInfo.isTrial ? (
+              <Clock className="w-6 h-6 animate-pulse" />
+            ) : (
+              <Crown className="w-6 h-6 text-amber-100" />
+            )}
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
+                {licenseInfo.isLifetime
+                  ? 'لایسنس مادام‌العمر شیفت‌یار فعال است'
+                  : licenseInfo.isTrial
+                  ? `دوره تست رایگان (${toPersianDigits(licenseInfo.trialDaysLeft || 0)} روز باقی‌مانده)`
+                  : 'مهلت استفاده آزمایشی به پایان رسیده است'}
+              </h3>
+              <span
+                className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
+                  licenseInfo.isLifetime
+                    ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300'
+                    : licenseInfo.isTrial
+                    ? 'bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-300'
+                    : 'bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300'
+                }`}
+              >
+                {licenseInfo.isLifetime
+                  ? 'دائمی'
+                  : licenseInfo.isTrial
+                  ? 'آزمایشی'
+                  : 'نیاز به فعال‌سازی'}
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              {licenseInfo.isLifetime
+                ? 'یک‌بار پرداخت از کافه بازار تایید شده و تمام امکانات تا ابد برای شما نامحدود است.'
+                : licenseInfo.isTrial
+                ? 'شما در حال حاضر به تمام امکانات دسترسی دارید. جهت فعال‌سازی دائمی همیشگی کلیک کنید.'
+                : 'جهت حفظ تمامی داده‌ها و دسترسی به خروجی‌های رسمی، لایسنس دائمی (۴۹ ت) را فعال کنید.'}
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            if (onOpenVipUpgrade) onOpenVipUpgrade();
+          }}
+          className={`shrink-0 px-3 py-2 rounded-xl text-xs font-black transition cursor-pointer shadow-xs ${
+            licenseInfo.isLifetime
+              ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-200'
+              : 'bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white shadow-amber-500/20'
+          }`}
+        >
+          {licenseInfo.isLifetime ? 'مشاهده لایسنس' : 'خرید دائمی'}
+        </button>
       </div>
 
       {/* Quick Action Tools Hub */}
@@ -465,29 +567,136 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           </div>
         </div>
 
+        {/* Smart App Update & Version Control Section */}
+        <div className="p-4 rounded-2xl bg-gradient-to-br from-slate-50 to-blue-50/50 dark:from-slate-800/60 dark:to-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <div className="p-2 rounded-xl bg-blue-600 text-white shadow-xs">
+                <RefreshCw className="w-4 h-4" />
+              </div>
+              <div>
+                <h4 className="text-xs font-black text-slate-900 dark:text-white">
+                  به‌روزرسانی و نسخه نرم‌افزار
+                </h4>
+                <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                  اطلاع‌رسانی خودکار نسخه جدید سرویس‌ورکر و بدون نیاز به نصب مجدد
+                </p>
+              </div>
+            </div>
+            <span className="text-[11px] font-extrabold px-2.5 py-1 rounded-full bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-sky-300 border border-blue-200 dark:border-blue-800">
+              نسخه {toPersianDigits(settings.appVersion)}
+            </span>
+          </div>
+
+          {/* Feedback message if check was executed */}
+          {updateFeedbackMsg && (
+            <div
+              className={`p-2.5 rounded-xl text-xs flex items-center gap-2 ${
+                updateFeedbackMsg.type === 'success'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                  : updateFeedbackMsg.type === 'error'
+                  ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
+                  : 'bg-blue-50 dark:bg-blue-950/60 text-blue-800 dark:text-sky-300 border border-blue-200 dark:border-blue-800'
+              }`}
+            >
+              {updateFeedbackMsg.type === 'success' ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              ) : (
+                <Info className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0" />
+              )}
+              <span>{updateFeedbackMsg.text}</span>
+            </div>
+          )}
+
+          {/* Buttons: Check Updates, Test Floating Notification, Hard Refresh */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+            <button
+              type="button"
+              disabled={updateState?.isChecking || updateState?.isUpdating}
+              onClick={async () => {
+                if (updateState) {
+                  const res = await updateState.checkForUpdates();
+                  setUpdateFeedbackMsg({
+                    type: res.found ? 'success' : 'info',
+                    text: res.message,
+                  });
+                  setTimeout(() => setUpdateFeedbackMsg(null), 5000);
+                } else if ('serviceWorker' in navigator) {
+                  navigator.serviceWorker.getRegistration().then((reg) => {
+                    if (reg) {
+                      reg.update();
+                      setUpdateFeedbackMsg({
+                        type: 'info',
+                        text: 'درخواست بررسی نسخه جدید به سرور ارسال شد.',
+                      });
+                      setTimeout(() => setUpdateFeedbackMsg(null), 4000);
+                    }
+                  });
+                }
+              }}
+              className="flex items-center justify-center gap-1.5 px-3 py-2 bg-blue-900 hover:bg-blue-800 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition shadow-xs cursor-pointer"
+            >
+              {updateState?.isChecking ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>در حال بررسی...</span>
+                </>
+              ) : (
+                <>
+                  <DownloadCloud className="w-3.5 h-3.5" />
+                  <span>بررسی نسخه جدید</span>
+                </>
+              )}
+            </button>
+
+            {/* Test Floating Notification Button */}
+            <button
+              type="button"
+              onClick={() => {
+                if (updateState) {
+                  updateState.simulateUpdate();
+                  setUpdateFeedbackMsg({
+                    type: 'success',
+                    text: 'اعلان شناور نسخه جدید برای آزمایش نمایش داده شد!',
+                  });
+                  setTimeout(() => setUpdateFeedbackMsg(null), 4000);
+                }
+              }}
+              className="flex items-center justify-center gap-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shadow-xs cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-amber-200" />
+              <span>آزمایش دکمه شناور</span>
+            </button>
+
+            {/* Hard Purge and Force Refresh */}
+            <button
+              type="button"
+              onClick={() => {
+                if ('serviceWorker' in navigator) {
+                  navigator.serviceWorker.getRegistrations().then((registrations) => {
+                    for (let registration of registrations) {
+                      registration.unregister();
+                    }
+                  });
+                }
+                if ('caches' in window) {
+                  caches.keys().then((names) => {
+                    for (let name of names) caches.delete(name);
+                  });
+                }
+                window.location.reload();
+              }}
+              className="flex items-center justify-center gap-1.5 px-3 py-2 bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-xl text-xs font-bold transition cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>تخلیه کش و رفرش</span>
+            </button>
+          </div>
+        </div>
+
         <div className="flex items-center justify-between pt-1 text-[11px] text-slate-400">
           <span>شیفت‌یار • کاملاً آفلاین و ایمن</span>
-          <button
-            type="button"
-            onClick={() => {
-              if ('serviceWorker' in navigator) {
-                navigator.serviceWorker.getRegistrations().then((registrations) => {
-                  for (let registration of registrations) {
-                    registration.unregister();
-                  }
-                });
-              }
-              if ('caches' in window) {
-                caches.keys().then((names) => {
-                  for (let name of names) caches.delete(name);
-                });
-              }
-              window.location.reload();
-            }}
-            className="text-[11px] font-bold text-blue-800 dark:text-sky-400 hover:underline cursor-pointer flex items-center gap-1"
-          >
-            <span>🔄 تازه‌سازی و دریافت آخرین نسخه</span>
-          </button>
+          <span>ذخیره‌سازی رمزنگاری‌شده در حافظه دستگاه</span>
         </div>
       </div>
 

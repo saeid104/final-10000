@@ -13,13 +13,19 @@ const PRECACHE_ASSETS = [
 ];
 
 self.addEventListener('install', (event) => {
-  // Precache shell assets and activate immediately
+  // Precache shell assets
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
       return cache.addAll(PRECACHE_ASSETS).catch((err) => {
         console.warn('Precache partial fallback:', err);
       });
-    }).then(() => self.skipWaiting())
+    }).then(() => {
+      // First-time install: activate immediately
+      // Subsequent updates: wait for user confirmation in app UI
+      if (!self.registration || !self.registration.active) {
+        return self.skipWaiting();
+      }
+    })
   );
 });
 

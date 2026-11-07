@@ -146,7 +146,7 @@ export function generateScheduleDirectCanvas(
   drawRoundedRect(headerX, statsY, headerW, statsH, 20, 'rgba(15, 23, 42, 0.65)', 'rgba(255, 255, 255, 0.1)', 1);
 
   const statCols = [
-    { label: 'کل شیفت‌های کاری', val: `${toPersianDigits(stats.totalWorkDays)} روز`, color: '#38bdf8' },
+    { label: 'مجموع ساعت کارکرد', val: `${toPersianDigits(stats.totalHours)} ساعت`, color: '#38bdf8' },
     { label: 'شیفت‌های روزکار', val: `${toPersianDigits(stats.dayShiftsCount)} نوبت`, color: '#34d399' },
     { label: 'شیفت‌های شب‌کار', val: `${toPersianDigits(stats.nightShiftsCount)} نوبت`, color: '#818cf8' },
     { label: 'استراحت و آف', val: `${toPersianDigits(stats.totalOffDays)} روز`, color: '#fbbf24' },

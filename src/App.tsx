@@ -68,6 +68,7 @@ import {
   findRelatedOverrideIds,
   prepareOverridesForSave,
 } from './utils/overrideIntegrity';
+import { createAutoSafetyBackupBeforeUpdate } from './utils/autoBackupManager';
 import shiftyarAppIcon from './assets/images/app_icon_shiftyar_1789814532044.jpg';
 
 const STORAGE_SHIFTS_KEY = 'shiftyar_shifts_v1';
@@ -187,14 +188,22 @@ export default function App() {
     );
   }, []);
 
-  // Load from local storage on mount
+  // Load from local storage on mount (Preserving all user data - no automatic data purges!)
   useEffect(() => {
     try {
+      // 1. Safety check: If app version has changed, take an auto safety backup before any update changes
+      const lastRecordedVersion = localStorage.getItem('shiftyar_last_known_version');
+      const currentVersion = '2.0.0';
+      if (lastRecordedVersion && lastRecordedVersion !== currentVersion) {
+        createAutoSafetyBackupBeforeUpdate(`ارتقا به نسخه ${currentVersion}`);
+      }
+      localStorage.setItem('shiftyar_last_known_version', currentVersion);
+
+      // 2. Load user shifts exactly as saved
       const savedShifts = localStorage.getItem(STORAGE_SHIFTS_KEY);
       if (savedShifts) {
         const parsed = JSON.parse(savedShifts);
-        const filtered = Array.isArray(parsed) ? parsed.filter((s: any) => !s.id?.startsWith('sample-')) : [];
-        setShifts(filtered);
+        setShifts(Array.isArray(parsed) ? parsed : []);
       } else {
         setShifts([]);
         try {
@@ -202,26 +211,16 @@ export default function App() {
         } catch {}
       }
 
+      // 3. Load user profiles exactly as saved
       let loadedProfiles = DEFAULT_PROFILES;
       const savedProfiles = localStorage.getItem(STORAGE_PROFILES_KEY);
       if (savedProfiles) {
         const parsedProfiles = JSON.parse(savedProfiles);
         if (Array.isArray(parsedProfiles) && parsedProfiles.length > 0) {
-          // Remove old mock friend profiles so the calendar and matrix are clean
-          const cleaned = parsedProfiles.filter((p: any) => 
-            !['profile-friend-1', 'profile-friend-2', 'profile-friend-3', 'profile-friend-4', 'profile-friend-5'].includes(p.id)
-          );
-          const sanitized = (cleaned.length > 0 ? cleaned : DEFAULT_PROFILES).map((p: any) => {
-            if (p.id === 'profile-self' && (p.companyName === 'پتروشیمی زاگرس' || p.personName === 'خودم')) {
-              return { ...p, companyName: '', personName: p.personName === 'خودم' ? 'شیفت من' : p.personName };
-            }
-            return p;
-          });
-          loadedProfiles = sanitized;
-          setProfiles(sanitized);
-          try {
-            localStorage.setItem(STORAGE_PROFILES_KEY, JSON.stringify(sanitized));
-          } catch {}
+          loadedProfiles = parsedProfiles;
+          setProfiles(parsedProfiles);
+        } else {
+          setProfiles(DEFAULT_PROFILES);
         }
       } else {
         setProfiles(DEFAULT_PROFILES);
@@ -230,199 +229,35 @@ export default function App() {
         } catch {}
       }
 
-      // Total Raw Factory Reset & Clean Slate (Purge v8: Wipe all sample & user data, remove all groups A,B,C,D, reset transit & drivers)
-      const TOTAL_RAW_CLEAN_KEY = 'shiftyar_raw_clean_v8_all_groups_and_data';
-      const isCleaned = localStorage.getItem(TOTAL_RAW_CLEAN_KEY) === 'true';
-
-      if (!isCleaned) {
-        // 1. Wipe workshops & staff
-        localStorage.setItem('shiftyar_workshops_list', JSON.stringify([]));
-        localStorage.setItem('shiftyar_workshop_staff_list', JSON.stringify([]));
-        localStorage.setItem('shiftyar_workshop_overrides_v2', JSON.stringify([]));
-        localStorage.setItem('shiftyar_workshop_overrides_list', JSON.stringify([]));
-        localStorage.removeItem('shiftyar_official_report_stations');
-        localStorage.removeItem('shiftyar_official_report_drivers');
-        localStorage.removeItem('shiftyar_official_report_contacts');
-        localStorage.removeItem('shiftyar_official_report_manual_shifts');
-        localStorage.removeItem('shiftyar_official_report_title');
-        localStorage.removeItem('shiftyar_my_staff_id');
-
-        // 2. Wipe all shift groups (raw app state - no groups A, B, C, D)
-        const emptyRoster = {
-          ...DEFAULT_ROSTER_CONFIG,
-          groups: [],
-          overrides: {},
-        };
-        localStorage.setItem(STORAGE_ROSTER_KEY, JSON.stringify(emptyRoster));
-
-        // 3. Wipe all day overrides (missions, swaps, leaves)
-        localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify([]));
-
-        // 4. Wipe transit expenses and driver details
-        localStorage.setItem(STORAGE_TRANSIT_EXPENSES_KEY, JSON.stringify([]));
-        localStorage.removeItem('shiftyar_transit_expenses_v1');
-        localStorage.removeItem('shiftyar_transit_drivers');
-        localStorage.removeItem('shiftyar_drivers_list');
-
-        // 5. Clean driver service info in settings
-        try {
-          const rawSettings = localStorage.getItem(STORAGE_SETTINGS_KEY);
-          if (rawSettings) {
-            const parsedS = JSON.parse(rawSettings);
-            parsedS.serviceInfo = {
-              driverName: '',
-              driverPhone: '',
-              pickupStation: '',
-              pickupTime: '05:45',
-              returnStation: '',
-              returnTime: '19:15',
-              vehicleModel: '',
-              licensePlate: '',
-              driversList: [],
-            };
-            localStorage.setItem(STORAGE_SETTINGS_KEY, JSON.stringify(parsedS));
-          }
-        } catch {}
-
-        // 6. Wipe health logs
-        try {
-          const keysToRemove: string[] = [];
-          for (let i = 0; i < localStorage.length; i++) {
-            const key = localStorage.key(i);
-            if (
-              key &&
-              (key.startsWith('shiftyar_sleep_log_') ||
-                key.startsWith('shiftyar_water_log_') ||
-                key.startsWith('shiftyar_caffeine_log_') ||
-                key.startsWith('shiftyar_nap_'))
-            ) {
-              keysToRemove.push(key);
-            }
-          }
-          keysToRemove.forEach((k) => localStorage.removeItem(k));
-        } catch {}
-
-        localStorage.setItem(TOTAL_RAW_CLEAN_KEY, 'true');
-      } else {
-        // Defensive purge of any legacy workshop entries
-        const savedWorkshops = localStorage.getItem('shiftyar_workshops_list');
-        if (savedWorkshops) {
-          try {
-            const parsed = JSON.parse(savedWorkshops);
-            const mockWorkshopIds = new Set(['ws-1', 'ws-2', 'ws-3', 'ws-10', 'ws-production', 'ws-maintenance', 'ws-warehouse']);
-            const cleanedWorkshops = Array.isArray(parsed)
-              ? parsed.filter((w: any) => !mockWorkshopIds.has(w.id) && !w.name?.includes('اصفهان') && !w.name?.includes('ایستگاه ۱'))
-              : [];
-            localStorage.setItem('shiftyar_workshops_list', JSON.stringify(cleanedWorkshops));
-          } catch {}
-        }
-
-        // Defensive purge of any legacy staff entries
-        const savedStaff = localStorage.getItem('shiftyar_workshop_staff_list');
-        if (savedStaff) {
-          try {
-            const parsed = JSON.parse(savedStaff);
-            const mockStaffIds = new Set([
-              'st-1', 'st-2', 'st-3', 'st-4', 'st-5', 'st-6', 'st-7', 'st-8',
-              'st-9', 'st-10', 'st-11', 'st-12', 'st-13', 'st-14', 'st-15', 'st-16',
-              'st-101', 'st-102', 'st-103', 'st-104', 'st-105', 'st-106', 'st-107', 'st-108',
-              'st-201', 'st-202', 'st-203', 'st-204', 'st-301', 'st-302', 'st-303', 'st-304'
-            ]);
-            const mockWorkshopIds = new Set(['ws-1', 'ws-2', 'ws-3', 'ws-10', 'ws-production', 'ws-maintenance', 'ws-warehouse']);
-            const cleanedStaff = Array.isArray(parsed)
-              ? parsed.filter(
-                  (s: any) =>
-                    !mockStaffIds.has(s.id) &&
-                    !mockWorkshopIds.has(s.workshopId) &&
-                    !s.name?.includes('وحید') &&
-                    !s.name?.includes('انارکاوه') &&
-                    !s.name?.includes('انرکاوه') &&
-                    !s.name?.includes('اسکندری') &&
-                    !s.name?.includes('اسکتدری')
-                )
-              : [];
-            localStorage.setItem('shiftyar_workshop_staff_list', JSON.stringify(cleanedStaff));
-          } catch {}
-        }
-
-        // Defensive purge of any legacy workshop overrides
-        const savedWorkshopOverrides = localStorage.getItem('shiftyar_workshop_overrides_v2') || localStorage.getItem('shiftyar_workshop_overrides_list');
-        if (savedWorkshopOverrides) {
-          try {
-            const parsed = JSON.parse(savedWorkshopOverrides);
-            const mockStaffIds = new Set([
-              'st-1', 'st-2', 'st-3', 'st-4', 'st-5', 'st-6', 'st-7', 'st-8',
-              'st-9', 'st-10', 'st-11', 'st-12', 'st-13', 'st-14', 'st-15', 'st-16',
-              'st-101', 'st-102', 'st-103', 'st-104', 'st-105', 'st-106', 'st-107', 'st-108',
-              'st-201', 'st-202', 'st-203', 'st-204', 'st-301', 'st-302', 'st-303', 'st-304'
-            ]);
-            const mockWorkshopIds = new Set(['ws-1', 'ws-2', 'ws-3', 'ws-10', 'ws-production', 'ws-maintenance', 'ws-warehouse']);
-            const cleanedOverrides = Array.isArray(parsed) ? parsed.filter((o: any) => !mockStaffIds.has(o.staffId) && !mockWorkshopIds.has(o.workshopId)) : [];
-            localStorage.setItem('shiftyar_workshop_overrides_v2', JSON.stringify(cleanedOverrides));
-            localStorage.setItem('shiftyar_workshop_overrides_list', JSON.stringify(cleanedOverrides));
-          } catch {}
-        }
-      }
-
+      // 4. Load user day overrides (swaps, leaves, missions, notes) without any text-filtering
       const savedOverrides = localStorage.getItem(STORAGE_OVERRIDES_KEY);
       if (savedOverrides) {
         const parsedOverrides = JSON.parse(savedOverrides);
         if (Array.isArray(parsedOverrides)) {
-          const mockPersons = new Set([
-            'علی محمدی', 'مهدی رضایی', 'سارا حسینی', 'حمید کریمی', 'امید عباسی',
-            'علی رضایی', 'رضا عظیمی', 'حسین کریمی', 'محمد حسینی'
-          ]);
-          const nonSample = parsedOverrides.filter((o: any) => {
-            if (!o) return false;
-            if (typeof o.id === 'string' && o.id.startsWith('sample-')) return false;
-            if (o.swapPerson && mockPersons.has(o.swapPerson)) return false;
-            if (o.type === 'mission' && (o.missionDestination?.includes('عسلویه') || o.missionDestination?.includes('سازمان مرکزی') || o.missionOrderNumber === 'M-1404-89')) return false;
-            if (o.noteText?.includes('علی محمدی') || o.noteText?.includes('پوشش نفر غایب') || o.noteText?.includes('بازرسی فنی') || o.noteText?.includes('موافقت سرپرست ثبت شد')) return false;
-            if (o.shiftTitle?.includes('علی محمدی') || o.shiftTitle?.includes('عسلویه به تهران')) return false;
-            return true;
-          });
-          const namedReconciled = reconcileOverridesWithProfiles(nonSample, loadedProfiles);
+          const namedReconciled = reconcileOverridesWithProfiles(parsedOverrides, loadedProfiles);
           const reconciled = cleanAndReconcileDayOverrides(namedReconciled, loadedProfiles);
           setDayOverrides(reconciled);
-          try {
-            localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(reconciled));
-          } catch {}
+        } else {
+          setDayOverrides([]);
         }
       } else {
         setDayOverrides([]);
       }
 
+      // 5. Load transit expenses without text filtering
       const savedTransitExpenses = localStorage.getItem(STORAGE_TRANSIT_EXPENSES_KEY);
       if (savedTransitExpenses) {
         const parsed = JSON.parse(savedTransitExpenses);
-        const nonSample = Array.isArray(parsed) ? parsed.filter((e: any) => !e.id?.startsWith('te-sample-')) : [];
-        setTransitExpenses(nonSample);
-        try {
-          localStorage.setItem(STORAGE_TRANSIT_EXPENSES_KEY, JSON.stringify(nonSample));
-        } catch {}
+        setTransitExpenses(Array.isArray(parsed) ? parsed : []);
       } else {
         setTransitExpenses([]);
       }
 
+      // 6. Load roster config without deleting user groups
       const savedRoster = localStorage.getItem(STORAGE_ROSTER_KEY);
       if (savedRoster) {
         try {
           const parsed = JSON.parse(savedRoster);
-          if (parsed?.groups && Array.isArray(parsed.groups)) {
-            // Remove legacy default groups (الف، ب، ج، د) or any mock groups
-            const defaultGroupIds = new Set(['group-a', 'group-b', 'group-c', 'group-d']);
-            parsed.groups = parsed.groups.filter((g: any) => {
-              if (!g || !g.id) return false;
-              if (defaultGroupIds.has(g.id)) return false;
-              const name = (g.name || '').trim();
-              if (name === 'گروه الف (A)' || name === 'گروه ب (B)' || name === 'گروه ج (C)' || name === 'گروه د (D)') return false;
-              if (name.includes('کمالی') || name.includes('انارکاوه') || name.includes('انرکاوه') || name.includes('اسکندری')) return false;
-              return true;
-            });
-            try {
-              localStorage.setItem(STORAGE_ROSTER_KEY, JSON.stringify(parsed));
-            } catch {}
-          }
           setRosterConfig(parsed);
         } catch {
           setRosterConfig({ ...DEFAULT_ROSTER_CONFIG, groups: [], overrides: {} });
@@ -431,6 +266,7 @@ export default function App() {
         setRosterConfig({ ...DEFAULT_ROSTER_CONFIG, groups: [], overrides: {} });
       }
 
+      // 7. Load settings
       const savedSettings = localStorage.getItem(STORAGE_SETTINGS_KEY);
       if (savedSettings) {
         const parsed = JSON.parse(savedSettings);
@@ -1467,6 +1303,7 @@ export default function App() {
             profiles={profiles}
             activeProfileId={activeProfileId}
             dayOverrides={dayOverrides}
+            shifts={shifts}
           />
         )}
 

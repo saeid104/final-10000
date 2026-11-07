@@ -42,6 +42,7 @@ import { getHolidayForDay, getEventForDay, getEventsForMonth } from '../utils/ho
 import {
   resolveShiftForDate,
   getPatternSummaryLabel,
+  calculateProfileMonthStats,
 } from '../utils/patternEngine';
 import { PatternEditorModal } from './PatternEditorModal';
 import { DayShiftPreviewModal } from './DayShiftPreviewModal';
@@ -260,42 +261,41 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
     return resolveShiftForDate(activeProfile, { year: tomorrowYear, month: tomorrowMonth, day: tomorrowDay }, dayOverrides);
   }, [activeProfile, today, daysInMonth, dayOverrides]);
 
-  // Monthly breakdown stats for current selected month
+  // Monthly breakdown stats for current selected month - unified calculation engine
   const monthStats = useMemo(() => {
-    let dayCount = 0;
-    let nightCount = 0;
-    let eveningCount = 0;
-    let count24h = 0;
-    let offCount = 0;
-    let leaveCount = 0;
-    let overtimeCount = 0;
-    let missionCount = 0;
-
-    for (let d = 1; d <= daysInMonth; d++) {
-      const res = resolveShiftForDate(activeProfile, { year: currentYear, month: currentMonth, day: d }, dayOverrides);
-      if (res.override?.type === 'leave') {
-        leaveCount++;
-      } else if (res.override?.type === 'overtime') {
-        overtimeCount++;
-      } else if (res.override?.type === 'mission') {
-        missionCount++;
-      } else if (res.isOff) {
-        offCount++;
-      } else if (res.shortCode === 'ر' || res.displayTitle.includes('روز')) {
-        dayCount++;
-      } else if (res.shortCode === 'ش' || res.displayTitle.includes('شب')) {
-        nightCount++;
-      } else if (res.shortCode === 'ع' || res.displayTitle.includes('عصر')) {
-        eveningCount++;
-      } else if (res.shortCode === '۲۴' || res.displayTitle.includes('۲۴')) {
-        count24h++;
-      } else {
-        dayCount++;
-      }
+    if (!activeProfile) {
+      return {
+        dayCount: 0,
+        nightCount: 0,
+        eveningCount: 0,
+        count24h: 0,
+        offCount: 0,
+        leaveCount: 0,
+        hourlyLeavesCount: 0,
+        hourlyLeaveHours: 0,
+        overtimeCount: 0,
+        missionCount: 0,
+        totalHours: 0,
+        totalWorkDays: 0,
+      };
     }
 
-    return { dayCount, nightCount, eveningCount, count24h, offCount, leaveCount, overtimeCount, missionCount };
-  }, [activeProfile, currentYear, currentMonth, daysInMonth, dayOverrides]);
+    const stats = calculateProfileMonthStats(activeProfile, currentYear, currentMonth, dayOverrides);
+    return {
+      dayCount: stats.dayShiftsCount,
+      nightCount: stats.nightShiftsCount,
+      eveningCount: stats.eveningShiftsCount,
+      count24h: stats.twentyFourHoursCount,
+      offCount: stats.totalOffDays,
+      leaveCount: stats.totalLeaves,
+      hourlyLeavesCount: stats.hourlyLeavesCount,
+      hourlyLeaveHours: stats.hourlyLeaveHours,
+      overtimeCount: stats.overtimeDaysCount || (stats.totalOvertimeHours > 0 ? 1 : 0),
+      missionCount: stats.missionDaysCount,
+      totalHours: stats.totalHours,
+      totalWorkDays: stats.totalWorkDays,
+    };
+  }, [activeProfile, currentYear, currentMonth, dayOverrides]);
 
   return (
     <div className="space-y-4 pb-20">
@@ -727,6 +727,18 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 font-black text-[11px] border border-rose-200 dark:border-rose-800/60 shadow-2xs">
               <Briefcase className="w-3 h-3 text-rose-700" />
               <span>{toPersianDigits(monthStats.missionCount)} روز مأموریت</span>
+            </span>
+          )}
+          {monthStats.hourlyLeavesCount > 0 && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-pink-50 dark:bg-pink-950/60 text-pink-800 dark:text-pink-300 font-black text-[11px] border border-pink-200 dark:border-pink-800/60 shadow-2xs">
+              <Plane className="w-3 h-3 text-pink-600" />
+              <span>{toPersianDigits(monthStats.hourlyLeavesCount)} مرخصی ساعتی ({toPersianDigits(monthStats.hourlyLeaveHours)}س)</span>
+            </span>
+          )}
+          {monthStats.totalHours > 0 && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-900 dark:text-indigo-200 font-black text-[11px] border border-indigo-200 dark:border-indigo-800/60 shadow-2xs">
+              <Clock className="w-3 h-3 text-indigo-600" />
+              <span>{toPersianDigits(monthStats.totalHours)} ساعت کارکرد</span>
             </span>
           )}
           {onOpenSalaryEstimator && (

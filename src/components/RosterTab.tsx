@@ -98,16 +98,10 @@ export const RosterTab: React.FC<RosterTabProps> = ({
   // State: Workshops
   const [workshops, setWorkshops] = useState<Workshop[]>(() => {
     try {
-      if (localStorage.getItem('shiftyar_raw_clean_v8_all_groups_and_data') !== 'true') {
-        return [];
-      }
       const saved = localStorage.getItem(STORAGE_WORKSHOPS_KEY);
       if (saved) {
         const parsed: Workshop[] = JSON.parse(saved);
-        const mockIds = new Set(['ws-1', 'ws-2', 'ws-3', 'ws-10', 'ws-production', 'ws-maintenance', 'ws-warehouse']);
-        return Array.isArray(parsed)
-          ? parsed.filter((w) => !mockIds.has(w.id) && !w.name?.includes('اصفهان') && !w.name?.includes('ایستگاه ۱'))
-          : [];
+        if (Array.isArray(parsed)) return parsed;
       }
       return DEFAULT_WORKSHOPS;
     } catch {
@@ -118,31 +112,10 @@ export const RosterTab: React.FC<RosterTabProps> = ({
   // State: Staff members
   const [staffList, setStaffList] = useState<WorkshopStaffMember[]>(() => {
     try {
-      if (localStorage.getItem('shiftyar_raw_clean_v8_all_groups_and_data') !== 'true') {
-        return [];
-      }
       const saved = localStorage.getItem(STORAGE_STAFF_KEY);
       if (saved) {
         const parsed: WorkshopStaffMember[] = JSON.parse(saved);
-        const mockStaffIds = new Set([
-          'st-1', 'st-2', 'st-3', 'st-4', 'st-5', 'st-6', 'st-7', 'st-8',
-          'st-9', 'st-10', 'st-11', 'st-12', 'st-13', 'st-14', 'st-15', 'st-16',
-          'st-101', 'st-102', 'st-103', 'st-104', 'st-105', 'st-106', 'st-107', 'st-108',
-          'st-201', 'st-202', 'st-203', 'st-204', 'st-301', 'st-302', 'st-303', 'st-304'
-        ]);
-        const mockWorkshopIds = new Set(['ws-1', 'ws-2', 'ws-3', 'ws-10', 'ws-production', 'ws-maintenance', 'ws-warehouse']);
-        return Array.isArray(parsed)
-          ? parsed.filter(
-              (s) =>
-                !mockStaffIds.has(s.id) &&
-                !mockWorkshopIds.has(s.workshopId) &&
-                !s.name?.includes('وحید') &&
-                !s.name?.includes('انارکاوه') &&
-                !s.name?.includes('انرکاوه') &&
-                !s.name?.includes('اسکندری') &&
-                !s.name?.includes('اسکتدری')
-            )
-          : [];
+        if (Array.isArray(parsed)) return parsed;
       }
       return DEFAULT_STAFF;
     } catch {
@@ -153,24 +126,13 @@ export const RosterTab: React.FC<RosterTabProps> = ({
   // State: Shift Overrides / Swaps / Leaves
   const [workshopOverrides, setWorkshopOverrides] = useState<WorkshopDayOverride[]>(() => {
     try {
-      if (localStorage.getItem('shiftyar_raw_clean_v8_all_groups_and_data') !== 'true') {
-        return [];
-      }
       const saved =
         localStorage.getItem('shiftyar_workshop_overrides_v2') ||
         localStorage.getItem(STORAGE_WORKSHOP_OVERRIDES_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
-          const mockStaffIds = new Set([
-            'st-1', 'st-2', 'st-3', 'st-4', 'st-5', 'st-6', 'st-7', 'st-8',
-            'st-9', 'st-10', 'st-11', 'st-12', 'st-13', 'st-14', 'st-15', 'st-16',
-            'st-101', 'st-102', 'st-103', 'st-104', 'st-105', 'st-106', 'st-107', 'st-108',
-            'st-201', 'st-202', 'st-203', 'st-204', 'st-301', 'st-302', 'st-303', 'st-304'
-          ]);
-          const mockWorkshopIds = new Set(['ws-1', 'ws-2', 'ws-3', 'ws-10', 'ws-production', 'ws-maintenance', 'ws-warehouse']);
-          const cleaned = parsed.filter((o: any) => !mockStaffIds.has(o.staffId) && !mockWorkshopIds.has(o.workshopId));
-          return cleanAndReconcileWorkshopOverrides(cleaned);
+          return cleanAndReconcileWorkshopOverrides(parsed);
         }
       }
       return [];

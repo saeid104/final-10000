@@ -37,7 +37,7 @@ import {
   getWeekdayIndex,
 } from '../utils/jalali';
 import { getHolidayForDay } from '../utils/holidays';
-import { resolveShiftForDate } from '../utils/patternEngine';
+import { resolveShiftForDate, computeStepWorkHours } from '../utils/patternEngine';
 import { numberToPersianWords } from '../utils/numberToWords';
 import { DayOverride, ShiftProfile } from '../types';
 
@@ -315,7 +315,22 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
 
       if (resolved) {
         if (resolved.isLeave) {
-          totalLeaveDays += 1;
+          if (dayOv?.leaveType === 'hourly') {
+            // Hourly leave: person still works the day minus leave hours
+            totalWorkDays += 1;
+            totalShiftDays += 1;
+            const shiftHours = computeStepWorkHours(resolved.step);
+            const actualHours = Math.max(0, shiftHours - (dayOv.hourlyLeaveHours || 0));
+
+            if (isFriday) {
+              totalFridayWorkDays += 1;
+            }
+            if (isOfficialHoliday) {
+              totalHolidayWorkHours += actualHours;
+            }
+          } else {
+            totalLeaveDays += 1;
+          }
         } else if (resolved.isOff) {
           totalOffDays += 1;
         } else {
@@ -323,13 +338,8 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
           totalWorkDays += 1;
           totalShiftDays += 1;
 
-          // تخمین طول شیفت بر حسب ساعت (معمولا ۱۲ ساعت، ۸ ساعت یا ۲۴ ساعت)
-          const title = (resolved.displayTitle || '').trim();
-          let shiftHours = 12;
-          if (title.includes('۲۴') || title.includes('24')) shiftHours = 24;
-          else if (title.includes('۸') || title.includes('8') || title.includes('صبح') || title.includes('عصر')) {
-            shiftHours = 8;
-          }
+          // طول واقعی شیفت بر اساس زمان شروع و پایان واقعی الگو
+          const shiftHours = computeStepWorkHours(resolved.step);
 
           // بررسی جمعه‌کاری
           if (isFriday) {

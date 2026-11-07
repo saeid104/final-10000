@@ -44,6 +44,7 @@ import { getGroupShiftForDate } from '../utils/rosterCalculator';
 import { useModalBackButton } from '../utils/backButtonManager';
 import { RosterOverrideModal } from './RosterOverrideModal';
 import { SalaryEstimatorModal } from './SalaryEstimatorModal';
+import { computeTimeSpanHours } from '../utils/patternEngine';
 
 interface PersonnelIndividualReportProps {
   isOpen: boolean;
@@ -216,11 +217,12 @@ export const PersonnelIndividualReport: React.FC<PersonnelIndividualReportProps>
             : 'تغییر انفرادی';
           statusColor = 'text-purple-600 font-black';
         } else if (override.type === 'leave') {
-          effectiveShift = 'OFF';
           if (override.leaveType === 'hourly') {
             totalHourlyLeave += Number(override.hourlyLeaveHours || 0);
             statusText = `مرخصی ساعتی (${override.hourlyLeaveHours}س)`;
+            effectiveShift = scheduledShift;
           } else {
+            effectiveShift = 'OFF';
             totalLeaveDays++;
             statusText =
               override.leaveType === 'sick'
@@ -258,13 +260,26 @@ export const PersonnelIndividualReport: React.FC<PersonnelIndividualReportProps>
       });
     }
 
+    const dayShiftDuration =
+      rosterConfig?.dayShiftStart && rosterConfig?.dayShiftEnd
+        ? computeTimeSpanHours(rosterConfig.dayShiftStart, rosterConfig.dayShiftEnd, 12)
+        : 12;
+    const nightShiftDuration =
+      rosterConfig?.nightShiftStart && rosterConfig?.nightShiftEnd
+        ? computeTimeSpanHours(rosterConfig.nightShiftStart, rosterConfig.nightShiftEnd, 12)
+        : 12;
+
     const totalWorkHours =
-      dayCount * 12 +
-      eveningCount * 8 +
-      nightCount * 12 +
-      shift24Count * 24 +
-      totalOtHours +
-      repairHoursTotal;
+      Math.round(
+        (dayCount * dayShiftDuration +
+          eveningCount * 8 +
+          nightCount * nightShiftDuration +
+          shift24Count * 24 +
+          totalOtHours +
+          repairHoursTotal -
+          totalHourlyLeave) *
+          100
+      ) / 100;
 
     return {
       list,

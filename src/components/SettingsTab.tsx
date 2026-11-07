@@ -32,6 +32,7 @@ import { toPersianDigits } from '../utils/jalali';
 import { useModalBackButton } from '../utils/backButtonManager';
 import { ServiceWorkerUpdateState } from '../utils/useServiceWorkerUpdate';
 import { getLicenseInfo, LicenseInfo } from '../utils/licenseManager';
+import { createAutoSafetyBackupBeforeUpdate } from '../utils/autoBackupManager';
 
 interface SettingsTabProps {
   settings: AppSettings;
@@ -324,6 +325,28 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             </div>
             <span className="text-xs font-bold text-amber-800 dark:text-amber-400">بکاپ</span>
           </button>
+
+          {/* Download Complete Project ZIP */}
+          <a
+            href="/shiftyar-project.zip"
+            download="shiftyar-project.zip"
+            className="flex items-center justify-between p-3.5 rounded-2xl bg-teal-50 dark:bg-teal-950/40 hover:bg-teal-100 dark:hover:bg-teal-900/60 border border-teal-100 dark:border-teal-900/50 transition cursor-pointer text-right"
+          >
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-xl bg-teal-600 text-white shadow-sm">
+                <DownloadCloud className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-xs font-black text-slate-900 dark:text-white">
+                  دانلود کامل پروژه (فایل ZIP)
+                </p>
+                <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                  دریافت یکجای تمامی کدهای فرانت‌اند، کدهای اندروید و کانفیگ‌ها
+                </p>
+              </div>
+            </div>
+            <span className="text-xs font-bold text-teal-700 dark:text-teal-400">دانلود ZIP</span>
+          </a>
 
           {/* Salary & Shift Allowance Estimator */}
           {onOpenSalaryEstimator && (
@@ -672,6 +695,9 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             <button
               type="button"
               onClick={() => {
+                try {
+                  createAutoSafetyBackupBeforeUpdate('تخلیه کش دستی');
+                } catch {}
                 if ('serviceWorker' in navigator) {
                   navigator.serviceWorker.getRegistrations().then((registrations) => {
                     for (let registration of registrations) {

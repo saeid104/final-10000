@@ -6,6 +6,7 @@ import {
   gregorianToJalali,
   toPersianDigits,
 } from './jalali';
+import { computeTimeSpanHours } from './patternEngine';
 
 export const DEFAULT_WORKSHOPS: Workshop[] = [];
 
@@ -684,8 +685,18 @@ export function calculateMonthStatsForGroup(
     else offDays++;
   }
 
+  const dayHours =
+    config?.dayShiftStart && config?.dayShiftEnd
+      ? computeTimeSpanHours(config.dayShiftStart, config.dayShiftEnd, 12)
+      : 12;
+  const nightHours =
+    config?.nightShiftStart && config?.nightShiftEnd
+      ? computeTimeSpanHours(config.nightShiftStart, config.nightShiftEnd, 12)
+      : 12;
+
   const totalShifts = dayShifts + nightShifts + eveningShifts + shifts24h;
-  const totalHours = dayShifts * 12 + nightShifts * 12 + eveningShifts * 8 + shifts24h * 24;
+  const totalHours =
+    Math.round((dayShifts * dayHours + nightShifts * nightHours + eveningShifts * 8 + shifts24h * 24) * 100) / 100;
 
   return {
     totalDayShifts: dayShifts,

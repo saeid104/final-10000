@@ -57,6 +57,7 @@ import { cleanAndReconcileWorkshopOverrides } from '../utils/overrideIntegrity';
 import { getLicenseInfo, LicenseInfo } from '../utils/licenseManager';
 import { downloadBlobFile, shareOrDownloadFile } from '../utils/fileDownloader';
 import { VipUpgradeModal } from './VipUpgradeModal';
+import { computeTimeSpanHours } from '../utils/patternEngine';
 
 const STORAGE_WORKSHOPS_KEY = 'shiftyar_workshops_list';
 const STORAGE_STAFF_KEY = 'shiftyar_workshop_staff_list';
@@ -128,25 +129,7 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
       const saved = localStorage.getItem(STORAGE_STAFF_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        const mockStaffIds = new Set([
-          'st-1', 'st-2', 'st-3', 'st-4', 'st-5', 'st-6', 'st-7', 'st-8',
-          'st-9', 'st-10', 'st-11', 'st-12', 'st-13', 'st-14', 'st-15', 'st-16',
-          'st-101', 'st-102', 'st-103', 'st-104', 'st-105', 'st-106', 'st-107', 'st-108',
-          'st-201', 'st-202', 'st-203', 'st-204', 'st-301', 'st-302', 'st-303', 'st-304'
-        ]);
-        const mockWorkshopIds = new Set(['ws-1', 'ws-2', 'ws-3', 'ws-10', 'ws-production', 'ws-maintenance', 'ws-warehouse']);
-        return Array.isArray(parsed)
-          ? parsed.filter(
-              (s: any) =>
-                !mockStaffIds.has(s.id) &&
-                !mockWorkshopIds.has(s.workshopId) &&
-                !s.name?.includes('وحید') &&
-                !s.name?.includes('انارکاوه') &&
-                !s.name?.includes('انرکاوه') &&
-                !s.name?.includes('اسکندری') &&
-                !s.name?.includes('اسکتدری')
-            )
-          : [];
+        if (Array.isArray(parsed)) return parsed;
       }
       return DEFAULT_STAFF;
     } catch {
@@ -166,15 +149,7 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
-          const mockStaffIds = new Set([
-            'st-1', 'st-2', 'st-3', 'st-4', 'st-5', 'st-6', 'st-7', 'st-8',
-            'st-9', 'st-10', 'st-11', 'st-12', 'st-13', 'st-14', 'st-15', 'st-16',
-            'st-101', 'st-102', 'st-103', 'st-104', 'st-105', 'st-106', 'st-107', 'st-108',
-            'st-201', 'st-202', 'st-203', 'st-204', 'st-301', 'st-302', 'st-303', 'st-304'
-          ]);
-          const mockWorkshopIds = new Set(['ws-1', 'ws-2', 'ws-3', 'ws-10', 'ws-production', 'ws-maintenance', 'ws-warehouse']);
-          const cleaned = parsed.filter((o: any) => !mockStaffIds.has(o.staffId) && !mockWorkshopIds.has(o.workshopId));
-          return cleanAndReconcileWorkshopOverrides(cleaned);
+          return cleanAndReconcileWorkshopOverrides(parsed);
         }
       }
       return [];
@@ -318,6 +293,13 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
       let totalHours = 0;
       let staffTotal = 0;
 
+      const dayShiftDuration = rosterConfig?.dayShiftStart && rosterConfig?.dayShiftEnd
+        ? computeTimeSpanHours(rosterConfig.dayShiftStart, rosterConfig.dayShiftEnd, 12)
+        : 12;
+      const nightShiftDuration = rosterConfig?.nightShiftStart && rosterConfig?.nightShiftEnd
+        ? computeTimeSpanHours(rosterConfig.nightShiftStart, rosterConfig.nightShiftEnd, 12)
+        : 12;
+
       targetWorkshops.forEach((ws) => {
         staffTotal += staffList.filter((s) => s.workshopId === ws.id && s.groupId === grp.id).length;
 
@@ -325,10 +307,10 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
           const { shiftKind } = getCellShift(ws, grp, d);
           if (shiftKind === 'DAY_12H') {
             dayCount++;
-            totalHours += 12;
+            totalHours += dayShiftDuration;
           } else if (shiftKind === 'NIGHT_12H') {
             nightCount++;
-            totalHours += 12;
+            totalHours += nightShiftDuration;
           } else if (shiftKind === 'SHIFT_24H') {
             dayCount++;
             totalHours += 24;

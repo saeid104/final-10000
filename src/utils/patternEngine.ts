@@ -816,19 +816,31 @@ export function resolveShiftForDate(
   if (override) {
     if (override.type === 'leave') {
       isLeave = true;
-      isWorkDay = false;
-      isOff = true;
-      displayTitle = `مرخصی ${
-        override.leaveType === 'sick'
-          ? 'استعلاجی'
-          : override.leaveType === 'unpaid'
-          ? 'بدون حقوق'
-          : override.leaveType === 'hourly'
-          ? 'ساعتی'
-          : 'استحقاقی'
-      }`;
-      displayColor = '#ec4899'; // Rose
-      displayTime = 'مرخصی ثبت‌شده';
+      if (override.leaveType === 'hourly') {
+        // Hourly leave: employee is still working on this day (minus the leave hours)
+        isWorkDay = baseStep.type !== 'off';
+        isOff = baseStep.type === 'off';
+        displayTitle = override.hourlyLeaveHours
+          ? `مرخصی ساعتی (${toPersianDigits(override.hourlyLeaveHours)}س)`
+          : 'مرخصی ساعتی';
+        displayColor = '#ec4899'; // Rose
+        displayTime =
+          baseStep.startTime && baseStep.endTime
+            ? `${baseStep.startTime} تا ${baseStep.endTime} (${toPersianDigits(override.hourlyLeaveHours || 2)}س مرخصی)`
+            : `${toPersianDigits(override.hourlyLeaveHours || 2)} ساعت مرخصی ساعتی`;
+      } else {
+        isWorkDay = false;
+        isOff = true;
+        displayTitle = `مرخصی ${
+          override.leaveType === 'sick'
+            ? 'استعلاجی'
+            : override.leaveType === 'unpaid'
+            ? 'بدون حقوق'
+            : 'استحقاقی'
+        }`;
+        displayColor = '#ec4899'; // Rose
+        displayTime = 'مرخصی ثبت‌شده';
+      }
     } else if (override.type === 'swap') {
       isSwap = true;
       const titleLower = (override.shiftTitle || '').toLowerCase();
@@ -926,8 +938,15 @@ export function resolveShiftForDate(
 
   if (override) {
     if (override.type === 'leave') {
-      shortCode = 'م';
-      codeDescription = 'مرخصی';
+      if (override.leaveType === 'hourly') {
+        shortCode = 'مس';
+        codeDescription = override.hourlyLeaveHours
+          ? `مرخصی ساعتی (${toPersianDigits(override.hourlyLeaveHours)}س)`
+          : 'مرخصی ساعتی';
+      } else {
+        shortCode = 'م';
+        codeDescription = 'مرخصی';
+      }
     } else if (override.type === 'swap') {
       const t = (override.shiftTitle || '').toLowerCase();
       if (isOff || t.includes('استراحت') || t.includes('آف')) {
@@ -1014,7 +1033,69 @@ export function resolveShiftForDate(
 }
 
 /**
- * Calculates full monthly stats for a profile
+ * Calculates the duration in hours between two HH:mm strings.
+ * Handles shifts crossing midnight (e.g. 19:00 to 07:00 = 12h, 22:00 to 06:00 = 8h).
+ */
+export function computeTimeSpanHours(
+  startTime?: string,
+  endTime?: string,
+  defaultHours: number = 8
+): number {
+  if (!startTime || !endTime) return defaultHours;
+  const parseMin = (t: string): number | null => {
+    const parts = t.trim().split(':');
+    if (parts.length < 2) return null;
+    const h = parseInt(parts[0], 10);
+    const m = parseInt(parts[1], 10);
+    if (isNaN(h) || isNaN(m)) return null;
+    return h * 60 + m;
+  };
+
+  const startMin = parseMin(startTime);
+  const endMin = parseMin(endTime);
+  if (startMin === null || endMin === null) return defaultHours;
+
+  let diff = endMin - startMin;
+  if (diff < 0) {
+    // Crosses midnight, e.g. 19:00 to 07:00 -> +24h
+    diff += 24 * 60;
+  } else if (diff === 0) {
+    return defaultHours > 0 ? defaultHours : 24;
+  }
+
+  const hours = diff / 60;
+  return Math.round(hours * 100) / 100;
+}
+
+/**
+ * Calculates accurate working hours for a shift step based on actual start and end times.
+ * Supports cross-midnight shifts (e.g. 19:00 to 07:00 = 12h, 08:00 to 16:00 = 8h).
+ */
+export function computeStepWorkHours(step: ShiftPatternStep): number {
+  if (!step || step.type === 'off') return 0;
+  if (step.type === '24h') {
+    if (step.startTime && step.endTime && step.startTime !== step.endTime) {
+      return computeTimeSpanHours(step.startTime, step.endTime, 24);
+    }
+    return 24;
+  }
+
+  const defaultByType =
+    step.type === 'night' ? 12 :
+    step.type === 'evening' ? 8 :
+    step.type === 'day' ? 12 : 8;
+
+  if (step.startTime && step.endTime) {
+    const hours = computeTimeSpanHours(step.startTime, step.endTime, defaultByType);
+    return hours > 0 ? hours : defaultByType;
+  }
+
+  return defaultByType;
+}
+
+/**
+ * Calculates full monthly stats for a profile based on actual start and end times
+ * of shifts and day overrides (hourly leave, overtime, missions, swaps).
  */
 export function calculateProfileMonthStats(
   profile: ShiftProfile,
@@ -1037,6 +1118,8 @@ export function calculateProfileMonthStats(
   nightShiftsCount: number;
   eveningShiftsCount: number;
   twentyFourHoursCount: number;
+  missionDaysCount: number;
+  overtimeDaysCount: number;
 } {
   const daysInMonth = getDaysInJalaliMonth(year, month);
   let totalWorkDays = 0;
@@ -1054,67 +1137,162 @@ export function calculateProfileMonthStats(
   let nightShiftsCount = 0;
   let eveningShiftsCount = 0;
   let twentyFourHoursCount = 0;
+  let missionDaysCount = 0;
+  let overtimeDaysCount = 0;
 
   for (let day = 1; day <= daysInMonth; day++) {
     const resolved = resolveShiftForDate(profile, { year, month, day }, overrides);
     const ov = resolved.override;
+    const scheduledHours = computeStepWorkHours(resolved.step);
 
     if (ov?.type === 'overtime') {
-      const otHours = ov.overtimeHours || 12;
-      totalOvertimeHours += otHours;
-      totalHours += otHours;
+      overtimeDaysCount++;
       totalWorkDays++;
+      const otHours =
+        ov.overtimeHours ||
+        (ov.startTime && ov.endTime ? computeTimeSpanHours(ov.startTime, ov.endTime, 4) : 4);
+      totalOvertimeHours += otHours;
+
+      // If the scheduled day was already a work shift, add regular shift hours too
+      if (resolved.step.type !== 'off') {
+        totalHours += scheduledHours + otHours;
+        if (resolved.step.type === 'day') dayShiftsCount++;
+        else if (resolved.step.type === 'night') nightShiftsCount++;
+        else if (resolved.step.type === 'evening') eveningShiftsCount++;
+        else if (resolved.step.type === '24h') twentyFourHoursCount++;
+      } else {
+        totalHours += otHours;
+      }
     } else if (ov?.type === 'hourly_work') {
       const nwHours = ov.neutralWorkHours || 8;
       totalNeutralWorkHours += nwHours;
       totalHours += nwHours;
       totalWorkDays++;
+      if (resolved.step.type === 'day') dayShiftsCount++;
+      else if (resolved.step.type === 'night') nightShiftsCount++;
+      else if (resolved.step.type === 'evening') eveningShiftsCount++;
+      else if (resolved.step.type === '24h') twentyFourHoursCount++;
     } else if (resolved.isLeave) {
-      totalLeaves++;
-      if (ov?.leaveType === 'sick') {
-        sickLeavesCount++;
-      } else if (ov?.leaveType === 'hourly') {
+      if (ov?.leaveType === 'hourly') {
         hourlyLeavesCount++;
-        hourlyLeaveHours += ov.hourlyLeaveHours || 2;
-      } else {
-        annualLeavesCount++;
-      }
-      totalOffDays++;
-    } else if (resolved.isSwap) {
-      totalSwaps++;
-      if (resolved.isWorkDay) {
-        totalWorkDays++;
-        // If it was taking shift for colleague, count overtime hours based on shift title or 12h default
-        if (ov?.swapDirection === 'take_shift') {
-          const hours = resolved.displayTitle?.includes('24')
-            ? 24
-            : resolved.displayTitle?.includes('شب') || resolved.displayTitle?.includes('روز')
-            ? 12
-            : 12;
-          totalOvertimeHours += hours;
-          totalHours += hours;
+        const leaveH = ov.hourlyLeaveHours || 2;
+        hourlyLeaveHours += leaveH;
+
+        if (resolved.step.type !== 'off') {
+          totalWorkDays++;
+          const workedH = Math.max(0, scheduledHours - leaveH);
+          totalHours += workedH;
+
+          if (resolved.step.type === 'day') dayShiftsCount++;
+          else if (resolved.step.type === 'night') nightShiftsCount++;
+          else if (resolved.step.type === 'evening') eveningShiftsCount++;
+          else if (resolved.step.type === '24h') twentyFourHoursCount++;
         } else {
-          totalHours += 12;
+          totalOffDays++;
         }
       } else {
+        totalLeaves++;
+        if (ov?.leaveType === 'sick') {
+          sickLeavesCount++;
+        } else {
+          annualLeavesCount++;
+        }
         totalOffDays++;
+      }
+    } else if (ov?.type === 'mission') {
+      missionDaysCount++;
+      totalWorkDays++;
+      const mHours =
+        ov.missionType === 'hourly'
+          ? scheduledHours
+          : scheduledHours > 0
+          ? scheduledHours
+          : 8;
+      totalHours += mHours;
+
+      if (resolved.step.type === 'day') dayShiftsCount++;
+      else if (resolved.step.type === 'night') nightShiftsCount++;
+      else if (resolved.step.type === 'evening') eveningShiftsCount++;
+      else if (resolved.step.type === '24h') twentyFourHoursCount++;
+    } else if (ov?.type === 'custom_shift') {
+      totalWorkDays++;
+      const hours =
+        ov.startTime && ov.endTime
+          ? computeTimeSpanHours(ov.startTime, ov.endTime, 8)
+          : scheduledHours > 0
+          ? scheduledHours
+          : 8;
+      totalHours += hours;
+
+      const t = (ov.shiftTitle || '').trim();
+      if (t.includes('۲۴') || t.includes('24')) twentyFourHoursCount++;
+      else if (t.includes('شب')) nightShiftsCount++;
+      else if (t.includes('عصر')) eveningShiftsCount++;
+      else dayShiftsCount++;
+    } else if (resolved.isSwap) {
+      totalSwaps++;
+      if (ov?.swapDirection === 'give_shift') {
+        // User gave shift to colleague -> user is off
+        totalOffDays++;
+      } else if (ov?.swapDirection === 'take_shift') {
+        // User covered colleague's shift
+        totalWorkDays++;
+        const hours =
+          ov.startTime && ov.endTime
+            ? computeTimeSpanHours(ov.startTime, ov.endTime, 12)
+            : resolved.displayTitle?.includes('24')
+            ? 24
+            : resolved.displayTitle?.includes('عصر')
+            ? 8
+            : 12;
+        totalOvertimeHours += hours;
+        totalHours += hours;
+
+        if (
+          resolved.displayTitle?.includes('۲۴') ||
+          resolved.displayTitle?.includes('24')
+        )
+          twentyFourHoursCount++;
+        else if (resolved.displayTitle?.includes('شب')) nightShiftsCount++;
+        else if (resolved.displayTitle?.includes('عصر')) eveningShiftsCount++;
+        else dayShiftsCount++;
+      } else {
+        // Mutual swap (give_and_take)
+        if (resolved.isWorkDay) {
+          totalWorkDays++;
+          const hours =
+            ov?.startTime && ov?.endTime
+              ? computeTimeSpanHours(ov.startTime, ov.endTime, scheduledHours || 12)
+              : scheduledHours > 0
+              ? scheduledHours
+              : 12;
+          totalHours += hours;
+
+          if (
+            resolved.displayTitle?.includes('۲۴') ||
+            resolved.displayTitle?.includes('24')
+          )
+            twentyFourHoursCount++;
+          else if (resolved.displayTitle?.includes('شب')) nightShiftsCount++;
+          else if (resolved.displayTitle?.includes('عصر')) eveningShiftsCount++;
+          else dayShiftsCount++;
+        } else {
+          totalOffDays++;
+        }
       }
     } else if (resolved.isWorkDay) {
       totalWorkDays++;
+      totalHours += scheduledHours;
       if (resolved.step.type === 'day') {
         dayShiftsCount++;
-        totalHours += 12;
       } else if (resolved.step.type === 'night') {
         nightShiftsCount++;
-        totalHours += 12;
       } else if (resolved.step.type === 'evening') {
         eveningShiftsCount++;
-        totalHours += 8;
       } else if (resolved.step.type === '24h') {
         twentyFourHoursCount++;
-        totalHours += 24;
       } else {
-        totalHours += 8;
+        dayShiftsCount++;
       }
     } else {
       totalOffDays++;
@@ -1130,13 +1308,15 @@ export function calculateProfileMonthStats(
     hourlyLeavesCount,
     hourlyLeaveHours,
     totalSwaps,
-    totalHours,
-    totalOvertimeHours,
-    totalNeutralWorkHours,
+    totalHours: Math.round(totalHours * 100) / 100,
+    totalOvertimeHours: Math.round(totalOvertimeHours * 100) / 100,
+    totalNeutralWorkHours: Math.round(totalNeutralWorkHours * 100) / 100,
     dayShiftsCount,
     nightShiftsCount,
     eveningShiftsCount,
     twentyFourHoursCount,
+    missionDaysCount,
+    overtimeDaysCount,
   };
 }
 

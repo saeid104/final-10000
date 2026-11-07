@@ -160,7 +160,7 @@ export const ExportCalendarModal: React.FC<ExportCalendarModalProps> = ({
     }
   };
 
-  const shareText = `📅 تقویم شیفت کاری ${monthName} ${year}\n👤 نام: ${activeProfile.personName} | الگوی: ${activeProfile.name}\n☀️ روزکار: ${toPersianDigits(stats.dayShiftsCount)} | 🌙 شب‌کار: ${toPersianDigits(stats.nightShiftsCount)} | 🌅 عصرکار: ${toPersianDigits(stats.eveningShiftsCount)} | 🏖️ استراحت/آف: ${toPersianDigits(stats.totalOffDays)}\n⚡ تهیه شده با اپلیکیشن شیفتیار`;
+  const shareText = `📅 تقویم شیفت کاری ${monthName} ${year}\n👤 نام: ${activeProfile.personName} | الگوی: ${activeProfile.name}\n☀️ روزکار: ${toPersianDigits(stats.dayShiftsCount)} | 🌙 شب‌کار: ${toPersianDigits(stats.nightShiftsCount)} | 🌅 عصرکار: ${toPersianDigits(stats.eveningShiftsCount)} | 🏖️ استراحت/آف: ${toPersianDigits(stats.totalOffDays)} | ⏱️ مجموع کارکرد: ${toPersianDigits(stats.totalHours)} ساعت\n⚡ تهیه شده با اپلیکیشن شیفتیار`;
 
   const copySummaryText = () => {
     try {
@@ -378,11 +378,12 @@ export const ExportCalendarModal: React.FC<ExportCalendarModalProps> = ({
 
                 {/* Poster Footer Stats */}
                 <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between text-[10px]">
-                  <div className="flex items-center gap-2 font-bold">
+                  <div className="flex items-center gap-2 font-bold flex-wrap">
                     <span className="text-emerald-300">روز: {toPersianDigits(stats.dayShiftsCount)}</span>
                     <span className="text-indigo-300">شب: {toPersianDigits(stats.nightShiftsCount)}</span>
                     <span className="text-amber-300">عصر: {toPersianDigits(stats.eveningShiftsCount)}</span>
                     <span className="text-cyan-300">استراحت: {toPersianDigits(stats.totalOffDays)}</span>
+                    <span className="text-blue-300">کارکرد: {toPersianDigits(stats.totalHours)}س</span>
                   </div>
 
                   <span className="text-[9px] text-slate-400 font-sans">

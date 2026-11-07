@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { createAutoSafetyBackupBeforeUpdate } from './autoBackupManager';
 
 export interface ServiceWorkerUpdateState {
   isUpdateAvailable: boolean;
@@ -162,6 +163,13 @@ export function useServiceWorkerUpdate(): ServiceWorkerUpdateState {
     setIsUpdating(true);
 
     try {
+      // Create automated safety backup of all user data before applying update
+      try {
+        createAutoSafetyBackupBeforeUpdate('به‌روزرسانی و بارگذاری نسخه جدید');
+      } catch (backupErr) {
+        console.warn('Safety backup before update warning:', backupErr);
+      }
+
       const waiting = waitingWorkerRef.current;
       if (waiting) {
         // Send skipWaiting message to the waiting worker

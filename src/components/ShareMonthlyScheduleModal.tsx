@@ -20,7 +20,7 @@ import {
   Info,
   Layers,
 } from 'lucide-react';
-import { ShiftProfile, DayOverride } from '../types';
+import { ShiftProfile, DayOverride, Shift } from '../types';
 import {
   getTodayJalali,
   MONTH_NAMES_FA,
@@ -33,6 +33,7 @@ import { resolveShiftForDate, calculateProfileMonthStats } from '../utils/patter
 import { getHolidayForDay } from '../utils/holidays';
 import { generateScheduleDirectCanvas } from '../utils/scheduleCanvasRenderer';
 import { useModalBackButton } from '../utils/backButtonManager';
+import { downloadIcsFile } from '../utils/icsExport';
 
 interface ShareMonthlyScheduleModalProps {
   isOpen: boolean;
@@ -40,6 +41,9 @@ interface ShareMonthlyScheduleModalProps {
   profiles: ShiftProfile[];
   activeProfileId: string;
   dayOverrides: DayOverride[];
+  shifts?: Shift[];
+  initialYear?: number;
+  initialMonth?: number;
 }
 
 export const ShareMonthlyScheduleModal: React.FC<ShareMonthlyScheduleModalProps> = ({
@@ -48,6 +52,7 @@ export const ShareMonthlyScheduleModal: React.FC<ShareMonthlyScheduleModalProps>
   profiles,
   activeProfileId,
   dayOverrides,
+  shifts = [],
 }) => {
   useModalBackButton(isOpen, onClose);
 
@@ -258,6 +263,23 @@ export const ShareMonthlyScheduleModal: React.FC<ShareMonthlyScheduleModalProps>
     handleDownloadImage();
     const tgUrl = `https://t.me/share/url?text=${encodeURIComponent(shareText)}`;
     window.open(tgUrl, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleDownloadIcs = () => {
+    try {
+      const ok = downloadIcsFile(currentProfile, selectedYear, dayOverrides, shifts);
+      if (ok) {
+        showToast(
+          `تقویم (.ics) سال ${toPersianDigits(selectedYear)} با موفقیت دانلود شد. برای همگام‌سازی در Google Calendar یا آیفون آن را باز کنید.`,
+          'success'
+        );
+      } else {
+        showToast('خطا در دریافت فایل تقویم', 'warn');
+      }
+    } catch (e) {
+      console.error('ICS download error:', e);
+      showToast('خطا در دریافت تقویم', 'warn');
+    }
   };
 
   return (
@@ -528,7 +550,18 @@ export const ShareMonthlyScheduleModal: React.FC<ShareMonthlyScheduleModalProps>
             <span>{copiedText ? 'متن کپی شد ✓' : 'کپی متن خلاصه شیفت‌ها'}</span>
           </button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            {/* Calendar .ics Sync Button */}
+            <button
+              type="button"
+              onClick={handleDownloadIcs}
+              className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-sky-950 hover:bg-sky-900 border border-sky-500/40 text-sky-200 text-xs font-black shadow-md transition cursor-pointer active:scale-95"
+              title="همگام‌سازی و دانلود فایل تقویم گوگل و آیفون (.ics)"
+            >
+              <Smartphone className="w-4 h-4 text-sky-400" />
+              <span>تقویم گوشی (.ics)</span>
+            </button>
+
             {/* Direct PNG Download Button */}
             <button
               type="button"

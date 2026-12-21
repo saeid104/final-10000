@@ -37,9 +37,7 @@ import { getTodayJalali, toPersianDigits } from '../utils/jalali';
 import { useModalBackButton } from '../utils/backButtonManager';
 import { backupToStorage, collectBackupStorage } from '../utils/backupStorage';
 import {
-  downloadTextFile,
   saveOrPickFile,
-  downloadBlobFile,
   shareOrDownloadFile,
 } from '../utils/fileDownloader';
 
@@ -112,7 +110,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
     jsonContent: string;
     fileBlob: Blob;
     sizeKb: number;
-    method: 'picker' | 'blob_download' | 'share';
+    method: 'picker' | 'blob_download' | 'share' | 'android';
   } | null>(null);
 
   const [copiedRawJson, setCopiedRawJson] = useState(false);
@@ -283,9 +281,11 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
     const blob = new Blob(['\uFEFF' + jsonContent], { type: 'application/json;charset=utf-8' });
     const sizeKb = Math.round((blob.size / 1024) * 10) / 10;
 
-    const savedPathNotice = saveResult.method === 'picker'
-      ? `مسیر انتخابی شما: ${saveResult.savedPath || fileName}`
-      : `مدیریت فایل (File Manager) ⟵ حافظه داخلی (Internal Storage) ⟵ پوشه دانلودها (Download)`;
+    const savedPathNotice = saveResult.method === 'android'
+      ? 'محلی که در فایل‌گزین اندروید انتخاب کردید'
+      : saveResult.method === 'picker'
+        ? `فایل انتخاب‌شده: ${saveResult.savedPath || fileName}`
+        : 'درخواست دانلود به مرورگر ارسال شد؛ ذخیره شدن فایل را بررسی کنید.';
 
     setCreatedBackupNotice({
       fileName,
@@ -307,11 +307,13 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
       staffCount: stats.staffCount,
       hasReportConfig: stats.hasReportConfig,
       date: `${jalaliDateStr} ساعت ${jalaliTimeStr}`,
-      sourceTitle: 'فایل پشتیبان جدید ایجاد و ذخیره شد',
+      sourceTitle: 'اطلاعات پشتیبان تهیه شد',
     });
 
     setMessage({
-      text: `فایل پشتیبان (${fileName}) با موفقیت ایجاد و دانلود شد. جزئیات محل ذخیره و گزینه‌های ارسال در کادر زیر قرار گرفت.`,
+      text: saveResult.method === 'blob_download'
+        ? `درخواست دانلود ${fileName} ارسال شد؛ ذخیره شدن فایل را بررسی کنید.`
+        : `فایل پشتیبان ${fileName} در محل انتخابی ذخیره شد.`,
       type: 'success',
     });
   };
@@ -358,13 +360,15 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
   };
 
   // Re-download an existing backup
-  const handleDownloadExistingBackup = (backup: StoredBackupRecord, e?: React.MouseEvent) => {
+  const handleDownloadExistingBackup = async (backup: StoredBackupRecord, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     const jsonContent = JSON.stringify(backup.data, null, 2);
-    downloadTextFile(jsonContent, backup.fileName, 'application/json;charset=utf-8');
+    const result = await saveOrPickFile(jsonContent, backup.fileName, 'application/json;charset=utf-8');
     setMessage({
-      text: `فایل ${backup.fileName} مجدداً دانلود گردید (در پوشه Download).`,
-      type: 'success',
+      text: !result.success ? 'ذخیره پشتیبان انجام نشد.' : result.method === 'blob_download'
+        ? 'درخواست دانلود ارسال شد؛ ذخیره شدن فایل را بررسی کنید.'
+        : `فایل ${backup.fileName} در محل انتخابی ذخیره شد.`,
+      type: result.success ? 'success' : 'error',
     });
   };
 
@@ -739,7 +743,15 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
 
               <button
                 type="button"
-                onClick={() => downloadBlobFile(createdBackupNotice.fileBlob, createdBackupNotice.fileName, 'application/json;charset=utf-8')}
+                onClick={async () => {
+                  const result = await saveOrPickFile(createdBackupNotice.jsonContent, createdBackupNotice.fileName, 'application/json;charset=utf-8');
+                  setMessage({
+                    text: !result.success ? 'ذخیره پشتیبان انجام نشد.' : result.method === 'blob_download'
+                      ? 'درخواست دانلود ارسال شد؛ ذخیره شدن فایل را بررسی کنید.'
+                      : 'فایل پشتیبان در محل انتخابی ذخیره شد.',
+                    type: result.success ? 'success' : 'error',
+                  });
+                }}
                 className="px-3 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer active:scale-95"
                 title="دانلود دوباره فایل روی حافظه دستگاه"
               >
@@ -768,19 +780,10 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
             <div className="p-3.5 pt-0 space-y-2.5 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed border-t border-slate-200 dark:border-slate-700/60 mt-1">
               <div className="space-y-1">
                 <span className="font-black text-slate-900 dark:text-white block">
-                  📱 مسیر فایل در گوشی‌های سامسونگ (Samsung):
+                  📱 محل فایل پشتیبان:
                 </span>
                 <p>
-                  برنامه «فایل‌های من (My Files)» را باز کنید ⟵ وارد «حافظه داخلی (Internal Storage)» شوید ⟵ پوشه «Download (دانلودها)» را باز کنید. فایل‌های با نام <code className="font-mono text-blue-600 dark:text-sky-400">shiftyar_backup_...json</code> را مشاهده خواهید کرد.
-                </p>
-              </div>
-
-              <div className="space-y-1">
-                <span className="font-black text-slate-900 dark:text-white block">
-                  📱 مسیر فایل در گوشی‌های شیائومی (Xiaomi) و هواوی:
-                </span>
-                <p>
-                  برنامه «مدیریت فایل (File Manager)» را باز کرده ⟵ از آیکون پوشه بالا، وارد پوشه «Download» شوید.
+                  فایل را در پوشه‌ای که هنگام ذخیره انتخاب کردید پیدا کنید. نام فایل با <code className="font-mono text-blue-600 dark:text-sky-400">shiftyar_backup_</code> شروع می‌شود.
                 </p>
               </div>
 

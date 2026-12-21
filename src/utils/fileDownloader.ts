@@ -1,3 +1,7 @@
+import { Capacitor, registerPlugin } from '@capacitor/core';
+
+const BackupFile = registerPlugin<{ save(options: { filename: string; content: string }): Promise<{ saved: boolean }> }>('BackupFile');
+
 /**
  * Robust file downloader and sharer utility for Mobile, Desktop, and PWA environments
  */
@@ -23,7 +27,17 @@ export async function saveOrPickFile(
   contentOrBlob: string | Blob,
   filename: string,
   mimeType = 'application/json'
-): Promise<{ success: boolean; method: 'picker' | 'blob_download' | 'share'; savedPath?: string }> {
+): Promise<{ success: boolean; method: 'picker' | 'blob_download' | 'share' | 'android'; savedPath?: string }> {
+  if (Capacitor.getPlatform() === 'android') {
+    try {
+      const content = typeof contentOrBlob === 'string' ? contentOrBlob : await contentOrBlob.text();
+      const result = await BackupFile.save({ filename, content });
+      return { success: result.saved, method: 'android' };
+    } catch (error) {
+      console.error('Backup file save failed:', error);
+      return { success: false, method: 'android' };
+    }
+  }
   const blob = typeof contentOrBlob === 'string' 
     ? new Blob(['\uFEFF' + contentOrBlob], { type: mimeType })
     : contentOrBlob;
@@ -59,7 +73,7 @@ export async function saveOrPickFile(
   return { 
     success: ok, 
     method: 'blob_download', 
-    savedPath: `پوشه دانلودها (Download) > ${filename}` 
+    savedPath: undefined
   };
 }
 

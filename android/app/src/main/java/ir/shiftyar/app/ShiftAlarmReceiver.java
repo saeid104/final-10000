@@ -20,6 +20,7 @@ public class ShiftAlarmReceiver extends BroadcastReceiver {
             try { ShiftAlarmScheduler.restore(context); } catch (Exception ignored) {}
             return;
         }
+        if (intent.getIntExtra("alarm_index", -1) == ShiftAlarmScheduler.TEST_INDEX) ShiftAlarmScheduler.clearTest(context);
         try {
             ContextCompat.startForegroundService(context, new Intent(context, ShiftAlarmService.class));
             return;

@@ -102,7 +102,7 @@ public class ShiftAlarmPlugin extends Plugin {
             return;
         }
         try {
-            ShiftAlarmScheduler.scheduleTest(getContext());
+            ShiftAlarmScheduler.scheduleTest(getContext(), call.getInt("minutes", 1));
             call.resolve();
         } catch (RuntimeException exception) {
             call.reject("Unable to schedule test alarm", exception);

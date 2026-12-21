@@ -11,6 +11,8 @@ import org.json.JSONException;
 public final class ShiftAlarmScheduler {
     private static final String PREFS = "shift_alarm_schedule";
     private static final String TIMES = "times";
+    private static final String TEST_TIME = "test_time";
+    public static final int TEST_INDEX = 9999;
 
     private ShiftAlarmScheduler() {}
 
@@ -25,11 +27,28 @@ public final class ShiftAlarmScheduler {
         return manager != null && (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || manager.canScheduleExactAlarms());
     }
 
-    public static void scheduleTest(Context context) {
+    public static void scheduleTest(Context context, int minutes) {
         AlarmManager manager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (manager == null || !canSchedule(context)) throw new IllegalStateException("Exact alarm permission unavailable");
+        if (minutes != 1 && minutes != 5) throw new IllegalArgumentException("Invalid test interval");
+        long previous = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(TEST_TIME, 0);
+        long when = System.currentTimeMillis() + minutes * 60000L;
+        if (!context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(TEST_TIME, when).commit()) throw new IllegalStateException("Unable to save test alarm");
+        try {
+            scheduleTestAt(context, manager, when);
+        } catch (RuntimeException exception) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(TEST_TIME, previous).commit();
+            throw exception;
+        }
+    }
+
+    private static void scheduleTestAt(Context context, AlarmManager manager, long when) {
         PendingIntent show = PendingIntent.getActivity(context, 0, new Intent(context, MainActivity.class), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        manager.setAlarmClock(new AlarmManager.AlarmClockInfo(System.currentTimeMillis() + 60000L, show), alarmIntent(context, 9999));
+        manager.setAlarmClock(new AlarmManager.AlarmClockInfo(when, show), alarmIntent(context, TEST_INDEX));
+    }
+
+    public static void clearTest(Context context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(TEST_TIME).apply();
     }
 
     public static void replace(Context context, JSONArray times) throws JSONException {
@@ -58,6 +77,9 @@ public final class ShiftAlarmScheduler {
         if (manager == null || !canSchedule(context)) return;
         JSONArray times = new JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(TIMES, "[]"));
         schedule(context, manager, times);
+        long testTime = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(TEST_TIME, 0);
+        if (testTime > System.currentTimeMillis()) scheduleTestAt(context, manager, testTime);
+        else if (testTime != 0) clearTest(context);
     }
 
     private static void schedule(Context context, AlarmManager manager, JSONArray times) throws JSONException {

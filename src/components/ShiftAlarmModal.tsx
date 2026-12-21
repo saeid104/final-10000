@@ -169,11 +169,11 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
     onClose();
   };
 
-  const handleTestAlarm = async () => {
+  const handleTestAlarm = async (minutes: 1 | 5) => {
     setNativeMessage(null);
     try {
-      await nativeShiftAlarm.test();
-      setNativeMessage('زنگ آزمایشی برای یک دقیقه بعد تنظیم شد؛ برنامه را ببندید و صدای گوشی را بررسی کنید.');
+      await nativeShiftAlarm.test({ minutes });
+      setNativeMessage(`زنگ آزمایشی برای ${toPersianDigits(minutes)} دقیقه بعد تنظیم شد؛ صدای گوشی را بررسی کنید.`);
     } catch {
       setNativeMessage('تنظیم زنگ آزمایشی ناموفق بود؛ مجوزهای اعلان و آلارم دقیق را بررسی کنید.');
     }
@@ -228,7 +228,11 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
           </label>
           <p>صدای پیش‌فرض آلارم گوشی پخش می‌شود و از اعلان قابل توقف است. تنظیم صدای نمونه، لرزش و چرت مجدد به بیدارباش خودکار وصل نیست.</p>
           <p>زمان‌بندی تا ۱۸۰ روز آینده انجام می‌شود؛ برای تمدید، برنامه را باز کنید.</p>
-          <button type="button" onClick={handleTestAlarm} className="rounded-xl bg-blue-900 px-3 py-2 text-white">آزمون زنگ یک دقیقه بعد</button>
+          <div className="flex gap-2">
+            <button type="button" onClick={() => handleTestAlarm(1)} className="rounded-xl bg-blue-900 px-3 py-2 text-white">آزمون یک دقیقه بعد</button>
+            <button type="button" onClick={() => handleTestAlarm(5)} className="rounded-xl bg-blue-900 px-3 py-2 text-white">آزمون پنج دقیقه بعد</button>
+          </div>
+          <p>برای آزمایش پس از راه‌اندازی مجدد، پنج دقیقه را انتخاب و فوراً گوشی را بازراه‌اندازی کنید. اگر گوشی تا زمان زنگ روشن نشود، زنگ گذشته پخش نمی‌شود.</p>
           {nativeMessage && <p role="status" className="font-bold text-blue-700 dark:text-blue-300">{nativeMessage}</p>}
           {scheduleStatus && <p role="status" className="font-bold text-rose-700 dark:text-rose-300">{scheduleStatus}</p>}
         </div>}

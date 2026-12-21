@@ -17,33 +17,28 @@ import androidx.core.app.NotificationCompat;
 
 public class ShiftAlarmService extends Service {
     private static final String CHANNEL = "shift_alarm_ringing_v2";
-    private static final String STOP = "ir.shiftyar.app.STOP_SHIFT_ALARM";
     private MediaPlayer player;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null && STOP.equals(intent.getAction())) {
-            stopSelf();
-            return START_NOT_STICKY;
-        }
         NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(CHANNEL, "زنگ بیدارباش شیفت", NotificationManager.IMPORTANCE_HIGH);
             channel.setSound(null, null);
             manager.createNotificationChannel(channel);
         }
-        Intent stopIntent = new Intent(this, ShiftAlarmService.class).setAction(STOP);
-        PendingIntent stop = PendingIntent.getService(this, 0, stopIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Intent stopIntent = new Intent(this, ShiftAlarmStopReceiver.class);
+        PendingIntent stop = PendingIntent.getBroadcast(this, 0, stopIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         startForeground(41001, new NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle("بیدارباش شیفت")
-            .setContentText("برای قطع زنگ، توقف را بزنید.")
+            .setContentText("برای قطع زنگ، روی همین اعلان بزنید.")
+            .setStyle(new NotificationCompat.BigTextStyle().bigText("برای قطع زنگ روی همین اعلان یا دکمه توقف زنگ بزنید."))
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setOngoing(true)
-            .setContentIntent(open)
+            .setContentIntent(stop)
             .addAction(0, "توقف زنگ", stop)
             .build());
         if (player == null) {

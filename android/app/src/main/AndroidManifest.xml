@@ -33,6 +33,7 @@
         </receiver>
 
         <service android:name=".ShiftAlarmService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <receiver android:name=".ShiftAlarmStopReceiver" android:exported="false" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

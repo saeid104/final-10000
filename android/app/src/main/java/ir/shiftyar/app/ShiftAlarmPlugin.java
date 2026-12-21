@@ -108,4 +108,10 @@ public class ShiftAlarmPlugin extends Plugin {
             call.reject("Unable to schedule test alarm", exception);
         }
     }
+
+    @PluginMethod
+    public void stopRinging(PluginCall call) {
+        getContext().stopService(new Intent(getContext(), ShiftAlarmService.class));
+        call.resolve();
+    }
 }

@@ -851,6 +851,14 @@ export default function App() {
       {/* Main App Container */}
       <div className="max-w-2xl mx-auto min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 shadow-2xl border-x border-slate-200 dark:border-slate-800/80">
         {alarmScheduleStatus && <div role="alert" className="bg-amber-100 p-3 text-xs font-bold text-amber-950">{alarmScheduleStatus}</div>}
+        {Capacitor.getPlatform() === 'android' && <button type="button" onClick={async () => {
+          try {
+            await nativeShiftAlarm.stopRinging();
+            showToast('درخواست توقف زنگ ارسال شد.');
+          } catch {
+            showToast('توقف زنگ ناموفق بود؛ از اعلان بیدارباش استفاده کنید.');
+          }
+        }} className="w-full bg-rose-700 p-3 text-sm font-black text-white">قطع صدای بیدارباش</button>}
         {/* Top Header Bar */}
         <header className="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-3">

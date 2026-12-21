@@ -1,15 +1,29 @@
 apply plugin: 'com.android.application'
 
+def releaseStoreFile = System.getenv('SHIFTYAR_KEYSTORE_PATH')
+def releaseStorePassword = System.getenv('SHIFTYAR_KEYSTORE_PASSWORD')
+def releaseKeyAlias = System.getenv('SHIFTYAR_KEY_ALIAS')
+def releaseKeyPassword = System.getenv('SHIFTYAR_KEY_PASSWORD')
+def releaseSigningReady = [releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword].every { it }
+
+gradle.taskGraph.whenReady { graph ->
+    if (graph.allTasks.any { it.name in ['assembleRelease', 'bundleRelease', 'packageRelease'] } && !releaseSigningReady) {
+        throw new GradleException('Release signing requires SHIFTYAR_KEYSTORE_PATH, SHIFTYAR_KEYSTORE_PASSWORD, SHIFTYAR_KEY_ALIAS and SHIFTYAR_KEY_PASSWORD.')
+    }
+}
+
 android {
     namespace "ir.shiftyar.app"
     compileSdk rootProject.ext.compileSdkVersion
 
     signingConfigs {
         release {
-            storeFile file('shiftyar-release.keystore')
-            storePassword 'shiftyar123456'
-            keyAlias 'shiftyar_key'
-            keyPassword 'shiftyar123456'
+            if (releaseSigningReady) {
+                storeFile file(releaseStoreFile)
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+            }
         }
     }
 

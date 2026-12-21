@@ -54,6 +54,7 @@ import { ShiftAlarmModal } from './components/ShiftAlarmModal';
 import { ShareMonthlyScheduleModal } from './components/ShareMonthlyScheduleModal';
 import { ShiftCompareModal } from './components/ShiftCompareModal';
 import { BackupRestoreModal } from './components/BackupRestoreModal';
+import { restoreBackupStorage } from './utils/backupStorage';
 import { SleepEnergyModal } from './components/SleepEnergyModal';
 import { SupervisorPlanningCalendar } from './components/SupervisorPlanningCalendar';
 import { VipUpgradeModal } from './components/VipUpgradeModal';
@@ -234,9 +235,7 @@ export default function App() {
       if (savedOverrides) {
         const parsedOverrides = JSON.parse(savedOverrides);
         if (Array.isArray(parsedOverrides)) {
-          const namedReconciled = reconcileOverridesWithProfiles(parsedOverrides, loadedProfiles);
-          const reconciled = cleanAndReconcileDayOverrides(namedReconciled, loadedProfiles);
-          setDayOverrides(reconciled);
+          setDayOverrides(parsedOverrides);
         } else {
           setDayOverrides([]);
         }
@@ -370,45 +369,43 @@ export default function App() {
 
   // Sync overrides
   const handleSaveOverride = (override: DayOverride) => {
-    setDayOverrides((prev) => {
-      const updated = prepareOverridesForSave(override, prev, profiles);
-      try {
-        localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(updated));
-      } catch (e) {
-        console.error('Failed to save override:', e);
-      }
-      return updated;
-    });
+    const updated = prepareOverridesForSave(override, dayOverrides, profiles);
+    try {
+      localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(updated));
+    } catch (e) {
+      console.error('Failed to save override:', e);
+      showToast('ذخیره تغییر ناموفق بود؛ فضای دستگاه را بررسی کنید.');
+      return;
+    }
+    setDayOverrides(updated);
     showToast('تغییر روز / جابجایی با موفقیت ثبت شد.');
   };
 
   const handleSaveMultipleOverrides = (newOverrides: DayOverride[]) => {
-    setDayOverrides((prev) => {
-      const updated = prepareOverridesForSave(newOverrides, prev, profiles);
-      try {
-        localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(updated));
-      } catch (e) {
-        console.error('Failed to save multiple overrides:', e);
-      }
-      return updated;
-    });
+    const updated = prepareOverridesForSave(newOverrides, dayOverrides, profiles);
+    try {
+      localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(updated));
+    } catch (e) {
+      console.error('Failed to save multiple overrides:', e);
+      showToast('ذخیره جابجایی ناموفق بود؛ فضای دستگاه را بررسی کنید.');
+      return;
+    }
+    setDayOverrides(updated);
     showToast('تبادل متقابل شیفت برای هر دو همکار در تقویم ثبت گردید.');
   };
 
   const handleDeleteOverride = (idOrIds: string | string[]) => {
-    setDayOverrides((prev) => {
-      const allRelatedIds = findRelatedOverrideIds(idOrIds, prev);
-      const idsToDelete = new Set(allRelatedIds);
-      const remaining = prev.filter((o) => !idsToDelete.has(o.id));
-      const updated = cleanAndReconcileDayOverrides(remaining, profiles);
-      try {
-        localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(updated));
-      } catch (e) {
-        console.error('Failed to delete override:', e);
-      }
-      showToast(idsToDelete.size > 1 ? 'جابجایی و تغییرات دوطرفه لغو شد.' : 'تغییر لغو شد.');
-      return updated;
-    });
+    const idsToDelete = new Set(findRelatedOverrideIds(idOrIds, dayOverrides));
+    const updated = dayOverrides.filter((item) => !idsToDelete.has(item.id));
+    try {
+      localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(updated));
+    } catch (e) {
+      console.error('Failed to delete override:', e);
+      showToast('حذف تغییر ناموفق بود؛ فضای دستگاه را بررسی کنید.');
+      return;
+    }
+    setDayOverrides(updated);
+    showToast(idsToDelete.size > 1 ? 'جابجایی و تغییرات دوطرفه لغو شد.' : 'تغییر لغو شد.');
   };
 
   // Transit Expenses Handlers
@@ -491,94 +488,9 @@ export default function App() {
     showToast(`${toPersianDigits(nonDuplicates.length)} شیفت گروهی به تقویم اضافه شد.`);
   };
 
-  // Restore all data handler from Backup file
-  const handleRestoreAll = (data: {
-    shifts?: Shift[];
-    profiles?: ShiftProfile[];
-    dayOverrides?: DayOverride[];
-    rosterConfig?: GroupRosterConfig;
-    settings?: AppSettings;
-    transitExpenses?: TransitExpense[];
-    workshops?: any[];
-    workshopStaff?: any[];
-    workshopOverrides?: any[];
-    workshopMinQuorum?: number;
-    officialReport?: any;
-    customPresetPatterns?: any[];
-  }) => {
-    if (data.shifts) {
-      setShifts(data.shifts);
-      localStorage.setItem(STORAGE_SHIFTS_KEY, JSON.stringify(data.shifts));
-    }
-    if (data.profiles && data.profiles.length > 0) {
-      setProfiles(data.profiles);
-      localStorage.setItem(STORAGE_PROFILES_KEY, JSON.stringify(data.profiles));
-    }
-    if (data.dayOverrides) {
-      setDayOverrides(data.dayOverrides);
-      localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(data.dayOverrides));
-    }
-    if (data.rosterConfig) {
-      setRosterConfig(data.rosterConfig);
-      localStorage.setItem(STORAGE_ROSTER_KEY, JSON.stringify(data.rosterConfig));
-    }
-    if (data.transitExpenses) {
-      setTransitExpenses(data.transitExpenses);
-      localStorage.setItem(STORAGE_TRANSIT_EXPENSES_KEY, JSON.stringify(data.transitExpenses));
-    }
-    if (data.settings) {
-      setSettings(data.settings);
-      localStorage.setItem(STORAGE_SETTINGS_KEY, JSON.stringify(data.settings));
-      if (data.settings.isDarkMode) {
-        document.documentElement.classList.add('dark');
-      } else {
-        document.documentElement.classList.remove('dark');
-      }
-    }
-    // Restore supervisor, workshop, and official report extra keys
-    try {
-      if (Array.isArray(data.workshops)) {
-        localStorage.setItem('shiftyar_workshops_list', JSON.stringify(data.workshops));
-      }
-      if (Array.isArray(data.workshopStaff)) {
-        localStorage.setItem('shiftyar_workshop_staff_list', JSON.stringify(data.workshopStaff));
-      }
-      if (Array.isArray(data.workshopOverrides)) {
-        localStorage.setItem('shiftyar_workshop_overrides_v2', JSON.stringify(data.workshopOverrides));
-      }
-      if (typeof data.workshopMinQuorum === 'number') {
-        localStorage.setItem('shiftyar_workshop_min_quorum', data.workshopMinQuorum.toString());
-      }
-      if (data.officialReport) {
-        if (data.officialReport.stations) {
-          localStorage.setItem('shiftyar_official_report_stations', JSON.stringify(data.officialReport.stations));
-        }
-        if (data.officialReport.drivers) {
-          localStorage.setItem('shiftyar_official_report_drivers', JSON.stringify(data.officialReport.drivers));
-        }
-        if (data.officialReport.contacts) {
-          localStorage.setItem('shiftyar_official_report_contacts', JSON.stringify(data.officialReport.contacts));
-        }
-        if (data.officialReport.manualShifts) {
-          localStorage.setItem('shiftyar_official_report_manual_shifts', JSON.stringify(data.officialReport.manualShifts));
-        }
-        if (data.officialReport.year) {
-          localStorage.setItem('shiftyar_official_report_year', data.officialReport.year.toString());
-        }
-        if (data.officialReport.month) {
-          localStorage.setItem('shiftyar_official_report_month', data.officialReport.month.toString());
-        }
-        if (data.officialReport.title) {
-          localStorage.setItem('shiftyar_official_report_title', data.officialReport.title);
-        }
-      }
-      if (Array.isArray(data.customPresetPatterns)) {
-        localStorage.setItem('shiftyar_custom_preset_patterns', JSON.stringify(data.customPresetPatterns));
-      }
-    } catch (e) {
-      console.warn('Error saving restored extra supervisor keys:', e);
-    }
-    showToast('تمامی اطلاعات با موفقیت بازیابی شدند.');
+  const handleRestoreAll = (data: unknown) => {
+    restoreBackupStorage(localStorage, data);
+    window.location.reload();
   };
 
   // Load sample initial data (Quick patterns, predefined rotational cycles - keeping user data clean and raw)

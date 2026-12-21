@@ -570,8 +570,6 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
       jalaliDay: day,
       type: 'overtime',
       overtimeHours: Number(overtimeHours) || 4,
-      startTime: swapStartTime,
-      endTime: swapEndTime,
       noteText: overtimeNoteText.trim() || undefined,
       dailyNoteText: dailyNoteText.trim() || currentOverride?.dailyNoteText || undefined,
       createdAt: new Date().toISOString(),

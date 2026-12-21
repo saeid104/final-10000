@@ -16,9 +16,13 @@ import {
 } from 'lucide-react';
 import { ShiftAlarmConfig, ShiftProfile, DayOverride } from '../types';
 import { soundSynth } from '../utils/audioAlert';
-import { getTodayJalali, toPersianDigits } from '../utils/jalali';
+import { getTodayJalali, getDaysInJalaliMonth, toPersianDigits } from '../utils/jalali';
 import { resolveShiftForDate } from '../utils/patternEngine';
+import { calculateShiftAlarm } from '../utils/shiftAlarmPlan';
 import { useModalBackButton } from '../utils/backButtonManager';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+
+const ClockAlarm = registerPlugin<{ openAlarm(options: { hour: number; minute: number }): Promise<void> }>('ClockAlarm');
 
 interface ShiftAlarmModalProps {
   isOpen: boolean;
@@ -38,8 +42,6 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
   dayOverrides = [],
 }) => {
   useModalBackButton(isOpen, onClose);
-
-  if (!isOpen) return null;
 
   const [isEnabled, setIsEnabled] = useState<boolean>(config?.isEnabled ?? true);
   const [morningMinutes, setMorningMinutes] = useState<number>(
@@ -61,13 +63,16 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
   const [snoozeEnabled, setSnoozeEnabled] = useState<boolean>(config?.snoozeEnabled ?? true);
   const [snoozeMinutes, setSnoozeMinutes] = useState<number>(config?.snoozeMinutes ?? 5);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [clockError, setClockError] = useState<string | null>(null);
+
+  if (!isOpen) return null;
 
   // Calculate tomorrow's shift status for current profile
   const today = getTodayJalali();
   let tomorrowYear = today.year;
   let tomorrowMonth = today.month;
   let tomorrowDay = today.day + 1;
-  const daysInCurMonth = today.month <= 6 ? 31 : today.month <= 11 ? 30 : 29;
+  const daysInCurMonth = getDaysInJalaliMonth(today.year, today.month);
   if (tomorrowDay > daysInCurMonth) {
     tomorrowDay = 1;
     tomorrowMonth += 1;
@@ -90,32 +95,29 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
     : null;
 
   // Compute calculated wakeup time for tomorrow
-  let calculatedAlarmTime: string | null = null;
-  if (tomorrowShift && !tomorrowShift.isOff && tomorrowShift.step.startTime) {
-    const [hStr, mStr] = tomorrowShift.step.startTime.split(':');
-    const startH = parseInt(hStr, 10);
-    const startM = parseInt(mStr, 10);
-    if (!isNaN(startH) && !isNaN(startM)) {
-      let minutesBefore = morningMinutes;
-      const stepType = (tomorrowShift.step.type || '').toLowerCase();
-      const lowerTitle = (tomorrowShift.displayTitle || '').toLowerCase();
-      if (stepType === 'evening' || lowerTitle.includes('عصر')) {
-        minutesBefore = eveningMinutes;
-      } else if (stepType === 'night' || lowerTitle.includes('شب')) {
-        minutesBefore = nightMinutes;
-      }
-      let totalMinutes = startH * 60 + startM - minutesBefore;
-      if (totalMinutes < 0) totalMinutes += 24 * 60;
-      const alarmH = Math.floor(totalMinutes / 60) % 24;
-      const alarmM = totalMinutes % 60;
-      calculatedAlarmTime = `${String(alarmH).padStart(2, '0')}:${String(alarmM).padStart(2, '0')}`;
-    }
-  }
+  const alarmDate = activeProfile ? calculateShiftAlarm(activeProfile, { year: tomorrowYear, month: tomorrowMonth, day: tomorrowDay }, dayOverrides, {
+    morningWakeupMinutesBefore: morningMinutes,
+    eveningWakeupMinutesBefore: eveningMinutes,
+    nightWakeupMinutesBefore: nightMinutes,
+  }) : null;
+  const calculatedAlarmTime = alarmDate ? `${String(alarmDate.getHours()).padStart(2, '0')}:${String(alarmDate.getMinutes()).padStart(2, '0')}` : null;
+  const tomorrowStartTime = tomorrowShift?.override?.startTime || tomorrowShift?.step.startTime;
 
   const handleCloseModal = () => {
     soundSynth.stop();
     setIsPlaying(false);
     onClose();
+  };
+
+  const openPhoneClock = async () => {
+    if (!calculatedAlarmTime) return;
+    const [hour, minute] = calculatedAlarmTime.split(':').map(Number);
+    try {
+      setClockError(null);
+      await ClockAlarm.openAlarm({ hour, minute });
+    } catch {
+      setClockError('برنامه ساعت گوشی باز نشد. لطفاً آلارم را دستی در ساعت گوشی تنظیم کنید.');
+    }
   };
 
   const handleSave = (e: React.FormEvent) => {
@@ -159,10 +161,10 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
             </div>
             <div>
               <h3 className="text-base font-black text-slate-900 dark:text-white">
-                آلارم و زنگ بیدارباش هوشمند
+                پیش‌نمایش زمان بیدارباش شیفت
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                تنظیم خودکار ساعت بیدارباش متناسب با شیفت روزانه
+                محاسبه ساعت پیشنهادی بر اساس شیفت روزانه
               </p>
             </div>
           </div>
@@ -174,25 +176,39 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
           </button>
         </div>
 
+        <div role="alert" className="rounded-2xl border border-amber-300 bg-amber-50 dark:bg-amber-950/40 dark:border-amber-800 p-3 text-xs font-bold text-amber-950 dark:text-amber-100">
+          این بخش آلارم خودکار ندارد. برای بیدار شدن، ساعت پیشنهادی را در برنامه ساعت گوشی ثبت و تاریخ و ساعت آن را بررسی کنید.
+        </div>
+
         {/* Tomorrow Shift Smart Status */}
         {tomorrowShift && (
           <div className="bg-gradient-to-r from-blue-900 to-indigo-900 text-white p-3.5 rounded-2xl shadow-sm border border-blue-800 flex items-center justify-between">
             <div>
               <span className="text-[10px] text-sky-300 font-bold">وضعیت شیفت فردا:</span>
               <p className="text-xs font-black mt-0.5">
-                {tomorrowShift.displayTitle} ({toPersianDigits(tomorrowShift.step.startTime || '--:--')})
+                {tomorrowShift.displayTitle} ({toPersianDigits(tomorrowStartTime || '--:--')})
               </p>
             </div>
             <div className="text-left">
               <span className="text-[10px] text-sky-200 font-medium block">
-                {tomorrowShift.isOff ? '💤 روز استراحت (بدون آلارم)' : '⏰ بیدارباش خودکار فعال'}
+                {tomorrowShift.isOff ? '💤 روز استراحت' : '⏰ فقط ساعت پیشنهادی'}
               </span>
               {calculatedAlarmTime && isEnabled && (
                 <span className="text-[11px] font-mono font-bold text-amber-300 bg-amber-950/60 px-2 py-0.5 rounded-lg inline-block mt-1">
-                  زنگ فردا: {toPersianDigits(calculatedAlarmTime)}
+                  ساعت پیشنهادی: {toPersianDigits(calculatedAlarmTime)} ({toPersianDigits(alarmDate?.toLocaleDateString('fa-IR'))})
                 </span>
               )}
             </div>
+          </div>
+        )}
+
+        {calculatedAlarmTime && Capacitor.getPlatform() === 'android' && (
+          <div className="space-y-2">
+            <button type="button" onClick={openPhoneClock} className="w-full rounded-xl bg-blue-900 px-4 py-3 text-sm font-bold text-white">
+              باز کردن ساعت گوشی با زمان پیشنهادی
+            </button>
+            <p className="text-xs text-slate-600 dark:text-slate-300">در برنامه ساعت، زمان و روز آلارم را بررسی و ثبت کنید. تنظیم خودکار روزانه انجام نمی‌شود.</p>
+            {clockError && <p role="alert" className="text-xs text-rose-600">{clockError}</p>}
           </div>
         )}
 
@@ -202,7 +218,7 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
             <div className="flex items-center gap-2">
               <Bell className="w-4 h-4 text-blue-800 dark:text-sky-400" />
               <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                فعال‌سازی سیستم آلارم هوشمند شیفت
+                نمایش تنظیمات پیشنهادی
               </span>
             </div>
             <input
@@ -375,7 +391,7 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
                       لرزش (ویبره گوشی) همزمان با زنگ
                     </span>
                     <span className="text-[10px] text-slate-400">
-                      لرزش ریتمیک هشداردهنده برای بیدارباش مطمئن
+                      لرزش فقط در پخش صدای نمونه بررسی می‌شود
                     </span>
                   </div>
                 </div>
@@ -402,7 +418,7 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
                         قابلیت چرت مجدد (اسنوز / تکرار زنگ)
                       </span>
                       <span className="text-[10px] text-slate-400">
-                        زنگ مجدد در صورت خاموش نشدن آلارم
+                        این تنظیم هنوز زنگ مجدد ایجاد نمی‌کند
                       </span>
                     </div>
                   </div>
@@ -451,7 +467,7 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
               type="submit"
               className="px-5 py-2 rounded-xl bg-blue-900 text-white dark:bg-sky-500 dark:text-slate-950 text-xs font-bold shadow-md hover:bg-blue-800 transition cursor-pointer"
             >
-              ذخیره تنظیمات آلارم
+              ذخیره تنظیمات پیشنهادی
             </button>
           </div>
         </form>

@@ -35,6 +35,7 @@ import {
 } from '../types';
 import { getTodayJalali, toPersianDigits } from '../utils/jalali';
 import { useModalBackButton } from '../utils/backButtonManager';
+import { backupToStorage, collectBackupStorage } from '../utils/backupStorage';
 import {
   downloadTextFile,
   saveOrPickFile,
@@ -69,20 +70,7 @@ interface BackupRestoreModalProps {
   rosterConfig: GroupRosterConfig;
   settings: AppSettings;
   transitExpenses: TransitExpense[];
-  onRestoreAll: (data: {
-    shifts?: Shift[];
-    profiles?: ShiftProfile[];
-    dayOverrides?: DayOverride[];
-    rosterConfig?: GroupRosterConfig;
-    settings?: AppSettings;
-    transitExpenses?: TransitExpense[];
-    workshops?: any[];
-    workshopStaff?: any[];
-    workshopOverrides?: any[];
-    workshopMinQuorum?: number;
-    officialReport?: any;
-    customPresetPatterns?: any[];
-  }) => void;
+  onRestoreAll: (data: unknown) => void;
 }
 
 const STORAGE_KEY_BACKUPS_ARCHIVE = 'shiftyar_saved_backups_archive';
@@ -199,6 +187,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
       if (customP) customPresetPatterns = JSON.parse(customP);
     } catch (e) {
       console.warn('Error reading additional storage keys for backup:', e);
+      throw new Error('اطلاعات ذخیره‌شده قابل خواندن نیست؛ تهیه پشتیبان متوقف شد.');
     }
 
     return {
@@ -228,6 +217,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
       settings,
       transitExpenses,
       ...extraData,
+      storage: collectBackupStorage(localStorage),
     };
   };
 
@@ -241,11 +231,18 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
     const jalaliDateStr = `${toPersianDigits(today.year)}/${toPersianDigits(today.month)}/${toPersianDigits(today.day)}`;
     const jalaliTimeStr = `${toPersianDigits(hours)}:${toPersianDigits(minutes)}`;
 
-    const backupData = generateBackupData();
+    let backupData: ReturnType<typeof generateBackupData>;
+    try {
+      backupData = generateBackupData();
+      backupToStorage(backupData);
+    } catch (error) {
+      setMessage({ text: error instanceof Error ? error.message : 'تهیه پشتیبان ناموفق بود.', type: 'error' });
+      return;
+    }
     const fileName = `shiftyar_backup_${today.year}_${today.month}_${today.day}_${hours}${minutes}.json`;
     const jsonContent = JSON.stringify(backupData, null, 2);
 
-    const extra = gatherFullStorageData();
+    const extra = backupData;
     const stats = {
       shiftsCount: shifts.length,
       profilesCount: profiles.length,
@@ -270,15 +267,19 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
     const updatedHistory = [newBackupRecord, ...savedBackups.filter((b) => b.id !== newBackupRecord.id)];
     // Cap at 25 backups to preserve storage
     const cappedHistory = updatedHistory.slice(0, 25);
-    setSavedBackups(cappedHistory);
     try {
       localStorage.setItem(STORAGE_KEY_BACKUPS_ARCHIVE, JSON.stringify(cappedHistory));
+      setSavedBackups(cappedHistory);
     } catch (e) {
       console.warn('Storage quota exceeded when saving backup history:', e);
     }
 
     // Trigger file download to device with Save As picker or Blob download
     const saveResult = await saveOrPickFile(jsonContent, fileName, 'application/json;charset=utf-8');
+    if (!saveResult.success) {
+      setMessage({ text: 'فایل پشتیبان ذخیره نشد. دوباره تلاش کنید.', type: 'error' });
+      return;
+    }
     const blob = new Blob(['\uFEFF' + jsonContent], { type: 'application/json;charset=utf-8' });
     const sizeKb = Math.round((blob.size / 1024) * 10) / 10;
 
@@ -407,6 +408,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
   // Apply restore for a specific backup dataset
   const executeRestore = (data: any, label?: string) => {
     try {
+      backupToStorage(data);
       const shiftsCount = Array.isArray(data.shifts) ? data.shifts.length : 0;
       const profilesCount = Array.isArray(data.profiles) ? data.profiles.length : 0;
       const overridesCount = Array.isArray(data.dayOverrides) ? data.dayOverrides.length : 0;
@@ -415,20 +417,26 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
       const staffCount = Array.isArray(data.workshopStaff) ? data.workshopStaff.length : 0;
       const hasReportConfig = Boolean(data.officialReport);
 
-      onRestoreAll({
-        shifts: Array.isArray(data.shifts) ? data.shifts : undefined,
-        profiles: Array.isArray(data.profiles) ? data.profiles : undefined,
-        dayOverrides: Array.isArray(data.dayOverrides) ? data.dayOverrides : undefined,
-        rosterConfig: data.rosterConfig ? data.rosterConfig : undefined,
-        settings: data.settings ? data.settings : undefined,
-        transitExpenses: Array.isArray(data.transitExpenses) ? data.transitExpenses : undefined,
-        workshops: Array.isArray(data.workshops) ? data.workshops : undefined,
-        workshopStaff: Array.isArray(data.workshopStaff) ? data.workshopStaff : undefined,
-        workshopOverrides: Array.isArray(data.workshopOverrides) ? data.workshopOverrides : undefined,
-        workshopMinQuorum: typeof data.workshopMinQuorum === 'number' ? data.workshopMinQuorum : undefined,
-        officialReport: data.officialReport || undefined,
-        customPresetPatterns: Array.isArray(data.customPresetPatterns) ? data.customPresetPatterns : undefined,
-      });
+      const now = new Date();
+      const today = getTodayJalali();
+      const previousData = generateBackupData();
+      const previousRecord: StoredBackupRecord = {
+        id: `pre-restore-${now.getTime()}`,
+        createdAt: now.toISOString(),
+        jalaliDate: `${today.year}/${today.month}/${today.day}`,
+        jalaliTime: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
+        fileName: `shiftyar_before_restore_${now.getTime()}.json`,
+        data: previousData,
+        stats: {
+          shiftsCount: shifts.length, profilesCount: profiles.length, overridesCount: dayOverrides.length,
+          workshopsCount: previousData.workshops.length, staffCount: previousData.workshopStaff.length,
+          expensesCount: transitExpenses.length, hasReportConfig: Boolean(previousData.officialReport),
+        },
+      };
+      const updatedBackups = [previousRecord, ...savedBackups].slice(0, 25);
+      localStorage.setItem(STORAGE_KEY_BACKUPS_ARCHIVE, JSON.stringify(updatedBackups));
+      setSavedBackups(updatedBackups);
+      onRestoreAll(data);
 
       setDiagnosticReport({
         valid: true,
@@ -466,10 +474,8 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
     reader.onload = (evt) => {
       try {
         const content = evt.target?.result as string;
-        const parsed = JSON.parse(content);
-        if (!parsed || typeof parsed !== 'object') {
-          throw new Error('فرمت نامعتبر');
-        }
+        const parsed = JSON.parse(content.replace(/^\uFEFF/, ''));
+        backupToStorage(parsed);
 
         const today = getTodayJalali();
         const now = new Date();
@@ -623,7 +629,10 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
                   ایجاد فایل پشتیبان جدید (بکاپ کامل)
                 </h4>
                 <p className="text-xs text-blue-800/80 dark:text-sky-300/80 leading-relaxed">
-                  تولید نسخه پشتیبان کامل از تمامی اطلاعات (شیفت‌ها، کارگاه‌ها، پرسنل، مرخصی‌ها، جابجایی‌ها، سرویس و گزارش رسمی)، ذخیره در حافظه و دانلود خودکار فایل روی دستگاه شما
+                  اطلاعات شیفت، کارگاه، سلامت و حقوق در فایل قرار می‌گیرند. وضعیت خرید و اشتراک در فایل پشتیبان ذخیره نمی‌شود.
+                </p>
+                <p className="text-xs text-blue-800 dark:text-sky-300 leading-relaxed">
+                  فایل رمزگذاری نشده است. آن را در محل امنی خارج از برنامه نگه دارید؛ تاریخچه داخل برنامه با حذف داده‌های برنامه پاک می‌شود.
                 </p>
               </div>
             </div>

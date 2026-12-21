@@ -183,20 +183,6 @@ export const RosterTab: React.FC<RosterTabProps> = ({
     };
   }, [config, onUpdateConfig]);
 
-  // Clean any legacy group members automatically
-  useEffect(() => {
-    if (config?.groups && config.groups.some((g) => Array.isArray(g.members) && g.members.length > 0)) {
-      const sanitized = config.groups.map((g) => ({
-        ...g,
-        members: [],
-      }));
-      onUpdateConfig({
-        ...config,
-        groups: sanitized,
-      });
-    }
-  }, [config, onUpdateConfig]);
-
   // Sync state to LocalStorage
   useEffect(() => {
     localStorage.setItem(STORAGE_WORKSHOPS_KEY, JSON.stringify(workshops));

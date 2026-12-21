@@ -269,16 +269,16 @@ export const ShareMonthlyScheduleModal: React.FC<ShareMonthlyScheduleModalProps>
     try {
       const ok = downloadIcsFile(currentProfile, selectedYear, dayOverrides, shifts);
       if (ok) {
-        showToast(
+        showNotification(
           `تقویم (.ics) سال ${toPersianDigits(selectedYear)} با موفقیت دانلود شد. برای همگام‌سازی در Google Calendar یا آیفون آن را باز کنید.`,
           'success'
         );
       } else {
-        showToast('خطا در دریافت فایل تقویم', 'warn');
+        showNotification('خطا در دریافت فایل تقویم', 'warn');
       }
     } catch (e) {
       console.error('ICS download error:', e);
-      showToast('خطا در دریافت تقویم', 'warn');
+      showNotification('خطا در دریافت تقویم', 'warn');
     }
   };
 

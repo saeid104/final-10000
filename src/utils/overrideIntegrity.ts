@@ -190,7 +190,8 @@ export function findRelatedOverrideIds(
       if (
         targetOverride.type === 'swap' &&
         targetOverride.swapPartnerProfileId &&
-        ov.profileId === targetOverride.swapPartnerProfileId
+        ov.profileId === targetOverride.swapPartnerProfileId &&
+        ov.type === 'swap' && ov.swapPartnerProfileId === profileId
       ) {
         isRelated = true;
       }
@@ -199,7 +200,8 @@ export function findRelatedOverrideIds(
       if (
         ov.type === 'swap' &&
         ov.swapPartnerProfileId &&
-        ov.swapPartnerProfileId === profileId
+        ov.swapPartnerProfileId === profileId && targetOverride.type === 'swap' &&
+        targetOverride.swapPartnerProfileId === ov.profileId
       ) {
         isRelated = true;
       }
@@ -208,7 +210,8 @@ export function findRelatedOverrideIds(
       if (
         targetOverride.type === 'leave' &&
         targetOverride.substituteProfileId &&
-        ov.profileId === targetOverride.substituteProfileId
+        ov.profileId === targetOverride.substituteProfileId &&
+        ov.type === 'custom_shift' && ov.substituteForProfileId === profileId
       ) {
         isRelated = true;
       }
@@ -216,7 +219,8 @@ export function findRelatedOverrideIds(
       // 4. Reverse substitute link
       if (
         ov.substituteForProfileId &&
-        ov.substituteForProfileId === profileId
+        ov.substituteForProfileId === profileId && targetOverride.type === 'leave' &&
+        targetOverride.substituteProfileId === ov.profileId
       ) {
         isRelated = true;
       }
@@ -224,18 +228,13 @@ export function findRelatedOverrideIds(
       // 5. Deleting coverage shift cascades to leave substitute field
       if (
         targetOverride.substituteForProfileId &&
-        ov.profileId === targetOverride.substituteForProfileId
+        ov.profileId === targetOverride.substituteForProfileId && ov.type === 'leave' &&
+        ov.substituteProfileId === profileId
       ) {
         isRelated = true;
       }
 
       // 6. Name-based match fallback in case IDs were string-based
-      if (
-        targetOverride.swapPerson &&
-        (ov.swapPerson === profileId || ov.id.includes(targetOverride.swapPerson))
-      ) {
-        isRelated = true;
-      }
 
       if (isRelated) {
         idsToDelete.add(ov.id);
@@ -259,6 +258,7 @@ export function prepareOverridesForSave(
 ): DayOverride[] {
   const newOverridesList = Array.isArray(incoming) ? incoming : [incoming];
   if (newOverridesList.length === 0) return currentOverrides;
+  currentOverrides = currentOverrides.map((override) => ({ ...override }));
 
   const idsToRemove = new Set<string>();
 
@@ -286,7 +286,8 @@ export function prepareOverridesForSave(
               o.profileId === prevOvr.swapPartnerProfileId &&
               o.jalaliYear === jalaliYear &&
               o.jalaliMonth === jalaliMonth &&
-              o.jalaliDay === jalaliDay
+              o.jalaliDay === jalaliDay && o.type === 'swap' &&
+              o.swapPartnerProfileId === profileId
           );
           if (partnerOvr) {
             idsToRemove.add(partnerOvr.id);
@@ -307,7 +308,8 @@ export function prepareOverridesForSave(
               o.profileId === prevOvr.substituteProfileId &&
               o.jalaliYear === jalaliYear &&
               o.jalaliMonth === jalaliMonth &&
-              o.jalaliDay === jalaliDay
+              o.jalaliDay === jalaliDay && o.type === 'custom_shift' &&
+              o.substituteForProfileId === profileId
           );
           if (subOvr) {
             idsToRemove.add(subOvr.id);
@@ -370,7 +372,7 @@ export function prepareOverridesForSave(
   }
 
   // Reconcile and purge any remaining orphans
-  return cleanAndReconcileDayOverrides(filtered, allProfiles);
+  return filtered;
 }
 
 /**

@@ -1,78 +1,93 @@
-name: Build Android APK & AAB (ShiftYar Release)
+name: Build Android APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [main, master]
   workflow_dispatch:
+    inputs:
+      build_release:
+        description: Build signed release APK and AAB using GitHub Secrets
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
 
 jobs:
   build:
-    name: Build APK and AAB for Cafe Bazaar & Myket
+    name: Build Android
     runs-on: ubuntu-latest
-
     steps:
-      - name: 1. Checkout Code
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: 2. Setup Node.js 20
+      - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: npm
 
-      - name: 3. Setup Java 17 JDK
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
+          distribution: temurin
           java-version: '17'
 
-      - name: 4. Install Node Dependencies
-        run: npm install --legacy-peer-deps
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
 
-      - name: 5. Build Web Production Files
+      - name: Build web app
         run: npm run build
 
-      - name: 6. Sync Capacitor Native Android Project
-        run: |
-          npm install --legacy-peer-deps @capacitor/core@6.2.0 @capacitor/cli@6.2.0 @capacitor/android@6.2.0 @capacitor/app@6.0.2 @capacitor/haptics@6.0.2 @capacitor/status-bar@6.0.2
-          if [ ! -d "android" ]; then
-            npx cap add android
-          fi
-          # Ensure gradlew and gradle-wrapper.jar exist even if ignored or missed in git
-          if [ ! -f "android/gradlew" ] || [ ! -f "android/gradle/wrapper/gradle-wrapper.jar" ]; then
-            cd android
-            tar -zxvf /home/runner/work/_actions/../../node_modules/@capacitor/cli/assets/android-template.tar.gz gradlew gradlew.bat gradle/wrapper/gradle-wrapper.jar 2>/dev/null || \
-            tar -zxvf $(node -e "console.log(require('path').dirname(require.resolve('@capacitor/cli/package.json')) + '/assets/android-template.tar.gz')") gradlew gradlew.bat gradle/wrapper/gradle-wrapper.jar 2>/dev/null || true
-            cd ..
-          fi
-          npx cap sync android
+      - name: Sync Android project
+        run: npx cap sync android
 
-      - name: 7. Configure Android Keystore
+      - name: Build test APK
+        working-directory: android
         run: |
-          # ساخت کی‌استور معتبر و دائمی برای انتشار در بازار و مایکت (در صورت عدم وجود)
-          if [ ! -f "android/app/shiftyar-release.keystore" ]; then
-            keytool -genkeypair -v -keystore android/app/shiftyar-release.keystore \
-              -alias shiftyar_key -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=ShiftYar, OU=App, O=ShiftYarDev, L=Tehran, ST=Tehran, C=IR" \
-              -storepass shiftyar123456 -keypass shiftyar123456
-          fi
-
-      - name: 8. Build Android APK and AAB
-        run: |
-          cd android
           chmod +x gradlew
-          # ساخت همزمان فایل APK برای تست مستقیم و فایل AAB برای انتشار در بازار و مایکت
-          ./gradlew assembleRelease bundleRelease --no-daemon --stacktrace
+          ./gradlew assembleDebug --no-daemon --stacktrace
 
-      - name: 9. Upload APK (فایل نصبی مستقیم برای گوشی)
+      - name: Upload test APK
         uses: actions/upload-artifact@v4
         with:
-          name: shiftyar-release-apk
-          path: android/app/build/outputs/apk/release/app-release.apk
+          name: shiftyar-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
           retention-days: 30
 
-      - name: 10. Upload AAB (فایل مخصوص بارگذاری در پنل توسعه‌دهندگان بازار و مایکت)
+      - name: Prepare release signing
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_release }}
+        env:
+          SHIFTYAR_KEYSTORE_BASE64: ${{ secrets.SHIFTYAR_KEYSTORE_BASE64 }}
+          SHIFTYAR_KEYSTORE_PASSWORD: ${{ secrets.SHIFTYAR_KEYSTORE_PASSWORD }}
+          SHIFTYAR_KEY_ALIAS: ${{ secrets.SHIFTYAR_KEY_ALIAS }}
+          SHIFTYAR_KEY_PASSWORD: ${{ secrets.SHIFTYAR_KEY_PASSWORD }}
+        run: |
+          if [ -z "$SHIFTYAR_KEYSTORE_BASE64" ] || [ -z "$SHIFTYAR_KEYSTORE_PASSWORD" ] || [ -z "$SHIFTYAR_KEY_ALIAS" ] || [ -z "$SHIFTYAR_KEY_PASSWORD" ]; then
+            echo "Release signing secrets are missing." >&2
+            exit 1
+          fi
+          printf '%s' "$SHIFTYAR_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/shiftyar-release.keystore"
+          test -s "$RUNNER_TEMP/shiftyar-release.keystore"
+
+      - name: Build signed release APK and AAB
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_release }}
+        working-directory: android
+        env:
+          SHIFTYAR_KEYSTORE_PATH: ${{ runner.temp }}/shiftyar-release.keystore
+          SHIFTYAR_KEYSTORE_PASSWORD: ${{ secrets.SHIFTYAR_KEYSTORE_PASSWORD }}
+          SHIFTYAR_KEY_ALIAS: ${{ secrets.SHIFTYAR_KEY_ALIAS }}
+          SHIFTYAR_KEY_PASSWORD: ${{ secrets.SHIFTYAR_KEY_PASSWORD }}
+        run: ./gradlew assembleRelease bundleRelease --no-daemon --stacktrace
+
+      - name: Upload signed release
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_release }}
         uses: actions/upload-artifact@v4
         with:
-          name: shiftyar-release-aab
-          path: android/app/build/outputs/bundle/release/app-release.aab
+          name: shiftyar-signed-release
+          path: |
+            android/app/build/outputs/apk/release/app-release.apk
+            android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
           retention-days: 30

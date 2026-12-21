@@ -106,7 +106,7 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
 
   // Load workshops from props or localStorage
   const workshops = useMemo<Workshop[]>(() => {
-    if (propWorkshops && propWorkshops.length > 0) return propWorkshops;
+    if (propWorkshops) return propWorkshops;
     try {
       const saved = localStorage.getItem(STORAGE_WORKSHOPS_KEY);
       if (saved) {
@@ -124,7 +124,7 @@ export const OfficialMonthlyShiftReport: React.FC<OfficialMonthlyShiftReportProp
 
   // Load staff from props or localStorage
   const staffList = useMemo<WorkshopStaffMember[]>(() => {
-    if (propStaffList && propStaffList.length > 0) return propStaffList;
+    if (propStaffList) return propStaffList;
     try {
       const saved = localStorage.getItem(STORAGE_STAFF_KEY);
       if (saved) {

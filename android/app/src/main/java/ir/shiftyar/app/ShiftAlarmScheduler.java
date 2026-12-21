@@ -27,21 +27,33 @@ public final class ShiftAlarmScheduler {
 
     public static void replace(Context context, JSONArray times) throws JSONException {
         AlarmManager manager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-        if (manager == null || !canSchedule(context)) throw new IllegalStateException("Exact alarm permission unavailable");
+        if (manager == null) throw new IllegalStateException("Alarm service unavailable");
+        if (times.length() > 0 && !canSchedule(context)) throw new IllegalStateException("Exact alarm permission unavailable");
         if (times.length() > 366) throw new IllegalArgumentException("Too many alarms");
         for (int index = 0; index < times.length(); index++) {
             if (times.getLong(index) <= System.currentTimeMillis()) throw new IllegalArgumentException("Alarm must be in the future");
         }
         JSONArray previous = new JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(TIMES, "[]"));
-        for (int index = 0; index < previous.length(); index++) manager.cancel(alarmIntent(context, index));
         if (!context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(TIMES, times.toString()).commit()) throw new IllegalStateException("Unable to save alarm schedule");
-        restore(context);
+        try {
+            schedule(context, manager, times);
+            for (int index = times.length(); index < previous.length(); index++) manager.cancel(alarmIntent(context, index));
+        } catch (JSONException | RuntimeException exception) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(TIMES, previous.toString()).commit();
+            for (int index = previous.length(); index < times.length(); index++) manager.cancel(alarmIntent(context, index));
+            try { schedule(context, manager, previous); } catch (JSONException | RuntimeException ignored) {}
+            throw exception;
+        }
     }
 
     public static void restore(Context context) throws JSONException {
         AlarmManager manager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (manager == null || !canSchedule(context)) return;
         JSONArray times = new JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(TIMES, "[]"));
+        schedule(context, manager, times);
+    }
+
+    private static void schedule(Context context, AlarmManager manager, JSONArray times) throws JSONException {
         PendingIntent show = PendingIntent.getActivity(context, 0, new Intent(context, MainActivity.class), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         for (int index = 0; index < times.length(); index++) {
             long when = times.getLong(index);

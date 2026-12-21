@@ -438,7 +438,7 @@ export const ExportCalendarModal: React.FC<ExportCalendarModalProps> = ({
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-300 leading-relaxed">
-                  با دریافت فایل تقویم، تمام شیفت‌های شما مستقیماً وارد برنامه Google Calendar، تقویم آیفون (iOS) یا Outlook شده و روی ساعت هوشمند و صفحه قفل با آلارم اختصاصی فعال می‌شود.
+                  فایل را در برنامه تقویم خود وارد و نتیجه را بررسی کنید. روزهای دارای مرخصی، اضافه‌کاری یا ساعت نامشخص ممکن است در فایل نیایند و باید جداگانه بررسی شوند.
                 </p>
 
                 <button

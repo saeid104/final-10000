@@ -375,65 +375,10 @@ export function prepareOverridesForSave(
   return filtered;
 }
 
-/**
- * Reconciles WorkshopDayOverrides to enforce data integrity:
- * 1. Uniqueness: At most one override per staff member per day (latest entry wins).
- * 2. Purges orphaned swaps: If Person A has a swap with Person B, but Person B no longer
- *    has a reciprocal swap with Person A (e.g. Person B swapped with Person C, took leave,
- *    or deleted their override), Person A's obsolete swap is automatically removed so their
- *    calendar reverts to the official roster without phantom changes.
- */
 export function cleanAndReconcileWorkshopOverrides(
   overrides: WorkshopDayOverride[]
 ): WorkshopDayOverride[] {
-  if (!Array.isArray(overrides) || overrides.length === 0) return [];
-
-  // Step 1: Ensure uniqueness per staff per date (keep newest createdAt or latest entry)
-  const dateStaffMap = new Map<string, WorkshopDayOverride>();
-  for (const ov of overrides) {
-    if (!ov || !ov.staffId || !ov.id) continue;
-    const key = `${ov.staffId}_${Number(ov.jalaliYear)}_${Number(ov.jalaliMonth)}_${Number(ov.jalaliDay)}`;
-    const existing = dateStaffMap.get(key);
-    if (!existing) {
-      dateStaffMap.set(key, ov);
-    } else {
-      const existingTime = existing.createdAt ? new Date(existing.createdAt).getTime() : 0;
-      const newTime = ov.createdAt ? new Date(ov.createdAt).getTime() : 0;
-      if (newTime >= existingTime) {
-        dateStaffMap.set(key, ov);
-      }
-    }
-  }
-
-  const unique = Array.from(dateStaffMap.values());
-
-  // Step 2: Date index for fast cross-referencing
-  const dateIndex = new Map<string, Map<string, WorkshopDayOverride>>();
-  for (const ov of unique) {
-    const dateKey = `${Number(ov.jalaliYear)}_${Number(ov.jalaliMonth)}_${Number(ov.jalaliDay)}`;
-    if (!dateIndex.has(dateKey)) {
-      dateIndex.set(dateKey, new Map());
-    }
-    dateIndex.get(dateKey)!.set(ov.staffId, ov);
-  }
-
-  // Step 3: Purge broken / orphaned swaps
-  const validOverrides: WorkshopDayOverride[] = [];
-  for (const ov of unique) {
-    if (ov.type === 'swap' && ov.hasSubstitute && ov.swapWithStaffId) {
-      const dateKey = `${Number(ov.jalaliYear)}_${Number(ov.jalaliMonth)}_${Number(ov.jalaliDay)}`;
-      const partnerOvr = dateIndex.get(dateKey)?.get(ov.swapWithStaffId);
-
-      // If partner override is missing, or not a swap, or partner's swap is with someone else:
-      if (!partnerOvr || partnerOvr.type !== 'swap' || partnerOvr.swapWithStaffId !== ov.staffId) {
-        // Orphaned / superseded swap -> purge so staff calendar returns to clean roster schedule
-        continue;
-      }
-    }
-    validOverrides.push(ov);
-  }
-
-  return validOverrides;
+  return Array.isArray(overrides) ? [...overrides] : [];
 }
 
 /**
@@ -490,6 +435,7 @@ export function prepareWorkshopOverridesForSave(
               Number(o.jalaliYear) === y &&
               Number(o.jalaliMonth) === m &&
               Number(o.jalaliDay) === d &&
+              o.type === 'swap' &&
               (o.swapWithStaffId === staffId ||
                 o.linkedOverrideId === prevOvr.id ||
                 o.id === prevOvr.linkedOverrideId)
@@ -620,13 +566,6 @@ export function findRelatedWorkshopOverrideIdsToDelete(
         idsToDelete.add(ov.id);
       }
 
-      if (
-        target.type === 'leave' &&
-        target.substituteStaffId &&
-        ov.staffId === target.substituteStaffId
-      ) {
-        idsToDelete.add(ov.id);
-      }
     }
   }
 

@@ -1204,7 +1204,7 @@ export function calculateProfileMonthStats(
       totalWorkDays++;
       const mHours =
         ov.missionType === 'hourly'
-          ? scheduledHours
+          ? (resolved.step.type === 'off' ? Math.max(0, ov.missionHours ?? 0) : scheduledHours)
           : scheduledHours > 0
           ? scheduledHours
           : 8;

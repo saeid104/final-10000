@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { findRelatedOverrideIds, prepareOverridesForSave } from '../src/utils/overrideIntegrity';
-import type { DayOverride } from '../src/types';
+import { cleanAndReconcileWorkshopOverrides, findRelatedOverrideIds, findRelatedWorkshopOverrideIdsToDelete, prepareOverridesForSave } from '../src/utils/overrideIntegrity';
+import type { DayOverride, WorkshopDayOverride } from '../src/types';
 
 const base: DayOverride = { id: 'a', profileId: 'a', jalaliYear: 1405, jalaliMonth: 1, jalaliDay: 1, type: 'swap', swapPartnerProfileId: 'b', createdAt: '' };
 const unrelated: DayOverride = { ...base, id: 'b', profileId: 'b', type: 'leave', swapPartnerProfileId: undefined };
@@ -12,5 +12,11 @@ assert.ok(saved.some((item) => item.id === 'b' && item.type === 'leave'));
 assert.ok(saved.some((item) => item.id === 'c'));
 const partner: DayOverride = { ...base, id: 'b', profileId: 'b', swapPartnerProfileId: 'a' };
 assert.deepEqual(new Set(findRelatedOverrideIds('a', [base, partner])), new Set(['a', 'b']));
+const workshopSwap: WorkshopDayOverride = { id: 'w1', workshopId: 'w', staffId: 'a', staffName: 'A', jalaliYear: 1405, jalaliMonth: 1, jalaliDay: 1, type: 'swap', hasSubstitute: true, swapWithStaffId: 'b', createdAt: '' };
+const duplicateWorkshopRecord: WorkshopDayOverride = { ...workshopSwap, id: 'w2', type: 'leave' };
+assert.deepEqual(cleanAndReconcileWorkshopOverrides([workshopSwap, duplicateWorkshopRecord]), [workshopSwap, duplicateWorkshopRecord]);
+const workshopLeave: WorkshopDayOverride = { ...workshopSwap, id: 'leave', type: 'leave', substituteStaffId: 'b' };
+const unrelatedWorkshopLeave: WorkshopDayOverride = { ...workshopLeave, id: 'other', staffId: 'b', substituteStaffId: undefined };
+assert.deepEqual(findRelatedWorkshopOverrideIdsToDelete('leave', [workshopLeave, unrelatedWorkshopLeave]), ['leave']);
 console.log('Override deletion and preservation tests passed');
 

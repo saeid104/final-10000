@@ -32,6 +32,7 @@ export function generateIcsCalendar(
   }
 
   const pad = (n: number) => (n < 10 ? `0${n}` : `${n}`);
+  const escapeText = (value: string) => value.replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/;/g, '\\;').replace(/,/g, '\\,');
 
   const parseTime = (timeStr?: string): [number, number] | null => {
     if (!timeStr) return null;
@@ -63,15 +64,17 @@ export function generateIcsCalendar(
       const resolved = resolveShiftForDate(profile, { year, month, day }, dayOverrides);
       const ov = resolved.override;
 
+      if (ov?.type === 'leave' || (ov?.type === 'swap' && ov.swapDirection === 'give_shift')) continue;
+      if (ov?.type === 'overtime') continue;
+      if (ov && ['hourly_work', 'mission', 'swap', 'custom_shift'].includes(ov.type) && !(ov.startTime && ov.endTime)) continue;
+
       // 2. Look for an explicit custom shift in the personal shifts table for this date
       const explicitShift = shifts?.find(
         (s) => s.jalaliYear === year && s.jalaliMonth === month && s.jalaliDay === day
       );
 
       // Determine if this day is a work day or off
-      const hasExplicitWorkShift = Boolean(
-        explicitShift && explicitShift.status !== 'cancelled' && explicitShift.type !== 'off'
-      );
+      const hasExplicitWorkShift = Boolean(explicitShift && explicitShift.status !== 'cancelled' && explicitShift.type !== 'off');
       const isWorkDay = hasExplicitWorkShift || (resolved.isWorkDay && !resolved.isOff);
 
       if (!isWorkDay) {
@@ -83,29 +86,15 @@ export function generateIcsCalendar(
 
       // 3. Determine latest effective start time and end time
       // Priority:
-      // a) Explicit shift startTime & endTime (from ShiftFormModal / personal shifts)
-      // b) Day override startTime & endTime (from DayDetailsModal / custom_shift / swap / overtime)
+      // a) Day override startTime & endTime (from DayDetailsModal / custom_shift / swap / overtime)
+      // b) Explicit shift startTime & endTime (from ShiftFormModal / personal shifts)
       // c) Base pattern step startTime & endTime
       // d) Fallback by shift type
-      let effStart =
-        explicitShift?.startTime ||
-        ov?.startTime ||
-        step.startTime ||
-        '';
+      const usableShift = hasExplicitWorkShift ? explicitShift : undefined;
+      let effStart = ov?.startTime || usableShift?.startTime || step.startTime || '';
+      let effEnd = ov?.endTime || usableShift?.endTime || step.endTime || '';
 
-      let effEnd =
-        explicitShift?.endTime ||
-        ov?.endTime ||
-        step.endTime ||
-        '';
-
-      // If override is overtime on an off day without explicit start/end
-      if (ov?.type === 'overtime' && (!effStart || !effEnd)) {
-        effStart = '08:00';
-        const otH = ov.overtimeHours || 4;
-        const eH = Math.min(23, 8 + otH);
-        effEnd = `${pad(eH)}:00`;
-      }
+      if (!/^([01]?\d|2[0-3]):[0-5]\d$/.test(effStart) || !/^([01]?\d|2[0-3]):[0-5]\d$/.test(effEnd)) continue;
 
       // If hourly work without start/end
       if (ov?.type === 'hourly_work' && (!effStart || !effEnd)) {
@@ -195,10 +184,6 @@ export function generateIcsCalendar(
       if (ov) {
         if (ov.type === 'swap') {
           descLines.push(`🤝 جابه‌جایی: با ${ov.swapPerson || 'همکار'}`);
-        } else if (ov.type === 'leave' && ov.leaveType === 'hourly') {
-          descLines.push(`✈️ مرخصی ساعتی: ${ov.hourlyLeaveHours || 2} ساعت مرخصی`);
-        } else if (ov.type === 'overtime') {
-          descLines.push(`⚡ اضافه‌کاری: ${ov.overtimeHours || 0} ساعت`);
         } else if (ov.type === 'mission') {
           descLines.push(`💼 مأموریت کاری: مقصد ${ov.missionDestination || 'سازمان'}`);
         } else if (ov.type === 'custom_shift') {
@@ -217,7 +202,7 @@ export function generateIcsCalendar(
         descLines.push(`📝 توضیحات: ${explicitShift.notes.replace(/\r?\n/g, ' ')}`);
       }
 
-      const description = descLines.join('\\n');
+      const description = descLines.map(escapeText).join('\\n');
       const location = explicitShift?.workplace || profile.workshop || profile.companyName || 'محل کار';
       const uid = `shift-${profile.id}-${year}-${pad(month)}-${pad(day)}@shiftyar.app`;
 
@@ -226,15 +211,15 @@ UID:${uid}
 DTSTAMP:${nowIcs}
 DTSTART;TZID=Asia/Tehran:${dtStartStr}
 DTEND;TZID=Asia/Tehran:${dtEndStr}
-SUMMARY:${summary}
+SUMMARY:${escapeText(summary)}
 DESCRIPTION:${description}
-LOCATION:${location}
+LOCATION:${escapeText(location)}
 STATUS:CONFIRMED
 TRANSP:OPAQUE
 BEGIN:VALARM
 TRIGGER:-PT60M
 ACTION:DISPLAY
-DESCRIPTION:یادآوری: ۱ ساعت تا شروع شیفت ${shiftTitle}
+DESCRIPTION:${escapeText(`یادآوری: ۱ ساعت تا شروع شیفت ${shiftTitle}`)}
 END:VALARM
 END:VEVENT
 `;
@@ -246,7 +231,7 @@ VERSION:2.0
 PRODID:-//ShiftYar//Shift Calendar Sync//FA
 CALSCALE:GREGORIAN
 METHOD:PUBLISH
-X-WR-CALNAME:شیفت‌های کاری ${profile.personName || profile.name} (${year})
+X-WR-CALNAME:${escapeText(`شیفت‌های کاری ${profile.personName || profile.name} (${year})`)}
 X-WR-TIMEZONE:Asia/Tehran
 X-WR-CALDESC:تقویم هوشمند نوبت‌کاری تولید شده توسط نرم‌افزار شیفت‌یار
 BEGIN:VTIMEZONE
@@ -259,7 +244,7 @@ TZNAME:+0330
 DTSTART:19700101T000000
 END:STANDARD
 END:VTIMEZONE
-${eventsIcs}END:VCALENDAR`;
+${eventsIcs}END:VCALENDAR`.replace(/\r?\n/g, '\r\n');
 }
 
 /**

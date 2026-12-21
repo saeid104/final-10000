@@ -41,6 +41,11 @@ android {
         }
     }
     buildTypes {
+        debug {
+            applicationIdSuffix '.debug'
+            versionNameSuffix '-debug'
+            resValue 'string', 'app_name', 'شیفت‌یار آزمایشی'
+        }
         release {
             signingConfig signingConfigs.release
             minifyEnabled false

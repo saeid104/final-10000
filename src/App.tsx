@@ -381,6 +381,18 @@ export default function App() {
     showToast('تغییر روز / جابجایی با موفقیت ثبت شد.');
   };
 
+  const handleTransferLeave = (override: DayOverride): boolean => {
+    if (dayOverrides.some(item => item.profileId === override.profileId && Number(item.jalaliYear) === Number(override.jalaliYear) && Number(item.jalaliMonth) === Number(override.jalaliMonth) && Number(item.jalaliDay) === Number(override.jalaliDay))) return false;
+    const updated = [...dayOverrides, override];
+    try {
+      localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(updated));
+    } catch {
+      return false;
+    }
+    setDayOverrides(updated);
+    return true;
+  };
+
   const handleSaveMultipleOverrides = (newOverrides: DayOverride[]) => {
     const updated = prepareOverridesForSave(newOverrides, dayOverrides, profiles);
     try {
@@ -1006,8 +1018,7 @@ export default function App() {
               }
               profiles={profiles}
               dayOverrides={dayOverrides}
-              onSaveOverride={handleSaveOverride}
-              onDeleteOverride={handleDeleteOverride}
+              onTransferLeave={handleTransferLeave}
             />
           )}
 

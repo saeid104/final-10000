@@ -270,7 +270,7 @@ export const ShareMonthlyScheduleModal: React.FC<ShareMonthlyScheduleModalProps>
       const ok = downloadIcsFile(currentProfile, selectedYear, dayOverrides, shifts);
       if (ok) {
         showNotification(
-          `تقویم (.ics) سال ${toPersianDigits(selectedYear)} با موفقیت دانلود شد. برای همگام‌سازی در Google Calendar یا آیفون آن را باز کنید.`,
+          `فایل تقویم سال ${toPersianDigits(selectedYear)} آماده شد. روزهای مرخصی، اضافه‌کاری و ساعت نامشخص را جداگانه بررسی کنید.`,
           'success'
         );
       } else {

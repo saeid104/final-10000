@@ -178,7 +178,7 @@ export const HealthAdvisor: React.FC<HealthAdvisorProps> = ({
       ? `${toPersianDigits(leftH)} ساعت و ${toPersianDigits(leftM)} دقیقه`
       : `${toPersianDigits(leftM)} دقیقه`;
 
-    setAlarmToast(`⏰ زنگ بیدارباش برای ساعت ${toPersianDigits(cycle.wakeTime)} با موفقیت فعال شد (${remainingText} باقیمانده).`);
+    setAlarmToast(`⏰ یادآوری ساعت ${toPersianDigits(cycle.wakeTime)} فقط در همین صفحه و هنگام باز بودن برنامه بررسی می‌شود (${remainingText} باقیمانده). برای بیدار شدن از ساعت گوشی استفاده کنید.`);
     playChimeSound();
 
     setTimeout(() => {
@@ -661,13 +661,14 @@ export const HealthAdvisor: React.FC<HealthAdvisorProps> = ({
                     </div>
                     <div>
                       <div className="font-black text-emerald-950 dark:text-emerald-200 flex items-center gap-1.5">
-                        <span>زنگ بیدارباش هوشمند فعال است:</span>
+                        <span>یادآوری فقط در این صفحه:</span>
                         <span className="font-mono text-sm bg-emerald-100 dark:bg-emerald-900/80 px-2 py-0.5 rounded-md text-emerald-900 dark:text-emerald-200">
                           ساعت {toPersianDigits(activeAlarm.wakeTime)}
                         </span>
                       </div>
                       <div className="text-[11px] text-emerald-700 dark:text-emerald-400 mt-0.5">
                         برنامه‌ریزی‌شده برای اتمام {toPersianDigits(activeAlarm.cycles)} چرخه خواب کامل ({activeAlarm.durationHours} ساعت استراحت)
+                        {' '}با بسته شدن برنامه یا خاموش شدن صفحه ممکن است پخش نشود؛ زنگ گوشی را تنظیم کنید.
                       </div>
                     </div>
                   </div>

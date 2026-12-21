@@ -30,7 +30,11 @@ import {
   Workshop,
   WorkshopStaffMember,
   WorkshopDayOverride,
+  ShiftProfile,
+  DayOverride,
+  Shift,
 } from '../types';
+import { makePersonalLeave } from '../utils/workshopTransfer';
 import { getTodayJalali, toPersianDigits, WEEKDAY_NAMES_FA, getWeekdayIndex, MONTH_NAMES_FA, SUPPORTED_JALALI_YEARS } from '../utils/jalali';
 import { DEFAULT_ROSTER_CONFIG } from '../utils/rosterCalculator';
 import { getLicenseInfo, FREE_LIMITS, LicenseInfo } from '../utils/licenseManager';
@@ -60,16 +64,25 @@ interface RosterTabProps {
   onUpdateConfig: (newConfig: GroupRosterConfig) => void;
   myGroupId?: string;
   onSetMyGroupId?: (groupId: string) => void;
-  onImportShiftsToPersonal?: (groupId: string) => void;
+  onImportShiftsToPersonal?: (shifts: Shift[]) => void;
+  profiles?: ShiftProfile[];
+  dayOverrides?: DayOverride[];
+  onTransferLeave?: (override: DayOverride) => boolean;
 }
 
 export const RosterTab: React.FC<RosterTabProps> = ({
   config = DEFAULT_ROSTER_CONFIG,
   onUpdateConfig,
+  profiles = [],
+  dayOverrides = [],
+  onTransferLeave,
 }) => {
   const today = getTodayJalali();
   const [currentYear, setCurrentYear] = useState(today.year);
   const [currentMonth, setCurrentMonth] = useState(today.month);
+  const [transferSourceId, setTransferSourceId] = useState('');
+  const [transferProfileId, setTransferProfileId] = useState('');
+  const [transferMessage, setTransferMessage] = useState('');
 
   // Consolidated Top Navigation:
   // 1. 'operations' (تقویم و گزارش‌های نوبت‌کاری - شامل تقویم ماهانه و سامانه گزارش‌ها)
@@ -318,8 +331,41 @@ export const RosterTab: React.FC<RosterTabProps> = ({
     setIsTabOverrideModalOpen(true);
   };
 
+  const transferLeave = () => {
+    const source = workshopOverrides.find(item => item.id === transferSourceId);
+    const profile = profiles.find(item => item.id === transferProfileId);
+    if (!source || !profile || !onTransferLeave) {
+      setTransferMessage('مرخصی و پروفایل مقصد را انتخاب کنید.');
+      return;
+    }
+    try {
+      const id = `workshop-leave-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const record = makePersonalLeave(source, profile.id, dayOverrides, id, new Date().toISOString());
+      if (!window.confirm(`مرخصی ${source.staffName} در تاریخ ${source.jalaliYear}/${source.jalaliMonth}/${source.jalaliDay} به پروفایل ${profile.personName || profile.name} کپی شود؟ اطلاعات دو بخش پس از کپی مستقل خواهند بود.`)) return;
+      setTransferMessage(onTransferLeave(record) ? 'مرخصی در بخش شخصی ثبت شد.' : 'ثبت ناموفق بود؛ اطلاعات قبلی حفظ شد.');
+    } catch (error) {
+      setTransferMessage(error instanceof Error && error.message === 'conflict' ? 'برای این روز در پروفایل مقصد تغییر دیگری ثبت شده است؛ ابتدا آن را بررسی کنید.' : 'اطلاعات مرخصی کامل نیست و امکان انتقال وجود ندارد.');
+    }
+  };
+
   return (
     <div className="space-y-5 text-right max-w-7xl mx-auto pb-16">
+      {onTransferLeave && (
+        <section className="rounded-2xl border border-slate-200 dark:border-slate-700 p-4 space-y-3">
+          <h2 className="font-bold">کپی دستی مرخصی کارگاهی به تقویم شخصی</h2>
+          <p className="text-sm">یک مرخصی و پروفایل مقصد را انتخاب کنید. تغییرات بعدی دو بخش مستقل است.</p>
+          <select aria-label="مرخصی کارگاهی" value={transferSourceId} onChange={event => setTransferSourceId(event.target.value)} className="w-full rounded-xl p-2 text-slate-900">
+            <option value="">انتخاب مرخصی کارگاهی</option>
+            {workshopOverrides.filter(item => item.type === 'leave').map(item => <option key={item.id} value={item.id}>{item.staffName} — {item.jalaliYear}/{item.jalaliMonth}/{item.jalaliDay}</option>)}
+          </select>
+          <select aria-label="پروفایل شخصی مقصد" value={transferProfileId} onChange={event => setTransferProfileId(event.target.value)} className="w-full rounded-xl p-2 text-slate-900">
+            <option value="">انتخاب پروفایل مقصد</option>
+            {profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.personName || profile.name}</option>)}
+          </select>
+          <button type="button" onClick={transferLeave} className="rounded-xl bg-blue-700 px-4 py-2 text-white">بررسی و تأیید کپی</button>
+          {transferMessage && <p role="status" className="text-sm">{transferMessage}</p>}
+        </section>
+      )}
       {/* 1. Main Navigation Bar (Two Unified Portals) */}
       <div className="bg-white dark:bg-slate-900 rounded-3xl p-3.5 sm:p-4 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row items-center justify-between gap-4">
         {/* Title */}

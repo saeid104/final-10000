@@ -28,7 +28,7 @@ public class ShiftAlarmPlugin extends Plugin {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationManager manager = (NotificationManager) getContext().getSystemService(android.content.Context.NOTIFICATION_SERVICE);
             if (manager == null) return false;
-            NotificationChannel channel = manager.getNotificationChannel("shift_alarm_v1");
+            NotificationChannel channel = manager.getNotificationChannel("shift_alarm_ringing_v2");
             if (channel != null && channel.getImportance() == NotificationManager.IMPORTANCE_NONE) return false;
         }
         return true;
@@ -92,6 +92,20 @@ public class ShiftAlarmPlugin extends Plugin {
             call.resolve();
         } catch (JSONException | RuntimeException exception) {
             call.reject("Unable to update alarm schedule", exception);
+        }
+    }
+
+    @PluginMethod
+    public void test(PluginCall call) {
+        if (!ShiftAlarmScheduler.canSchedule(getContext()) || !notificationsEnabled()) {
+            call.reject("Alarm permissions unavailable");
+            return;
+        }
+        try {
+            ShiftAlarmScheduler.scheduleTest(getContext());
+            call.resolve();
+        } catch (RuntimeException exception) {
+            call.reject("Unable to schedule test alarm", exception);
         }
     }
 }

@@ -11,6 +11,7 @@ import android.media.RingtoneManager;
 import android.os.Build;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
+import androidx.core.content.ContextCompat;
 
 public class ShiftAlarmReceiver extends BroadcastReceiver {
     @Override
@@ -19,6 +20,10 @@ public class ShiftAlarmReceiver extends BroadcastReceiver {
             try { ShiftAlarmScheduler.restore(context); } catch (Exception ignored) {}
             return;
         }
+        try {
+            ContextCompat.startForegroundService(context, new Intent(context, ShiftAlarmService.class));
+            return;
+        } catch (RuntimeException exception) {}
         String channelId = "shift_alarm_v1";
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(channelId, "هشدار شیفت", NotificationManager.IMPORTANCE_HIGH);

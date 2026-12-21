@@ -26,5 +26,11 @@ const futureOverride: DayOverride = { ...leave, type: 'custom_shift', startTime:
 const updatedPlan = planUpcomingShiftAlarms(profile, [futureOverride], config, now, 3);
 assert.equal(updatedPlan[0].getDate(), 21);
 assert.equal(updatedPlan[0].getHours(), 2);
+const longPlan = planUpcomingShiftAlarms(profile, [], config, now, 180);
+assert.equal(longPlan.length, 180);
+assert.ok(longPlan.every((alarm, index) => index === 0 || alarm.getTime() > longPlan[index - 1].getTime()));
+const laterWakeup = planUpcomingShiftAlarms(profile, [], { ...config, morningWakeupMinutesBefore: 30 }, now, 3);
+assert.equal(laterWakeup[0].getHours(), 0);
+assert.equal(laterWakeup[0].getMinutes(), 0);
 console.log('Shift alarm planning tests passed');
 

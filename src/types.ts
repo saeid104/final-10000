@@ -360,6 +360,7 @@ export type AlarmSoundType =
 
 export interface ShiftAlarmConfig {
   isEnabled: boolean;
+  nativeAlarmEnabled?: boolean;
   morningWakeupMinutesBefore: number; // مثلا 60 دقیقه قبل
   eveningWakeupMinutesBefore: number; // مثلا 45 دقیقه قبل
   nightWakeupMinutesBefore: number; // مثلا 60 دقیقه قبل

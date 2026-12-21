@@ -10,4 +10,5 @@ export const nativeShiftAlarm = registerPlugin<{
   requestNotifications(): Promise<ShiftAlarmPermissionStatus>;
   openExactAlarmSettings(): Promise<void>;
   replace(options: { times: number[] }): Promise<void>;
+  test(): Promise<void>;
 }>('ShiftAlarm');

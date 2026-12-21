@@ -70,6 +70,9 @@ import {
   prepareOverridesForSave,
 } from './utils/overrideIntegrity';
 import { createAutoSafetyBackupBeforeUpdate } from './utils/autoBackupManager';
+import { Capacitor } from '@capacitor/core';
+import { nativeShiftAlarm } from './utils/nativeShiftAlarm';
+import { planUpcomingShiftAlarms } from './utils/shiftAlarmPlan';
 import shiftyarAppIcon from './assets/images/app_icon_shiftyar_1789814532044.jpg';
 
 const STORAGE_SHIFTS_KEY = 'shiftyar_shifts_v1';
@@ -89,6 +92,10 @@ export default function App() {
   const [activeProfileId, setActiveProfileId] = useState<string>('profile-self');
   const [dayOverrides, setDayOverrides] = useState<DayOverride[]>([]);
   const [transitExpenses, setTransitExpenses] = useState<TransitExpense[]>([]);
+  const [alarmDataLoaded, setAlarmDataLoaded] = useState(false);
+  const [alarmScheduleStatus, setAlarmScheduleStatus] = useState<string | null>(null);
+  const [alarmRefresh, setAlarmRefresh] = useState(0);
+  const alarmQueue = React.useRef<Promise<void>>(Promise.resolve());
 
   // PWA / Service Worker Update Manager
   const updateState = useServiceWorkerUpdate();
@@ -281,6 +288,7 @@ export default function App() {
           updateNativeStatusBar(false);
         }
       }
+      setAlarmDataLoaded(true);
     } catch (e) {
       console.error('Failed to load local storage:', e);
     }
@@ -795,6 +803,41 @@ export default function App() {
 
   const activeProfile = profiles.find((p) => p.id === activeProfileId) || profiles[0];
 
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === 'visible') setAlarmRefresh(value => value + 1);
+    };
+    document.addEventListener('visibilitychange', refresh);
+    return () => document.removeEventListener('visibilitychange', refresh);
+  }, []);
+
+  useEffect(() => {
+    if (!alarmDataLoaded || Capacitor.getPlatform() !== 'android') return;
+    let cancelled = false;
+    const config = settings.alarmConfig;
+    alarmQueue.current = alarmQueue.current.catch(() => {}).then(async () => {
+      if (cancelled) return;
+      try {
+        if (!config?.nativeAlarmEnabled) {
+          await nativeShiftAlarm.replace({ times: [] });
+          if (!cancelled) setAlarmScheduleStatus(null);
+          return;
+        }
+        if (!activeProfile) throw new Error('No active profile');
+        const permission = await nativeShiftAlarm.status();
+        if (!permission.exactAlarms || !permission.notifications) throw new Error('Alarm permission unavailable');
+        const times = planUpcomingShiftAlarms(activeProfile, dayOverrides, config, new Date(), 180).map(date => date.getTime());
+        if (cancelled) return;
+        await nativeShiftAlarm.replace({ times });
+        if (!cancelled) setAlarmScheduleStatus(times.length ? null : 'برای ۱۸۰ روز آینده بیدارباشی پیدا نشد؛ شیفت و ساعت شروع آن را بررسی کنید.');
+      } catch (error) {
+        console.error('Failed to schedule shift alarms:', error);
+        if (!cancelled) setAlarmScheduleStatus('به‌روزرسانی بیدارباش ناموفق بود. مجوزها و تنظیمات شیفت را بررسی کنید و از ساعت گوشی استفاده کنید.');
+      }
+    });
+    return () => { cancelled = true; };
+  }, [alarmDataLoaded, activeProfile, dayOverrides, settings.alarmConfig, alarmRefresh]);
+
   return (
     <div className="min-h-screen bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors duration-200 font-sans pb-16">
       {/* Toast Notification */}
@@ -807,6 +850,7 @@ export default function App() {
 
       {/* Main App Container */}
       <div className="max-w-2xl mx-auto min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 shadow-2xl border-x border-slate-200 dark:border-slate-800/80">
+        {alarmScheduleStatus && <div role="alert" className="bg-amber-100 p-3 text-xs font-bold text-amber-950">{alarmScheduleStatus}</div>}
         {/* Top Header Bar */}
         <header className="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -1215,6 +1259,7 @@ export default function App() {
             onSaveConfig={handleSaveAlarmConfig}
             activeProfile={activeProfile}
             dayOverrides={dayOverrides}
+            scheduleStatus={alarmScheduleStatus}
           />
         )}
 

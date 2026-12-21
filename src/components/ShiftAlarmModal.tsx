@@ -21,6 +21,7 @@ import { resolveShiftForDate } from '../utils/patternEngine';
 import { calculateShiftAlarm } from '../utils/shiftAlarmPlan';
 import { useModalBackButton } from '../utils/backButtonManager';
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { nativeShiftAlarm } from '../utils/nativeShiftAlarm';
 
 const ClockAlarm = registerPlugin<{ openAlarm(options: { hour: number; minute: number }): Promise<void> }>('ClockAlarm');
 
@@ -31,6 +32,7 @@ interface ShiftAlarmModalProps {
   onSaveConfig: (cfg: ShiftAlarmConfig) => void;
   activeProfile?: ShiftProfile;
   dayOverrides?: DayOverride[];
+  scheduleStatus?: string | null;
 }
 
 export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
@@ -40,10 +42,14 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
   onSaveConfig,
   activeProfile,
   dayOverrides = [],
+  scheduleStatus,
 }) => {
   useModalBackButton(isOpen, onClose);
 
   const [isEnabled, setIsEnabled] = useState<boolean>(config?.isEnabled ?? true);
+  const [nativeEnabled, setNativeEnabled] = useState<boolean>(config?.nativeAlarmEnabled ?? false);
+  const [nativeMessage, setNativeMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [morningMinutes, setMorningMinutes] = useState<number>(
     config?.morningWakeupMinutesBefore ?? 60
   );
@@ -120,12 +126,37 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
     }
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (nativeEnabled) {
+      if (Capacitor.getPlatform() !== 'android' || !activeProfile) {
+        setNativeMessage('برای بیدارباش خودکار باید نسخه اندروید و یک پروفایل شیفت فعال داشته باشید.');
+        return;
+      }
+      setBusy(true);
+      try {
+        const permission = await nativeShiftAlarm.requestNotifications();
+        if (!permission.notifications) {
+          setNativeMessage('اعلان‌های شیفت‌یار را در تنظیمات گوشی فعال کنید و دوباره ذخیره را بزنید.');
+          return;
+        }
+        if (!permission.exactAlarms) {
+          await nativeShiftAlarm.openExactAlarmSettings();
+          setNativeMessage('مجوز آلارم دقیق را در تنظیمات گوشی فعال کنید و پس از بازگشت دوباره ذخیره را بزنید.');
+          return;
+        }
+      } catch {
+        setNativeMessage('بررسی مجوزهای آلارم ناموفق بود. تنظیمات گوشی را بررسی کنید.');
+        return;
+      } finally {
+        setBusy(false);
+      }
+    }
     soundSynth.stop();
     setIsPlaying(false);
     onSaveConfig({
       isEnabled,
+      nativeAlarmEnabled: nativeEnabled,
       morningWakeupMinutesBefore: morningMinutes,
       eveningWakeupMinutesBefore: eveningMinutes,
       nightWakeupMinutesBefore: nightMinutes,
@@ -136,6 +167,16 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
       snoozeMinutes,
     });
     onClose();
+  };
+
+  const handleTestAlarm = async () => {
+    setNativeMessage(null);
+    try {
+      await nativeShiftAlarm.test();
+      setNativeMessage('زنگ آزمایشی برای یک دقیقه بعد تنظیم شد؛ برنامه را ببندید و صدای گوشی را بررسی کنید.');
+    } catch {
+      setNativeMessage('تنظیم زنگ آزمایشی ناموفق بود؛ مجوزهای اعلان و آلارم دقیق را بررسی کنید.');
+    }
   };
 
   const handleTestSound = () => {
@@ -177,8 +218,20 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
         </div>
 
         <div role="alert" className="rounded-2xl border border-amber-300 bg-amber-50 dark:bg-amber-950/40 dark:border-amber-800 p-3 text-xs font-bold text-amber-950 dark:text-amber-100">
-          این بخش آلارم خودکار ندارد. برای بیدار شدن، ساعت پیشنهادی را در برنامه ساعت گوشی ثبت و تاریخ و ساعت آن را بررسی کنید.
+          بیدارباش خودکار آزمایشی است و باید روی گوشی آزمایش شود. تا اطمینان از عملکرد، برای بیدار شدن از ساعت گوشی نیز استفاده کنید.
         </div>
+
+        {Capacitor.getPlatform() === 'android' && <div className="space-y-2 rounded-2xl border border-blue-300 p-3 text-xs dark:border-blue-800">
+          <label className="flex items-center justify-between gap-2 font-bold">
+            <span>فعال‌سازی آزمایشی بیدارباش خودکار شیفت</span>
+            <input type="checkbox" checked={nativeEnabled} onChange={(event) => setNativeEnabled(event.target.checked)} className="w-5 h-5 accent-blue-600" />
+          </label>
+          <p>صدای پیش‌فرض آلارم گوشی پخش می‌شود و از اعلان قابل توقف است. تنظیم صدای نمونه، لرزش و چرت مجدد به بیدارباش خودکار وصل نیست.</p>
+          <p>زمان‌بندی تا ۱۸۰ روز آینده انجام می‌شود؛ برای تمدید، برنامه را باز کنید.</p>
+          <button type="button" onClick={handleTestAlarm} className="rounded-xl bg-blue-900 px-3 py-2 text-white">آزمون زنگ یک دقیقه بعد</button>
+          {nativeMessage && <p role="status" className="font-bold text-blue-700 dark:text-blue-300">{nativeMessage}</p>}
+          {scheduleStatus && <p role="status" className="font-bold text-rose-700 dark:text-rose-300">{scheduleStatus}</p>}
+        </div>}
 
         {/* Tomorrow Shift Smart Status */}
         {tomorrowShift && (
@@ -464,10 +517,10 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
               انصراف
             </button>
             <button
-              type="submit"
+              type="submit" disabled={busy}
               className="px-5 py-2 rounded-xl bg-blue-900 text-white dark:bg-sky-500 dark:text-slate-950 text-xs font-bold shadow-md hover:bg-blue-800 transition cursor-pointer"
             >
-              ذخیره تنظیمات پیشنهادی
+              ذخیره تنظیمات
             </button>
           </div>
         </form>

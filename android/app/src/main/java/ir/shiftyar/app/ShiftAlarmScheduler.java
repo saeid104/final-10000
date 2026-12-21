@@ -25,6 +25,13 @@ public final class ShiftAlarmScheduler {
         return manager != null && (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || manager.canScheduleExactAlarms());
     }
 
+    public static void scheduleTest(Context context) {
+        AlarmManager manager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (manager == null || !canSchedule(context)) throw new IllegalStateException("Exact alarm permission unavailable");
+        PendingIntent show = PendingIntent.getActivity(context, 0, new Intent(context, MainActivity.class), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        manager.setAlarmClock(new AlarmManager.AlarmClockInfo(System.currentTimeMillis() + 60000L, show), alarmIntent(context, 9999));
+    }
+
     public static void replace(Context context, JSONArray times) throws JSONException {
         AlarmManager manager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (manager == null) throw new IllegalStateException("Alarm service unavailable");

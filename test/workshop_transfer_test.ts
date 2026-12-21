@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { makePersonalLeave } from '../src/utils/workshopTransfer';
+import { makePersonalLeave, makeWorkshopLeave } from '../src/utils/workshopTransfer';
 import type { WorkshopDayOverride } from '../src/types';
 
 const source: WorkshopDayOverride = { id: 'w1', workshopId: 'w', staffId: 's', staffName: 'S', jalaliYear: 1405, jalaliMonth: 1, jalaliDay: 2, type: 'leave', leaveType: 'hourly', hourlyLeaveHours: 2, notes: 'یادداشت', createdAt: '' };
@@ -11,4 +11,10 @@ assert.throws(() => makePersonalLeave(source, 'p', [result], 'another', 'now'), 
 assert.throws(() => makePersonalLeave({ ...source, hourlyLeaveHours: undefined }, 'p', [], 'another', 'now'), /invalid/);
 assert.throws(() => makePersonalLeave({ ...source, type: 'swap' }, 'p', [], 'another', 'now'), /invalid/);
 assert.equal(source.id, 'w1');
+const staff = { id: 'staff2', workshopId: 'workshop2', name: 'Person', role: '', groupId: 'group' };
+const reverse = makeWorkshopLeave(result, staff, [], 'new', 'now');
+assert.equal(reverse.staffId, 'staff2');
+assert.equal(reverse.hourlyLeaveHours, 2);
+assert.throws(() => makeWorkshopLeave(result, staff, [reverse], 'new2', 'now'), /conflict/);
+assert.throws(() => makeWorkshopLeave({ ...result, hourlyLeaveHours: 0 }, staff, [], 'new2', 'now'), /invalid/);
 console.log('Workshop transfer tests passed');

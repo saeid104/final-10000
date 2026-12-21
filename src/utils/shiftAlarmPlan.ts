@@ -1,5 +1,5 @@
 import type { DayOverride, ShiftAlarmConfig, ShiftProfile } from '../types';
-import { jalaliToGregorian, type JalaliDateObj } from './jalali';
+import { gregorianToJalali, jalaliToGregorian, type JalaliDateObj } from './jalali';
 import { resolveShiftForDate } from './patternEngine';
 
 export function calculateShiftAlarm(
@@ -28,5 +28,27 @@ export function calculateShiftAlarm(
   result.setHours(hour, minute, 0, 0);
   result.setMinutes(result.getMinutes() - offset);
   return result;
+}
+
+export function planUpcomingShiftAlarms(
+  profile: ShiftProfile,
+  overrides: DayOverride[],
+  minutesBefore: Pick<ShiftAlarmConfig, 'morningWakeupMinutesBefore' | 'eveningWakeupMinutesBefore' | 'nightWakeupMinutesBefore'>,
+  now: Date,
+  days: number,
+): Date[] {
+  if (!Number.isInteger(days) || days < 1 || days > 366 || !Number.isFinite(now.getTime())) throw new Error('Invalid planning interval');
+  const offsets = [minutesBefore.morningWakeupMinutesBefore, minutesBefore.eveningWakeupMinutesBefore, minutesBefore.nightWakeupMinutesBefore];
+  if (offsets.some(offset => !Number.isFinite(offset) || offset < 0 || offset > 1440)) throw new Error('Invalid alarm offset');
+  const alarms: Date[] = [];
+  const firstDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const end = new Date(firstDay.getFullYear(), firstDay.getMonth(), firstDay.getDate() + days);
+  for (let dayIndex = 0; dayIndex <= days; dayIndex++) {
+    const shiftDate = new Date(firstDay.getFullYear(), firstDay.getMonth(), firstDay.getDate() + dayIndex);
+    const jalaliDate = gregorianToJalali(shiftDate.getFullYear(), shiftDate.getMonth() + 1, shiftDate.getDate());
+    const alarm = calculateShiftAlarm(profile, jalaliDate, overrides, minutesBefore);
+    if (alarm && alarm.getTime() > now.getTime() && alarm.getTime() < end.getTime()) alarms.push(alarm);
+  }
+  return alarms.sort((first, second) => first.getTime() - second.getTime());
 }
 

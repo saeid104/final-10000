@@ -1,0 +1,41 @@
+package ir.shiftyar.app;
+
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.media.AudioAttributes;
+import android.media.RingtoneManager;
+import android.os.Build;
+import androidx.core.app.NotificationCompat;
+import androidx.core.app.NotificationManagerCompat;
+
+public class ShiftAlarmReceiver extends BroadcastReceiver {
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        if (Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction()) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction())) {
+            try { ShiftAlarmScheduler.restore(context); } catch (Exception ignored) {}
+            return;
+        }
+        String channelId = "shift_alarm_v1";
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel channel = new NotificationChannel(channelId, "هشدار شیفت", NotificationManager.IMPORTANCE_HIGH);
+            channel.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM), new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build());
+            channel.enableVibration(true);
+            context.getSystemService(NotificationManager.class).createNotificationChannel(channel);
+        }
+        PendingIntent open = PendingIntent.getActivity(context, 0, new Intent(context, MainActivity.class), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        NotificationCompat.Builder notification = new NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle("زمان بیدار شدن برای شیفت")
+            .setContentText("برنامه شیفت خود را بررسی کنید.")
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(open);
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) notification.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM));
+        try { NotificationManagerCompat.from(context).notify(intent.getIntExtra("alarm_index", 0), notification.build()); } catch (SecurityException ignored) {}
+    }
+}

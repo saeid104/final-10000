@@ -34,7 +34,7 @@ import {
   DayOverride,
   Shift,
 } from '../types';
-import { makePersonalLeave } from '../utils/workshopTransfer';
+import { makePersonalLeave, makeWorkshopLeave } from '../utils/workshopTransfer';
 import { getTodayJalali, toPersianDigits, WEEKDAY_NAMES_FA, getWeekdayIndex, MONTH_NAMES_FA, SUPPORTED_JALALI_YEARS } from '../utils/jalali';
 import { DEFAULT_ROSTER_CONFIG } from '../utils/rosterCalculator';
 import { getLicenseInfo, FREE_LIMITS, LicenseInfo } from '../utils/licenseManager';
@@ -83,6 +83,9 @@ export const RosterTab: React.FC<RosterTabProps> = ({
   const [transferSourceId, setTransferSourceId] = useState('');
   const [transferProfileId, setTransferProfileId] = useState('');
   const [transferMessage, setTransferMessage] = useState('');
+  const [personalSourceId, setPersonalSourceId] = useState('');
+  const [transferStaffId, setTransferStaffId] = useState('');
+  const [reverseTransferMessage, setReverseTransferMessage] = useState('');
 
   // Consolidated Top Navigation:
   // 1. 'operations' (تقویم و گزارش‌های نوبت‌کاری - شامل تقویم ماهانه و سامانه گزارش‌ها)
@@ -348,6 +351,26 @@ export const RosterTab: React.FC<RosterTabProps> = ({
     }
   };
 
+  const transferPersonalLeave = () => {
+    const source = dayOverrides.find(item => item.id === personalSourceId);
+    const staff = staffList.find(item => item.id === transferStaffId);
+    if (!source || !staff) {
+      setReverseTransferMessage('مرخصی شخصی و فرد مقصد را انتخاب کنید.');
+      return;
+    }
+    try {
+      const id = `personal-leave-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const record = makeWorkshopLeave(source, staff, workshopOverrides, id, new Date().toISOString());
+      if (!window.confirm(`مرخصی تاریخ ${source.jalaliYear}/${source.jalaliMonth}/${source.jalaliDay} برای ${staff.name} در کارگاه ثبت شود؟ دو بخش پس از کپی مستقل خواهند بود.`)) return;
+      const updated = [...workshopOverrides, record];
+      localStorage.setItem('shiftyar_workshop_overrides_v2', JSON.stringify(updated));
+      setWorkshopOverrides(updated);
+      setReverseTransferMessage('مرخصی در بخش کارگاهی ثبت شد.');
+    } catch (error) {
+      setReverseTransferMessage(error instanceof Error && error.message === 'conflict' ? 'برای این فرد و تاریخ در بخش کارگاهی تغییری ثبت شده است.' : 'انتقال ناموفق بود؛ اطلاعات مرخصی و فضای دستگاه را بررسی کنید.');
+    }
+  };
+
   return (
     <div className="space-y-5 text-right max-w-7xl mx-auto pb-16">
       {onTransferLeave && (
@@ -364,6 +387,17 @@ export const RosterTab: React.FC<RosterTabProps> = ({
           </select>
           <button type="button" onClick={transferLeave} className="rounded-xl bg-blue-700 px-4 py-2 text-white">بررسی و تأیید کپی</button>
           {transferMessage && <p role="status" className="text-sm">{transferMessage}</p>}
+          <h2 className="font-bold">کپی دستی مرخصی شخصی به کارگاه</h2>
+          <select aria-label="مرخصی شخصی" value={personalSourceId} onChange={event => setPersonalSourceId(event.target.value)} className="w-full rounded-xl p-2 text-slate-900">
+            <option value="">انتخاب مرخصی شخصی</option>
+            {dayOverrides.filter(item => item.type === 'leave').map(item => <option key={item.id} value={item.id}>{profiles.find(profile => profile.id === item.profileId)?.personName || item.profileId} — {item.jalaliYear}/{item.jalaliMonth}/{item.jalaliDay}</option>)}
+          </select>
+          <select aria-label="فرد مقصد در کارگاه" value={transferStaffId} onChange={event => setTransferStaffId(event.target.value)} className="w-full rounded-xl p-2 text-slate-900">
+            <option value="">انتخاب فرد مقصد</option>
+            {staffList.map(staff => <option key={staff.id} value={staff.id}>{staff.name} — {workshops.find(workshop => workshop.id === staff.workshopId)?.name || staff.workshopId}</option>)}
+          </select>
+          <button type="button" onClick={transferPersonalLeave} className="rounded-xl bg-blue-700 px-4 py-2 text-white">بررسی و تأیید کپی به کارگاه</button>
+          {reverseTransferMessage && <p role="status" className="text-sm">{reverseTransferMessage}</p>}
         </section>
       )}
       {/* 1. Main Navigation Bar (Two Unified Portals) */}

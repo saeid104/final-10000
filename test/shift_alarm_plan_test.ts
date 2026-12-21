@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { calculateShiftAlarm } from '../src/utils/shiftAlarmPlan';
+import { calculateShiftAlarm, planUpcomingShiftAlarms } from '../src/utils/shiftAlarmPlan';
 import type { DayOverride, ShiftProfile } from '../src/types';
 
 const profile: ShiftProfile = { id: 'a', name: 'A', personName: 'A', companyName: '', isSelf: true, color: '#000', startYear: 1405, startMonth: 1, startDay: 1, updatedAt: '', patternSteps: [{ id: 'day', title: 'روز', type: 'day', durationDays: 1, startTime: '00:30', endTime: '08:30', color: '#000' }] };
@@ -15,5 +15,16 @@ assert.equal(result.getMinutes(), 30);
 const leave: DayOverride = { id: 'x', profileId: 'a', jalaliYear: 1405, jalaliMonth: 1, jalaliDay: 1, type: 'leave', leaveType: 'annual', createdAt: '' };
 assert.equal(calculateShiftAlarm(profile, date, [leave], config), null);
 assert.equal(calculateShiftAlarm(profile, date, [{ ...leave, type: 'overtime' }], config), null);
+const now = new Date(2026, 2, 20, 22, 0);
+const planned = planUpcomingShiftAlarms(profile, [leave], config, now, 3);
+assert.equal(planned.length, 2);
+assert.equal(planned[0].getDate(), 21);
+assert.equal(planned[0].getHours(), 23);
+assert.throws(() => planUpcomingShiftAlarms(profile, [], config, now, 0));
+assert.throws(() => planUpcomingShiftAlarms(profile, [], { ...config, nightWakeupMinutesBefore: 1441 }, now, 3));
+const futureOverride: DayOverride = { ...leave, type: 'custom_shift', startTime: '03:00', endTime: '11:00' };
+const updatedPlan = planUpcomingShiftAlarms(profile, [futureOverride], config, now, 3);
+assert.equal(updatedPlan[0].getDate(), 21);
+assert.equal(updatedPlan[0].getHours(), 2);
 console.log('Shift alarm planning tests passed');
 

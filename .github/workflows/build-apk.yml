@@ -5,6 +5,10 @@ on:
     branches: [main, master]
   workflow_dispatch:
     inputs:
+      isolated_test:
+        description: Build a separate debug app for backup testing
+        type: boolean
+        default: false
       build_release:
         description: Build signed release APK and AAB using GitHub Secrets
         type: boolean
@@ -44,6 +48,8 @@ jobs:
 
       - name: Build test APK
         working-directory: android
+        env:
+          SHIFTYAR_ISOLATED_TEST: ${{ github.event_name == 'workflow_dispatch' && inputs.isolated_test }}
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace

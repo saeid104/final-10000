@@ -27,7 +27,54 @@ assert.equal(captured.water_1405_1_1, '4');
 assert.equal(captured.shiftyar_salary_estimator_config_v4, '{"salary":100}');
 assert.equal(captured.shiftyar_license_info_v1, undefined);
 
+const originalData: Record<string, string> = {
+  shiftyar_salary_estimator_config_v4: JSON.stringify({ baseSalary: 12000000 }),
+  shiftyar_salary_custom_items_v4: JSON.stringify([{ name: 'sample allowance', amount: 500 }]),
+  water_1405_1_1: '4',
+  caffeine_log_1405_1_1: JSON.stringify([{ amount: 1 }]),
+  shiftyar_workshops_list: JSON.stringify([{ id: 'workshop-1', name: 'sample workshop' }]),
+  shiftyar_workshop_staff_list: JSON.stringify([{ id: 'staff-1', workshopId: 'workshop-1' }]),
+  shiftyar_workshop_overrides_v2: JSON.stringify([{ id: 'workshop-change-1' }]),
+  shiftyar_overrides_v1: JSON.stringify([{ id: 'change-1', profileId: 'profile-1', jalaliYear: 1405, jalaliMonth: 1, jalaliDay: 1, type: 'leave' }]),
+};
+const roundTripStorage = new TestStorage();
+for (const [key, value] of Object.entries(originalData)) roundTripStorage.setItem(key, value);
+const roundTripBackup = {
+  app: 'ShiftYar', shifts: [], profiles: [],
+  dayOverrides: JSON.parse(originalData.shiftyar_overrides_v1), rosterConfig: {}, settings: {},
+  workshops: JSON.parse(originalData.shiftyar_workshops_list),
+  workshopStaff: JSON.parse(originalData.shiftyar_workshop_staff_list),
+  workshopOverrides: JSON.parse(originalData.shiftyar_workshop_overrides_v2),
+  storage: collectBackupStorage(roundTripStorage),
+};
+for (const key of Object.keys(originalData)) roundTripStorage.setItem(key, 'changed after backup');
+restoreBackupStorage(roundTripStorage, roundTripBackup);
+for (const [key, value] of Object.entries(originalData)) assert.equal(roundTripStorage.getItem(key), value, key);
+
 const backup = { app: 'ShiftYar', shifts: [{ id: 'new' }], profiles: [], dayOverrides: [], rosterConfig: {}, settings: {}, storage: captured };
+const snapshotStorage = new TestStorage();
+snapshotStorage.setItem('water_1405_1_2', '6');
+snapshotStorage.setItem('caffeine_log_1405_1_2', '[]');
+snapshotStorage.setItem('shiftyar_salary_estimator_config_v4', 'new salary');
+snapshotStorage.setItem('shiftyar_license_info_v1', 'license');
+snapshotStorage.setItem('shiftyar_saved_backups_archive', 'history');
+snapshotStorage.setItem('unrelated_key', 'keep');
+restoreBackupStorage(snapshotStorage, backup);
+assert.equal(snapshotStorage.getItem('water_1405_1_2'), '6');
+snapshotStorage.failKey = 'shiftyar_profiles_v1';
+assert.throws(() => restoreBackupStorage(snapshotStorage, { ...backup, storageScope: 'full-v1' }));
+assert.equal(snapshotStorage.getItem('water_1405_1_2'), '6');
+assert.equal(snapshotStorage.getItem('caffeine_log_1405_1_2'), '[]');
+assert.equal(snapshotStorage.getItem('shiftyar_restore_journal_v1'), null);
+restoreBackupStorage(snapshotStorage, { ...backup, storageScope: 'full-v1' });
+assert.equal(snapshotStorage.getItem('water_1405_1_2'), null);
+assert.equal(snapshotStorage.getItem('caffeine_log_1405_1_2'), null);
+assert.equal(snapshotStorage.getItem('shiftyar_salary_estimator_config_v4'), '{"salary":100}');
+assert.equal(snapshotStorage.getItem('shiftyar_license_info_v1'), 'license');
+assert.equal(snapshotStorage.getItem('shiftyar_saved_backups_archive'), 'history');
+assert.equal(snapshotStorage.getItem('unrelated_key'), 'keep');
+assert.throws(() => backupToStorage({ ...backup, storageScope: 'unknown' }));
+assert.throws(() => backupToStorage({ ...backup, storageScope: 'full-v1', storage: undefined }));
 assert.throws(() => backupToStorage({ app: 'Other', shifts: [] }));
 assert.throws(() => backupToStorage({ ...backup, shifts: 'invalid' }));
 assert.throws(() => backupToStorage({ ...backup, profiles: [{}] }));

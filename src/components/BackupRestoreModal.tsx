@@ -72,6 +72,9 @@ interface BackupRestoreModalProps {
 }
 
 const STORAGE_KEY_BACKUPS_ARCHIVE = 'shiftyar_saved_backups_archive';
+const restoreDescription = (data: any) => data.storageScope === 'full-v1'
+  ? 'اطلاعات جدیدتر که در این پشتیبان نیستند حذف می‌شوند و تنظیمات بیدارباش بر اساس پشتیبان به‌روزرسانی می‌شود.'
+  : 'این پشتیبان قدیمی است؛ اطلاعاتی که در آن وجود ندارند ممکن است پس از بازیابی باقی بمانند.';
 
 export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
   isOpen,
@@ -215,6 +218,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
       settings,
       transitExpenses,
       ...extraData,
+      storageScope: 'full-v1',
       storage: collectBackupStorage(localStorage),
     };
   };
@@ -474,6 +478,8 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
 
+    setDiagnosticReport(null);
+    setMessage(null);
     const reader = new FileReader();
     reader.onload = (evt) => {
       try {
@@ -544,6 +550,9 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
         });
       }
     };
+    reader.onerror = () => {
+      setMessage({ text: 'خواندن فایل پشتیبان از دستگاه ناموفق بود. دوباره تلاش کنید.', type: 'error' });
+    };
     reader.readAsText(file);
     // Reset file input so user can pick the same file again if desired
     e.target.value = '';
@@ -604,7 +613,8 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
         {/* Message Alert */}
         {message && (
           <div
-            className={`p-3 rounded-2xl text-xs font-bold flex items-center gap-2 animate-in fade-in ${
+            role={message.type === 'error' ? 'alert' : 'status'}
+            className={`sticky top-0 z-10 p-3 rounded-2xl text-xs font-bold flex items-center gap-2 animate-in fade-in ${
               message.type === 'success'
                 ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
                 : 'bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
@@ -855,7 +865,8 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
 
             {/* If there is pending data to restore from inspecting a backup */}
             {diagnosticReport.pendingDataToRestore && (
-              <div className="pt-1 flex items-center justify-end">
+              <div className="pt-1 space-y-2">
+                <p className="text-xs font-bold text-amber-700 dark:text-amber-400">{restoreDescription(diagnosticReport.pendingDataToRestore)}</p>
                 <button
                   type="button"
                   onClick={() =>
@@ -1067,7 +1078,7 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
                   نسخه انتخابی: تولید شده در <strong className="text-slate-800 dark:text-white">{confirmRestoreBackup.jalaliDate}</strong> ساعت <strong className="text-slate-800 dark:text-white">{confirmRestoreBackup.jalaliTime}</strong>
                 </p>
                 <p className="text-[11px] text-amber-700 dark:text-amber-400 font-bold mt-1">
-                  توجه: با تایید، تمامی شیفت‌ها، کارگاه‌ها و تنظیمات به این تاریخ بازگردانده می‌شوند.
+                  {restoreDescription(confirmRestoreBackup.data)}
                 </p>
               </div>
 

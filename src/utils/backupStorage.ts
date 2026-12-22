@@ -25,6 +25,9 @@ export function backupToStorage(data: any): StorageValues {
   if (!data || typeof data !== 'object' || Array.isArray(data) || data.app !== 'ShiftYar') {
     throw new Error('فایل پشتیبان شیفت‌یار معتبر نیست.');
   }
+  if (data.storageScope !== undefined && (data.storageScope !== 'full-v1' || !data.storage || typeof data.storage !== 'object' || Array.isArray(data.storage))) {
+    throw new Error('نوع اطلاعات فایل پشتیبان معتبر نیست.');
+  }
   const fields: Record<string, string> = {
     shifts: 'shiftyar_shifts_v1', profiles: 'shiftyar_profiles_v1',
     dayOverrides: 'shiftyar_overrides_v1', rosterConfig: 'shiftyar_roster_config_v1',
@@ -91,10 +94,16 @@ export function recoverInterruptedRestore(storage: Storage): void {
 export function restoreBackupStorage(storage: Storage, data: unknown): void {
   const values = backupToStorage(data);
   recoverInterruptedRestore(storage);
+  const isFullSnapshot = (data as { storageScope?: unknown }).storageScope === 'full-v1';
+  const keysToRemove = isFullSnapshot
+    ? Object.keys(collectBackupStorage(storage)).filter(key => !(key in values))
+    : [];
   const previous: Record<string, string | null> = {};
   for (const key of Object.keys(values)) previous[key] = storage.getItem(key);
+  for (const key of keysToRemove) previous[key] = storage.getItem(key);
   storage.setItem(JOURNAL_KEY, JSON.stringify(previous));
   try {
+    for (const key of keysToRemove) storage.removeItem(key);
     for (const [key, value] of Object.entries(values)) storage.setItem(key, value);
     storage.removeItem(JOURNAL_KEY);
   } catch (error) {

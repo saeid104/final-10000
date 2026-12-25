@@ -860,8 +860,8 @@ export default function App() {
           }
         }} className="w-full bg-rose-700 p-3 text-sm font-black text-white">قطع صدای بیدارباش</button>}
         {/* Top Header Bar */}
-        <header className="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-4 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-3">
+        <header className="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-4 py-3 flex flex-wrap gap-2 items-center justify-between">
+          <div className="flex min-w-0 items-center gap-3">
             <div className="w-10 h-10 rounded-2xl overflow-hidden shadow-md border border-blue-600/30 flex items-center justify-center bg-slate-900 shrink-0">
               <img
                 src={shiftyarAppIcon}
@@ -885,7 +885,7 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
             {/* Lifetime License / Trial Status Button */}
             <button
               onClick={() => setIsVipUpgradeOpen(true)}
@@ -980,7 +980,7 @@ export default function App() {
         </header>
 
         {/* Content Area */}
-        <main className="flex-1 p-3.5 sm:p-4 md:p-5 pb-24 md:pb-28">
+        <main className="min-w-0 flex-1 p-3.5 sm:p-4 md:p-5 pb-24 md:pb-28">
           {activeTab === 'graphic_calendar' && (
             <GraphicCalendarTab
               profiles={profiles}

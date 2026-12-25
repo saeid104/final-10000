@@ -1093,6 +1093,14 @@ export function computeStepWorkHours(step: ShiftPatternStep): number {
   return defaultByType;
 }
 
+export function computeShiftHoursWithOverride(step: ShiftPatternStep, override?: DayOverride): number {
+  const scheduledHours = computeStepWorkHours(step);
+  if (override?.type === 'custom_shift' && override.startTime && override.endTime) {
+    return computeTimeSpanHours(override.startTime, override.endTime, 8);
+  }
+  return scheduledHours;
+}
+
 /**
  * Calculates full monthly stats for a profile based on actual start and end times
  * of shifts and day overrides (hourly leave, overtime, missions, swaps).

@@ -37,7 +37,7 @@ import {
   getWeekdayIndex,
 } from '../utils/jalali';
 import { getHolidayForDay } from '../utils/holidays';
-import { resolveShiftForDate, computeStepWorkHours } from '../utils/patternEngine';
+import { resolveShiftForDate, computeStepWorkHours, computeShiftHoursWithOverride } from '../utils/patternEngine';
 import { numberToPersianWords } from '../utils/numberToWords';
 import { DayOverride, ShiftProfile } from '../types';
 
@@ -339,7 +339,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
           totalShiftDays += 1;
 
           // طول واقعی شیفت بر اساس زمان شروع و پایان واقعی الگو
-          const shiftHours = computeStepWorkHours(resolved.step);
+          const shiftHours = computeShiftHoursWithOverride(resolved.step, dayOv);
 
           // بررسی جمعه‌کاری
           if (isFriday) {

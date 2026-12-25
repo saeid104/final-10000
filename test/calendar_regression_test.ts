@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { calculateProfileMonthStats } from '../src/utils/patternEngine';
+import { calculateProfileMonthStats, computeShiftHoursWithOverride } from '../src/utils/patternEngine';
 import { generateIcsCalendar } from '../src/utils/icsExport';
 import type { DayOverride, Shift, ShiftProfile } from '../src/types';
 
@@ -20,6 +20,9 @@ const shift: Shift = {
 
 assert.equal(calculateProfileMonthStats(profile, 1405, 1).totalHours, 248);
 assert.equal(calculateProfileMonthStats(profile, 1405, 1, [override]).totalHours, 244);
+assert.equal(computeShiftHoursWithOverride(profile.patternSteps[0], override), 4);
+assert.equal(computeShiftHoursWithOverride(profile.patternSteps[0]), 8);
+assert.equal(computeShiftHoursWithOverride(profile.patternSteps[0], { ...override, startTime: '22:00', endTime: '06:00' }), 8);
 const leave: DayOverride = { ...override, type: 'leave', leaveType: 'hourly', hourlyLeaveHours: 2, startTime: undefined, endTime: undefined };
 assert.equal(calculateProfileMonthStats(profile, 1405, 1, [leave]).totalHours, 246);
 const offProfile: ShiftProfile = { ...profile, patternSteps: [{ ...profile.patternSteps[0], type: 'off', startTime: '', endTime: '' }] };

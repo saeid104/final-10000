@@ -33,11 +33,8 @@ import {
   toPersianDigits,
   MONTH_NAMES_FA,
   getTodayJalali,
-  getDaysInJalaliMonth,
-  getWeekdayIndex,
 } from '../utils/jalali';
-import { getHolidayForDay } from '../utils/holidays';
-import { resolveShiftForDate, computeStepWorkHours, computeShiftHoursWithOverride, computeOvertimeHours } from '../utils/patternEngine';
+import { getSalaryCalendarStats } from '../utils/salaryCalendarStats';
 import { numberToPersianWords } from '../utils/numberToWords';
 import { DayOverride, ShiftProfile } from '../types';
 
@@ -267,109 +264,17 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
 
   // وضعیت اتصال خودکار به تقویم شیفت کاربر (پیش‌فرض: فعال در صورت وجود اطلاعات)
   const [autoSyncWithCalendar, setAutoSyncWithCalendar] = useState<boolean>(true);
+  const [preferencesLoaded, setPreferencesLoaded] = useState<boolean>(false);
 
   // پیدا کردن پروفایل فعال شیفت
   const currentProfile = useMemo(() => {
     return profiles.find((p) => p.id === activeProfileId) || profiles[0] || null;
   }, [profiles, activeProfileId]);
 
-  // محاسبه هوشمند کارکردهای ماه از تقویم
-  const calendarMonthlyStats = useMemo(() => {
-    const daysInMonth = getDaysInJalaliMonth(year, month);
-    let totalWorkDays = 0; // روزهای کاری (غیر آف و غیر مرخصی کامل)
-    let totalShiftDays = 0; // روزهایی که در نوبت‌کاری قرار گرفته است
-    let totalOvertimeHours = 0; // مجموع ساعات اضافه کاری
-    let totalHolidayWorkHours = 0; // ساعت کارکرد در تعطیلات رسمی
-    let totalFridayWorkDays = 0; // روزهای جمعه‌ای که سر شیفت بوده است
-    let totalLeaveDays = 0; // روزهای مرخصی کامل
-    let totalOffDays = 0; // روزهای استراحت
-    let totalMissionDays = 0; // روزهای مأموریت کاری
-
-    for (let d = 1; d <= daysInMonth; d++) {
-      const weekday = getWeekdayIndex({ year, month, day: d });
-      const isFriday = weekday === 6;
-      const holiday = getHolidayForDay(month, d, year);
-      const isOfficialHoliday = Boolean(holiday?.isHoliday);
-
-      // تطبیق شیفت برای روز مورد نظر
-      const resolved = currentProfile
-        ? resolveShiftForDate(currentProfile, { year, month, day: d }, dayOverrides)
-        : null;
-
-      // اضافه کاری ثبت شده روی روز در تقویم
-      const dayOv = dayOverrides.find(
-        (ov) =>
-          ov.jalaliYear === year &&
-          ov.jalaliMonth === month &&
-          ov.jalaliDay === d &&
-          (!currentProfile || ov.profileId === currentProfile.id)
-      );
-
-      if (dayOv?.type === 'overtime') {
-        totalOvertimeHours += computeOvertimeHours(dayOv);
-      } else if (dayOv?.overtimeHours && dayOv.overtimeHours > 0) {
-        totalOvertimeHours += dayOv.overtimeHours;
-      }
-
-      if (dayOv?.type === 'mission') {
-        totalMissionDays += 1;
-      }
-
-      if (resolved) {
-        if (resolved.isLeave) {
-          if (dayOv?.leaveType === 'hourly') {
-            // Hourly leave: person still works the day minus leave hours
-            totalWorkDays += 1;
-            totalShiftDays += 1;
-            const shiftHours = computeStepWorkHours(resolved.step);
-            const actualHours = Math.max(0, shiftHours - (dayOv.hourlyLeaveHours || 0));
-
-            if (isFriday) {
-              totalFridayWorkDays += 1;
-            }
-            if (isOfficialHoliday) {
-              totalHolidayWorkHours += actualHours;
-            }
-          } else {
-            totalLeaveDays += 1;
-          }
-        } else if (resolved.isOff) {
-          totalOffDays += 1;
-        } else {
-          // روز کاری فعال
-          totalWorkDays += 1;
-          totalShiftDays += 1;
-
-          // طول واقعی شیفت بر اساس زمان شروع و پایان واقعی الگو
-          const shiftHours = computeShiftHoursWithOverride(resolved.step, dayOv, resolved.displayTitle);
-
-          // بررسی جمعه‌کاری
-          if (isFriday) {
-            totalFridayWorkDays += 1;
-          }
-
-          // بررسی تعطیل‌کاری رسمی (اگر جمعه نباشد یا تعطیل رسمی تقویم باشد)
-          if (isOfficialHoliday) {
-            totalHolidayWorkHours += shiftHours;
-          }
-        }
-      }
-    }
-
-    return {
-      daysInMonth,
-      totalWorkDays,
-      totalShiftDays,
-      totalOvertimeHours,
-      totalHolidayWorkHours,
-      totalFridayWorkDays,
-      totalLeaveDays,
-      totalOffDays,
-      totalMissionDays,
-      hasCalendarData: Boolean(currentProfile && (totalWorkDays > 0 || totalOvertimeHours > 0 || totalMissionDays > 0)),
-    };
-  }, [year, month, currentProfile, dayOverrides]);
-
+  const calendarMonthlyStats = useMemo(
+    () => getSalaryCalendarStats(year, month, currentProfile, dayOverrides),
+    [year, month, currentProfile, dayOverrides]
+  );
   // وضعیت تب فعال: 'calculator' (ماشین‌حساب و شخصی‌سازی) یا 'payslip' (فیش ۳ ستونه رسمی)
   const [activeViewTab, setActiveViewTab] = useState<'calculator' | 'payslip'>('calculator');
 
@@ -436,8 +341,8 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
   const baseSalary = parseFlexibleNumber(baseSalaryInput);
   const shiftPercent = parseFlexibleNumber(shiftPercentInput);
   const monthlyDutyHours = parseFlexibleNumber(monthlyDutyHoursInput) || 220;
-  const workDaysCount = parseFlexibleNumber(workDaysCountInput) || 30;
-  const shiftWorkDaysCount = parseFlexibleNumber(shiftWorkDaysCountInput) || 30;
+  const workDaysCount = parseFlexibleNumber(workDaysCountInput);
+  const shiftWorkDaysCount = parseFlexibleNumber(shiftWorkDaysCountInput);
   const overtimeHours = parseFlexibleNumber(overtimeHoursInput);
   const overtimeMultiplier = parseFlexibleNumber(overtimeMultiplierInput);
   const holidayWorkHours = parseFlexibleNumber(holidayWorkHoursInput);
@@ -457,7 +362,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
   const marriageAllowance = parseFlexibleNumber(marriageAllowanceInput);
   const childrenCount = parseFlexibleNumber(childrenCountInput);
   const newItemValue = parseFlexibleNumber(newItemValueInput);
-  const newItemHours = parseFlexibleNumber(newItemHoursInput) || 1;
+  const newItemHours = parseFlexibleNumber(newItemHoursInput);
 
   // ضریب واحد پول برای نمایش (تومان = ۱ ، ریال = ۱۰)
   const unitMultiplier = currencyUnit === 'rial' ? 10 : 1;
@@ -491,6 +396,8 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
         if (p.groceryAllowance !== undefined) setGroceryAllowanceInput(String(p.groceryAllowance));
         if (p.marriageAllowance !== undefined) setMarriageAllowanceInput(String(p.marriageAllowance));
         if (p.childrenCount !== undefined) setChildrenCountInput(String(p.childrenCount));
+        if (typeof p.includeBenefits === 'boolean') setIncludeBenefits(p.includeBenefits);
+        if (typeof p.includeDeductions === 'boolean') setIncludeDeductions(p.includeDeductions);
         if (p.currencyUnit) setCurrencyUnit(p.currencyUnit);
         if (p.autoSyncWithCalendar !== undefined) setAutoSyncWithCalendar(p.autoSyncWithCalendar);
       }
@@ -498,12 +405,14 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
       const savedCustom = localStorage.getItem(STORAGE_CUSTOM_ITEMS_KEY);
       if (savedCustom) {
         const parsedCustom = JSON.parse(savedCustom);
-        if (Array.isArray(parsedCustom) && parsedCustom.length > 0) {
+        if (Array.isArray(parsedCustom)) {
           setCustomItems(parsedCustom);
         }
       }
     } catch (e) {
       console.error('Failed to load salary config:', e);
+    } finally {
+      setPreferencesLoaded(true);
     }
   }, []);
 
@@ -535,6 +444,8 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
           groceryAllowance,
           marriageAllowance,
           childrenCount,
+          includeBenefits,
+          includeDeductions,
           currencyUnit,
           autoSyncWithCalendar,
         })
@@ -550,10 +461,8 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
   // همگام‌سازی مقادیر فرم با داده‌های تقویم شیفت
   const applyCalendarValuesToInputs = () => {
     if (!calendarMonthlyStats.hasCalendarData) return;
-    if (calendarMonthlyStats.totalWorkDays > 0) {
-      setWorkDaysCountInput(String(calendarMonthlyStats.totalWorkDays));
-      setShiftWorkDaysCountInput(String(calendarMonthlyStats.totalShiftDays));
-    }
+    setWorkDaysCountInput(String(calendarMonthlyStats.totalWorkDays));
+    setShiftWorkDaysCountInput(String(calendarMonthlyStats.totalShiftDays));
     setOvertimeHoursInput(String(calendarMonthlyStats.totalOvertimeHours));
     setHolidayWorkHoursInput(String(calendarMonthlyStats.totalHolidayWorkHours));
     setFridayWorkDaysInput(String(calendarMonthlyStats.totalFridayWorkDays));
@@ -562,10 +471,11 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
 
   // همگام‌سازی خودکار در صورت تغییر ماه، پروفایل یا فعال بودن سوییچ
   useEffect(() => {
-    if (autoSyncWithCalendar && calendarMonthlyStats.hasCalendarData) {
+    if (preferencesLoaded && autoSyncWithCalendar && calendarMonthlyStats.hasCalendarData) {
       applyCalendarValuesToInputs();
     }
   }, [
+    preferencesLoaded,
     autoSyncWithCalendar,
     calendarMonthlyStats.hasCalendarData,
     calendarMonthlyStats.totalWorkDays,
@@ -618,7 +528,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
     setNewItemType(item.type);
     setNewItemCalcMode(item.calcMode);
     setNewItemValueInput(String(item.value));
-    setNewItemHoursInput(String(item.hours || 10));
+    setNewItemHoursInput(String(item.hours ?? 10));
     setIsAddingItem(true);
   };
 
@@ -752,7 +662,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
         } else if (i.calcMode === 'percentage_gross') {
           amount = Math.round(preliminaryGross * (i.value / 100));
         } else if (i.calcMode === 'hourly') {
-          amount = Math.round((i.hours || 1) * i.value);
+          amount = Math.round((i.hours ?? 1) * i.value);
         } else {
           amount = i.value;
         }
@@ -790,7 +700,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
         } else if (i.calcMode === 'percentage_gross') {
           amount = Math.round(grossSalary * (i.value / 100));
         } else if (i.calcMode === 'hourly') {
-          amount = Math.round((i.hours || 1) * i.value);
+          amount = Math.round((i.hours ?? 1) * i.value);
         } else {
           amount = i.value;
         }
@@ -1120,7 +1030,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                       </p>
                       {autoSyncWithCalendar && calendarMonthlyStats.hasCalendarData && (
                         <p className="text-[11px] text-amber-700 dark:text-amber-300 mt-1">
-                          ساعات تعطیل‌کاری خودکار شامل اضافه‌کاری ثبت‌شده نیست. جمعه‌کاری نیز بر اساس تعداد روزهای شیفت محاسبه می‌شود و اضافه‌کاری در روز استراحت را جداگانه لحاظ نمی‌کند. برای تطبیق با فیش خود، اتصال را خاموش و مقادیر را دستی بررسی کنید.
+                          ساعات تعطیل‌کاری خودکار شامل اضافه‌کاری ثبت‌شده نیست. جمعه‌کاری بر اساس تعداد روزهای کار محاسبه می‌شود و ساعات واقعی اضافه‌کاری جمعه جداگانه تفکیک نمی‌شود. برای تطبیق با فیش خود، اتصال را خاموش و مقادیر را دستی بررسی کنید.
                         </p>
                       )}
                     </div>
@@ -1308,6 +1218,9 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                       />
                     </div>
                   </div>
+                  <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                    این دو عدد فقط برای نمایش در فیش هستند و مبلغ حقوق پایه یا نوبت‌کاری را تغییر نمی‌دهند. مبلغ حقوق پایه را متناسب با کارکرد خود وارد کنید.
+                  </p>
                   <div className="flex items-center justify-between text-[10px] text-slate-500 pt-0.5">
                     <span>مزد روزانه عادی:</span>
                     <span className="font-bold text-slate-700 dark:text-slate-300 font-mono">
@@ -1732,7 +1645,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                       } else if (item.calcMode === 'percentage_gross') {
                         calcAmount = Math.round(calculations.grossSalary * (item.value / 100));
                       } else if (item.calcMode === 'hourly') {
-                        calcAmount = Math.round((item.hours || 1) * item.value);
+                        calcAmount = Math.round((item.hours ?? 1) * item.value);
                       } else {
                         calcAmount = item.value;
                       }
@@ -1821,7 +1734,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
               <div className="bg-slate-50 dark:bg-slate-800/40 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="font-black text-xs text-slate-800 dark:text-slate-200">
-                    کسورات قانونی (بیمه تأمین اجتماعی سهم کارگر ۷٪ و مالیات حقوق)
+                    برآورد ساده بیمه و مالیات
                   </span>
                   <label className="flex items-center gap-1.5 cursor-pointer text-xs text-slate-700 dark:text-slate-300 font-bold">
                     <input
@@ -1833,6 +1746,9 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                     <span>محاسبه بیمه و مالیات</span>
                   </label>
                 </div>
+                <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                  این برآورد از ۷٪ کل ناخالص برای بیمه و ۱۰٪ مبلغ بالاتر از ۱۲ میلیون تومان برای مالیات استفاده می‌کند و لزوماً با فیش یا مقررات سال جاری مطابقت ندارد. برای ورود مبالغ واقعی، این گزینه را خاموش کنید و بیمه و مالیات را به‌صورت کسورات ثابت در آیتم‌های اختصاصی ثبت کنید.
+                </p>
                 {includeDeductions && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-1 border-t border-slate-200/80 dark:border-slate-700/80">
                     <div className="flex justify-between py-1">

@@ -1114,6 +1114,11 @@ export function computeShiftHoursWithOverride(step: ShiftPatternStep, override?:
   return scheduledHours;
 }
 
+export function computeOvertimeHours(override: DayOverride): number {
+  return override.overtimeHours ||
+    (override.startTime && override.endTime ? computeTimeSpanHours(override.startTime, override.endTime, 4) : 4);
+}
+
 /**
  * Calculates full monthly stats for a profile based on actual start and end times
  * of shifts and day overrides (hourly leave, overtime, missions, swaps).
@@ -1169,9 +1174,7 @@ export function calculateProfileMonthStats(
     if (ov?.type === 'overtime') {
       overtimeDaysCount++;
       totalWorkDays++;
-      const otHours =
-        ov.overtimeHours ||
-        (ov.startTime && ov.endTime ? computeTimeSpanHours(ov.startTime, ov.endTime, 4) : 4);
+      const otHours = computeOvertimeHours(ov);
       totalOvertimeHours += otHours;
 
       // If the scheduled day was already a work shift, add regular shift hours too

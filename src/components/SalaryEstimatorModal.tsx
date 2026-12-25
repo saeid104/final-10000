@@ -37,7 +37,7 @@ import {
   getWeekdayIndex,
 } from '../utils/jalali';
 import { getHolidayForDay } from '../utils/holidays';
-import { resolveShiftForDate, computeStepWorkHours, computeShiftHoursWithOverride } from '../utils/patternEngine';
+import { resolveShiftForDate, computeStepWorkHours, computeShiftHoursWithOverride, computeOvertimeHours } from '../utils/patternEngine';
 import { numberToPersianWords } from '../utils/numberToWords';
 import { DayOverride, ShiftProfile } from '../types';
 
@@ -305,7 +305,9 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
           (!currentProfile || ov.profileId === currentProfile.id)
       );
 
-      if (dayOv?.overtimeHours && dayOv.overtimeHours > 0) {
+      if (dayOv?.type === 'overtime') {
+        totalOvertimeHours += computeOvertimeHours(dayOv);
+      } else if (dayOv?.overtimeHours && dayOv.overtimeHours > 0) {
         totalOvertimeHours += dayOv.overtimeHours;
       }
 

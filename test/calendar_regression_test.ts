@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { calculateProfileMonthStats, computeShiftHoursWithOverride } from '../src/utils/patternEngine';
+import { calculateProfileMonthStats, computeShiftHoursWithOverride, computeOvertimeHours } from '../src/utils/patternEngine';
 import { generateIcsCalendar } from '../src/utils/icsExport';
 import type { DayOverride, Shift, ShiftProfile } from '../src/types';
 
@@ -32,6 +32,11 @@ assert.equal(computeShiftHoursWithOverride(profile.patternSteps[0], { ...takeSwa
 const leave: DayOverride = { ...override, type: 'leave', leaveType: 'hourly', hourlyLeaveHours: 2, startTime: undefined, endTime: undefined };
 assert.equal(calculateProfileMonthStats(profile, 1405, 1, [leave]).totalHours, 246);
 const offProfile: ShiftProfile = { ...profile, patternSteps: [{ ...profile.patternSteps[0], type: 'off', startTime: '', endTime: '' }] };
+const overtime: DayOverride = { ...override, type: 'overtime', overtimeHours: 2 };
+assert.equal(computeOvertimeHours(overtime), 2);
+assert.equal(computeOvertimeHours({ ...overtime, overtimeHours: undefined, startTime: '22:00', endTime: '01:00' }), 3);
+assert.equal(calculateProfileMonthStats(profile, 1405, 1, [overtime]).totalHours, 250);
+assert.equal(calculateProfileMonthStats(offProfile, 1405, 1, [overtime]).totalHours, 2);
 const mission: DayOverride = { ...override, type: 'mission', missionType: 'hourly', missionHours: 3, startTime: undefined, endTime: undefined };
 assert.equal(calculateProfileMonthStats(offProfile, 1405, 1, [mission]).totalHours, 3);
 const calendar = generateIcsCalendar(profile, 1405, [override], [shift]);

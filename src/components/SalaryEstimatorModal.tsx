@@ -360,7 +360,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
       daysInMonth,
       totalWorkDays,
       totalShiftDays,
-      totalOvertimeHours: totalOvertimeHours || initialOvertimeHours || 0,
+      totalOvertimeHours,
       totalHolidayWorkHours,
       totalFridayWorkDays,
       totalLeaveDays,
@@ -368,7 +368,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
       totalMissionDays,
       hasCalendarData: Boolean(currentProfile && (totalWorkDays > 0 || totalOvertimeHours > 0 || totalMissionDays > 0)),
     };
-  }, [year, month, currentProfile, dayOverrides, initialOvertimeHours]);
+  }, [year, month, currentProfile, dayOverrides]);
 
   // وضعیت تب فعال: 'calculator' (ماشین‌حساب و شخصی‌سازی) یا 'payslip' (فیش ۳ ستونه رسمی)
   const [activeViewTab, setActiveViewTab] = useState<'calculator' | 'payslip'>('calculator');
@@ -439,14 +439,14 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
   const workDaysCount = parseFlexibleNumber(workDaysCountInput) || 30;
   const shiftWorkDaysCount = parseFlexibleNumber(shiftWorkDaysCountInput) || 30;
   const overtimeHours = parseFlexibleNumber(overtimeHoursInput);
-  const overtimeMultiplier = parseFlexibleNumber(overtimeMultiplierInput) || 1.4;
+  const overtimeMultiplier = parseFlexibleNumber(overtimeMultiplierInput);
   const holidayWorkHours = parseFlexibleNumber(holidayWorkHoursInput);
-  const holidayMultiplier = parseFlexibleNumber(holidayMultiplierInput) || 1.4;
+  const holidayMultiplier = parseFlexibleNumber(holidayMultiplierInput);
 
   const fridayWorkDays = parseFlexibleNumber(fridayWorkDaysInput);
-  const fridayStatutoryPercent = parseFlexibleNumber(fridayStatutoryPercentInput) || 40;
-  const fridayHolidayMultiplier = parseFlexibleNumber(fridayHolidayMultiplierInput) || 1.8;
-  const fridayShiftHoursPerDay = parseFlexibleNumber(fridayShiftHoursPerDayInput) || 12;
+  const fridayStatutoryPercent = parseFlexibleNumber(fridayStatutoryPercentInput);
+  const fridayHolidayMultiplier = parseFlexibleNumber(fridayHolidayMultiplierInput);
+  const fridayShiftHoursPerDay = parseFlexibleNumber(fridayShiftHoursPerDayInput);
   const fridayFixedAmountPerDay = parseFlexibleNumber(fridayFixedAmountPerDayInput);
 
   const missionDays = parseFlexibleNumber(missionDaysInput);
@@ -908,7 +908,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                 </div>
               </div>
               <p className="text-xs text-emerald-200/80 mt-0.5">
-                شبیه‌سازی دقیق فیش حقوقی با آیتم‌ها و فرمول‌های کارگاه یا شرکت شما
+                برآورد حقوق با استفاده از اطلاعات و ضرایب واردشده؛ مبلغ نهایی را با فیش حقوقی خود مقایسه کنید.
               </p>
             </div>
           </div>
@@ -1001,7 +1001,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                 <div className="flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                   <h4 className="font-bold text-xs text-amber-900 dark:text-amber-200">
-                    تنظیمات ضرایب اضافه‌کاری و جمعه‌کاری
+                    تنظیمات ضرایب اضافه‌کاری، تعطیل‌کاری و جمعه‌کاری
                   </h4>
                 </div>
                 <button
@@ -1010,7 +1010,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                   className="text-[11px] text-amber-700 dark:text-amber-400 font-bold hover:underline flex items-center gap-1 cursor-pointer"
                 >
                   <RotateCcw className="w-3 h-3" />
-                  <span>بازنشانی به استاندارد قانون کار</span>
+                  <span>بازنشانی به مقادیر پیش‌فرض</span>
                 </button>
               </div>
 
@@ -1026,7 +1026,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                     onChange={(e) => setMonthlyDutyHoursInput(e.target.value)}
                     className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 font-mono text-center"
                   />
-                  <span className="text-[9px] text-slate-400">قانون کار: ۲۲۰ ساعت ماهانه</span>
+                  <span className="text-[9px] text-slate-400">مقدار پیش‌فرض: ۲۲۰ ساعت؛ مطابق قرارداد خود تنظیم کنید.</span>
                 </div>
 
                 <div>
@@ -1054,9 +1054,13 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                     onChange={(e) => setHolidayMultiplierInput(e.target.value)}
                     className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 font-mono text-center"
                   />
-                  <span className="text-[9px] text-slate-400">عرف صنایع: ۱.۴× یا ۱.۸×</span>
+                  <span className="text-[9px] text-slate-400">ضریب را مطابق روش محاسبه محل کار خود تنظیم کنید.</span>
                 </div>
               </div>
+
+              <p className="text-[11px] text-amber-900 dark:text-amber-200">
+                مبلغ اضافه‌کاری، تعطیل‌کاری و جمعه‌کاری جداگانه محاسبه و با هم جمع می‌شود. اگر ساعتی هم‌زمان مشمول چند عنوان باشد، این برآورد ممکن است با روش پرداخت محل کار شما متفاوت باشد؛ ساعت‌ها و ضرایب را با فیش حقوقی خود بررسی کنید.
+              </p>
 
               <div className="pt-2 border-t border-amber-200/60 dark:border-amber-800/40">
                 <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-700 dark:text-slate-300">
@@ -1114,6 +1118,11 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                           ? `استخراج خودکار ${toPersianDigits(calendarMonthlyStats.totalWorkDays)} روز کارکرد، ${toPersianDigits(calendarMonthlyStats.totalOvertimeHours)} ساعت اضافه‌کار، ${toPersianDigits(calendarMonthlyStats.totalHolidayWorkHours)} ساعت تعطیل‌کاری و ${toPersianDigits(calendarMonthlyStats.totalFridayWorkDays)} روز جمعه‌کاری برای ماه ${MONTH_NAMES_FA[month - 1]}.`
                           : 'در این حالت مقادیر کارکرد، اضافه‌کاری و تعطیل‌کاری کاملاً دستی توسط شما وارد می‌شود.'}
                       </p>
+                      {autoSyncWithCalendar && calendarMonthlyStats.hasCalendarData && (
+                        <p className="text-[11px] text-amber-700 dark:text-amber-300 mt-1">
+                          ساعات تعطیل‌کاری خودکار شامل اضافه‌کاری ثبت‌شده نیست. جمعه‌کاری نیز بر اساس تعداد روزهای شیفت محاسبه می‌شود و اضافه‌کاری در روز استراحت را جداگانه لحاظ نمی‌کند. برای تطبیق با فیش خود، اتصال را خاموش و مقادیر را دستی بررسی کنید.
+                        </p>
+                      )}
                     </div>
                   </div>
 

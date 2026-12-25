@@ -42,6 +42,8 @@ import {
 import { resolveShiftForDate } from '../utils/patternEngine';
 import { soundSynth } from '../utils/audioAlert';
 import { MonthlyHealthReport } from './MonthlyHealthReport';
+import { Capacitor } from '@capacitor/core';
+import { nativeShiftAlarm } from '../utils/nativeShiftAlarm';
 
 interface HealthAdvisorProps {
   activeProfile: ShiftProfile;
@@ -138,8 +140,10 @@ export const HealthAdvisor: React.FC<HealthAdvisorProps> = ({
     label: string;
     durationHours: number;
     enabled: boolean;
+    scheduledTime?: number;
   } | null>(() => {
     try {
+      if (Capacitor.getPlatform() === 'android') return null;
       const saved = localStorage.getItem('shiftyar_active_sleep_alarm');
       return saved ? JSON.parse(saved) : null;
     } catch (e) {
@@ -148,19 +152,64 @@ export const HealthAdvisor: React.FC<HealthAdvisorProps> = ({
   });
   const [alarmRinging, setAlarmRinging] = useState<boolean>(false);
   const [alarmToast, setAlarmToast] = useState<string | null>(null);
+  const [alarmBusy, setAlarmBusy] = useState(false);
 
-  const handleSetAlarmForCycle = (cycle: {
+  useEffect(() => {
+    if (Capacitor.getPlatform() !== 'android') return;
+    let cancelled = false;
+    const refresh = () => nativeShiftAlarm.sleepStatus().then(({ time }) => {
+      if (cancelled) return;
+      if (time <= Date.now()) {
+        setActiveAlarm(null);
+        return;
+      }
+      const saved = localStorage.getItem('shiftyar_active_sleep_alarm');
+      const alarm = saved ? JSON.parse(saved) : null;
+      if (alarm?.scheduledTime === time) setActiveAlarm(alarm);
+    }).catch(() => {
+      if (!cancelled) setAlarmToast('وضعیت زنگ خواب قابل بررسی نیست.');
+    });
+    refresh();
+    const interval = setInterval(refresh, 15000);
+    return () => { cancelled = true; clearInterval(interval); };
+  }, []);
+
+  const handleSetAlarmForCycle = async (cycle: {
     wakeTime: string;
     cycles: number;
     label: string;
     durationHours: number;
   }) => {
+    if (alarmBusy) return;
+    const [bedHour, bedMinute] = bedTimeInput.split(':').map(Number);
+    if (!Number.isInteger(bedHour) || !Number.isInteger(bedMinute)) return;
+    const scheduled = new Date();
+    scheduled.setHours(bedHour, bedMinute, 0, 0);
+    if (scheduled.getTime() <= Date.now()) scheduled.setDate(scheduled.getDate() + 1);
+    scheduled.setMinutes(scheduled.getMinutes() + 15 + cycle.durationHours * 60);
+    if (Capacitor.getPlatform() === 'android') {
+      setAlarmBusy(true);
+      try {
+        const permission = await nativeShiftAlarm.status();
+        if (!permission.notifications || !permission.exactAlarms) {
+          setAlarmToast('برای تنظیم زنگ خواب، ابتدا مجوزهای اعلان و آلارم دقیق را در تنظیمات بیدارباش فعال کنید.');
+          return;
+        }
+        await nativeShiftAlarm.setSleepAlarm({ time: scheduled.getTime() });
+      } catch {
+        setAlarmToast('تنظیم زنگ خواب ناموفق بود؛ مجوزهای بیدارباش را بررسی کنید.');
+        return;
+      } finally {
+        setAlarmBusy(false);
+      }
+    }
     const newAlarm = {
       wakeTime: cycle.wakeTime,
       cycles: cycle.cycles,
       label: cycle.label,
       durationHours: cycle.durationHours,
       enabled: true,
+      scheduledTime: scheduled.getTime(),
     };
     setActiveAlarm(newAlarm);
     try {
@@ -168,17 +217,17 @@ export const HealthAdvisor: React.FC<HealthAdvisorProps> = ({
     } catch (e) {}
 
     // Calculate time remaining
-    const [wH, wM] = cycle.wakeTime.split(':').map(Number);
     const now = new Date();
-    let diffMinutes = (wH * 60 + wM) - (now.getHours() * 60 + now.getMinutes());
-    if (diffMinutes <= 0) diffMinutes += 24 * 60;
+    const diffMinutes = Math.ceil((scheduled.getTime() - now.getTime()) / 60000);
     const leftH = Math.floor(diffMinutes / 60);
     const leftM = diffMinutes % 60;
     const remainingText = leftH > 0
       ? `${toPersianDigits(leftH)} ساعت و ${toPersianDigits(leftM)} دقیقه`
       : `${toPersianDigits(leftM)} دقیقه`;
 
-    setAlarmToast(`⏰ یادآوری ساعت ${toPersianDigits(cycle.wakeTime)} فقط در همین صفحه و هنگام باز بودن برنامه بررسی می‌شود (${remainingText} باقیمانده). برای بیدار شدن از ساعت گوشی استفاده کنید.`);
+    setAlarmToast(Capacitor.getPlatform() === 'android'
+      ? `⏰ زنگ خواب برای ${scheduled.toLocaleDateString('fa-IR')} ساعت ${toPersianDigits(cycle.wakeTime)} تنظیم شد (${remainingText} باقیمانده).`
+      : `⏰ یادآوری ساعت ${toPersianDigits(cycle.wakeTime)} فقط در همین صفحه و هنگام باز بودن برنامه بررسی می‌شود (${remainingText} باقیمانده). برای بیدار شدن از ساعت گوشی استفاده کنید.`);
     playChimeSound();
 
     setTimeout(() => {
@@ -186,7 +235,19 @@ export const HealthAdvisor: React.FC<HealthAdvisorProps> = ({
     }, 5000);
   };
 
-  const handleCancelAlarm = () => {
+  const handleCancelAlarm = async () => {
+    if (alarmBusy) return;
+    if (Capacitor.getPlatform() === 'android') {
+      setAlarmBusy(true);
+      try {
+        await nativeShiftAlarm.setSleepAlarm({ time: 0 });
+      } catch {
+        setAlarmToast('لغو زنگ خواب ناموفق بود؛ دوباره تلاش کنید.');
+        return;
+      } finally {
+        setAlarmBusy(false);
+      }
+    }
     setActiveAlarm(null);
     try {
       localStorage.removeItem('shiftyar_active_sleep_alarm');
@@ -209,6 +270,7 @@ export const HealthAdvisor: React.FC<HealthAdvisorProps> = ({
 
   // Alarm background live checker
   useEffect(() => {
+    if (Capacitor.getPlatform() === 'android') return;
     if (!activeAlarm || !activeAlarm.enabled) return;
     const interval = setInterval(() => {
       const now = new Date();
@@ -661,14 +723,15 @@ export const HealthAdvisor: React.FC<HealthAdvisorProps> = ({
                     </div>
                     <div>
                       <div className="font-black text-emerald-950 dark:text-emerald-200 flex items-center gap-1.5">
-                        <span>یادآوری فقط در این صفحه:</span>
+                        <span>{Capacitor.getPlatform() === 'android' ? 'زنگ خواب تنظیم شد:' : 'یادآوری فقط در این صفحه:'}</span>
                         <span className="font-mono text-sm bg-emerald-100 dark:bg-emerald-900/80 px-2 py-0.5 rounded-md text-emerald-900 dark:text-emerald-200">
                           ساعت {toPersianDigits(activeAlarm.wakeTime)}
                         </span>
                       </div>
                       <div className="text-[11px] text-emerald-700 dark:text-emerald-400 mt-0.5">
                         برنامه‌ریزی‌شده برای اتمام {toPersianDigits(activeAlarm.cycles)} چرخه خواب کامل ({activeAlarm.durationHours} ساعت استراحت)
-                        {' '}با بسته شدن برنامه یا خاموش شدن صفحه ممکن است پخش نشود؛ زنگ گوشی را تنظیم کنید.
+                        {activeAlarm.scheduledTime && `؛ تاریخ زنگ: ${new Date(activeAlarm.scheduledTime).toLocaleDateString('fa-IR')}`}
+                        {Capacitor.getPlatform() !== 'android' && ' با بسته شدن برنامه یا خاموش شدن صفحه ممکن است پخش نشود؛ زنگ گوشی را تنظیم کنید.'}
                       </div>
                     </div>
                   </div>
@@ -684,6 +747,7 @@ export const HealthAdvisor: React.FC<HealthAdvisorProps> = ({
                     <button
                       type="button"
                       onClick={handleCancelAlarm}
+                      disabled={alarmBusy}
                       className="px-2.5 py-1.5 bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900 rounded-xl font-bold text-[11px] cursor-pointer hover:bg-rose-100 shadow-xs"
                     >
                       لغو زنگ
@@ -767,6 +831,7 @@ export const HealthAdvisor: React.FC<HealthAdvisorProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSetAlarmForCycle(cycle)}
+                    disabled={alarmBusy}
                     className={`w-full py-2 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer shadow-xs active:scale-95 ${
                       isThisAlarmSet
                         ? 'bg-emerald-600 text-white hover:bg-emerald-700 ring-1 ring-emerald-400'

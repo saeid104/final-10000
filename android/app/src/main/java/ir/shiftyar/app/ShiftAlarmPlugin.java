@@ -96,6 +96,28 @@ public class ShiftAlarmPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void sleepStatus(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("time", ShiftAlarmScheduler.getSleepTime(getContext()));
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void setSleepAlarm(PluginCall call) {
+        Long time = call.getLong("time");
+        if (time == null || (time != 0 && !notificationsEnabled())) {
+            call.reject("Alarm time or notification permission unavailable");
+            return;
+        }
+        try {
+            ShiftAlarmScheduler.setSleepTime(getContext(), time);
+            call.resolve();
+        } catch (RuntimeException exception) {
+            call.reject("Unable to update sleep alarm", exception);
+        }
+    }
+
+    @PluginMethod
     public void test(PluginCall call) {
         if (!ShiftAlarmScheduler.canSchedule(getContext()) || !notificationsEnabled()) {
             call.reject("Alarm permissions unavailable");

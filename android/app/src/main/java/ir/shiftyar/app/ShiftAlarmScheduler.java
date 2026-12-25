@@ -12,7 +12,9 @@ public final class ShiftAlarmScheduler {
     private static final String PREFS = "shift_alarm_schedule";
     private static final String TIMES = "times";
     private static final String TEST_TIME = "test_time";
+    private static final String SLEEP_TIME = "sleep_time";
     public static final int TEST_INDEX = 9999;
+    public static final int SLEEP_INDEX = 9998;
 
     private ShiftAlarmScheduler() {}
 
@@ -51,6 +53,34 @@ public final class ShiftAlarmScheduler {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(TEST_TIME).apply();
     }
 
+    public static long getSleepTime(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(SLEEP_TIME, 0);
+    }
+
+    public static void setSleepTime(Context context, long when) {
+        AlarmManager manager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (manager == null) throw new IllegalStateException("Alarm service unavailable");
+        if (when != 0 && (!canSchedule(context) || when <= System.currentTimeMillis())) throw new IllegalArgumentException("Invalid sleep alarm time");
+        long previous = getSleepTime(context);
+        if (!context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(SLEEP_TIME, when).commit()) throw new IllegalStateException("Unable to save sleep alarm");
+        try {
+            if (when == 0) manager.cancel(alarmIntent(context, SLEEP_INDEX));
+            else scheduleSleepAt(context, manager, when);
+        } catch (RuntimeException exception) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(SLEEP_TIME, previous).commit();
+            throw exception;
+        }
+    }
+
+    private static void scheduleSleepAt(Context context, AlarmManager manager, long when) {
+        PendingIntent show = PendingIntent.getActivity(context, 0, new Intent(context, MainActivity.class), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        manager.setAlarmClock(new AlarmManager.AlarmClockInfo(when, show), alarmIntent(context, SLEEP_INDEX));
+    }
+
+    public static void clearSleep(Context context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(SLEEP_TIME).apply();
+    }
+
     public static void replace(Context context, JSONArray times) throws JSONException {
         AlarmManager manager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (manager == null) throw new IllegalStateException("Alarm service unavailable");
@@ -80,6 +110,9 @@ public final class ShiftAlarmScheduler {
         long testTime = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(TEST_TIME, 0);
         if (testTime > System.currentTimeMillis()) scheduleTestAt(context, manager, testTime);
         else if (testTime != 0) clearTest(context);
+        long sleepTime = getSleepTime(context);
+        if (sleepTime > System.currentTimeMillis()) scheduleSleepAt(context, manager, sleepTime);
+        else if (sleepTime != 0) clearSleep(context);
     }
 
     private static void schedule(Context context, AlarmManager manager, JSONArray times) throws JSONException {

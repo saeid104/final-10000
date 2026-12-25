@@ -469,6 +469,11 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
     setMissionDaysInput(String(calendarMonthlyStats.totalMissionDays));
   };
 
+  const updateCalendarInputManually = (updateInput: React.Dispatch<React.SetStateAction<string>>, value: string) => {
+    setAutoSyncWithCalendar(false);
+    updateInput(value);
+  };
+
   // همگام‌سازی خودکار در صورت تغییر ماه، پروفایل یا فعال بودن سوییچ
   useEffect(() => {
     if (preferencesLoaded && autoSyncWithCalendar && calendarMonthlyStats.hasCalendarData) {
@@ -1028,6 +1033,9 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                           ? `استخراج خودکار ${toPersianDigits(calendarMonthlyStats.totalWorkDays)} روز کارکرد، ${toPersianDigits(calendarMonthlyStats.totalOvertimeHours)} ساعت اضافه‌کار، ${toPersianDigits(calendarMonthlyStats.totalHolidayWorkHours)} ساعت تعطیل‌کاری و ${toPersianDigits(calendarMonthlyStats.totalFridayWorkDays)} روز جمعه‌کاری برای ماه ${MONTH_NAMES_FA[month - 1]}.`
                           : 'در این حالت مقادیر کارکرد، اضافه‌کاری و تعطیل‌کاری کاملاً دستی توسط شما وارد می‌شود.'}
                       </p>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
+                        با تغییر دستی مقادیر کارکرد، اتصال خودکار خاموش می‌شود. برای نگه داشتن تنظیمات پس از بستن برنامه، دکمه ذخیره دائمی را بزنید.
+                      </p>
                       {autoSyncWithCalendar && calendarMonthlyStats.hasCalendarData && (
                         <p className="text-[11px] text-amber-700 dark:text-amber-300 mt-1">
                           ساعات تعطیل‌کاری خودکار شامل اضافه‌کاری ثبت‌شده نیست. جمعه‌کاری بر اساس تعداد روزهای کار محاسبه می‌شود و ساعات واقعی اضافه‌کاری جمعه جداگانه تفکیک نمی‌شود. برای تطبیق با فیش خود، اتصال را خاموش و مقادیر را دستی بررسی کنید.
@@ -1203,7 +1211,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                         type="text"
                         inputMode="numeric"
                         value={workDaysCountInput}
-                        onChange={(e) => setWorkDaysCountInput(e.target.value)}
+                        onChange={(e) => updateCalendarInputManually(setWorkDaysCountInput, e.target.value)}
                         className="w-full px-2 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono text-center text-xs font-bold"
                       />
                     </div>
@@ -1213,7 +1221,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                         type="text"
                         inputMode="numeric"
                         value={shiftWorkDaysCountInput}
-                        onChange={(e) => setShiftWorkDaysCountInput(e.target.value)}
+                        onChange={(e) => updateCalendarInputManually(setShiftWorkDaysCountInput, e.target.value)}
                         className="w-full px-2 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono text-center text-xs font-bold"
                       />
                     </div>
@@ -1247,7 +1255,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                       type="text"
                       inputMode="numeric"
                       value={overtimeHoursInput}
-                      onChange={(e) => setOvertimeHoursInput(e.target.value)}
+                      onChange={(e) => updateCalendarInputManually(setOvertimeHoursInput, e.target.value)}
                       placeholder="24"
                       className="w-20 px-2 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono text-center text-xs font-bold"
                     />
@@ -1278,7 +1286,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                       type="text"
                       inputMode="numeric"
                       value={holidayWorkHoursInput}
-                      onChange={(e) => setHolidayWorkHoursInput(e.target.value)}
+                      onChange={(e) => updateCalendarInputManually(setHolidayWorkHoursInput, e.target.value)}
                       placeholder="12"
                       className="w-20 px-2 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono text-center text-xs font-bold"
                     />
@@ -1309,7 +1317,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                       type="text"
                       inputMode="numeric"
                       value={fridayWorkDaysInput}
-                      onChange={(e) => setFridayWorkDaysInput(e.target.value)}
+                      onChange={(e) => updateCalendarInputManually(setFridayWorkDaysInput, e.target.value)}
                       placeholder="2"
                       className="w-20 px-2 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono text-center text-xs font-bold"
                     />
@@ -1341,7 +1349,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
                       type="text"
                       inputMode="numeric"
                       value={missionDaysInput}
-                      onChange={(e) => setMissionDaysInput(e.target.value)}
+                      onChange={(e) => updateCalendarInputManually(setMissionDaysInput, e.target.value)}
                       placeholder="0"
                       className="w-20 px-2 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono text-center text-xs font-bold"
                     />

@@ -1093,10 +1093,23 @@ export function computeStepWorkHours(step: ShiftPatternStep): number {
   return defaultByType;
 }
 
-export function computeShiftHoursWithOverride(step: ShiftPatternStep, override?: DayOverride): number {
+export function computeShiftHoursWithOverride(step: ShiftPatternStep, override?: DayOverride, displayTitle = ''): number {
   const scheduledHours = computeStepWorkHours(step);
-  if (override?.type === 'custom_shift' && override.startTime && override.endTime) {
-    return computeTimeSpanHours(override.startTime, override.endTime, 8);
+  if (override?.type === 'custom_shift') {
+    return override.startTime && override.endTime
+      ? computeTimeSpanHours(override.startTime, override.endTime, 8)
+      : scheduledHours || 8;
+  }
+  if (override?.type === 'swap') {
+    if (override.swapDirection === 'give_shift') return 0;
+    if (override.swapDirection === 'take_shift') {
+      return override.startTime && override.endTime
+        ? computeTimeSpanHours(override.startTime, override.endTime, 12)
+        : displayTitle.includes('24') ? 24 : displayTitle.includes('عصر') ? 8 : 12;
+    }
+    return override.startTime && override.endTime
+      ? computeTimeSpanHours(override.startTime, override.endTime, scheduledHours || 12)
+      : scheduledHours || 12;
   }
   return scheduledHours;
 }

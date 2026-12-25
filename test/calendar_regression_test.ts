@@ -23,6 +23,12 @@ assert.equal(calculateProfileMonthStats(profile, 1405, 1, [override]).totalHours
 assert.equal(computeShiftHoursWithOverride(profile.patternSteps[0], override), 4);
 assert.equal(computeShiftHoursWithOverride(profile.patternSteps[0]), 8);
 assert.equal(computeShiftHoursWithOverride(profile.patternSteps[0], { ...override, startTime: '22:00', endTime: '06:00' }), 8);
+const takeSwap: DayOverride = { ...override, type: 'swap', swapDirection: 'take_shift', startTime: '10:00', endTime: '14:00' };
+assert.equal(computeShiftHoursWithOverride(profile.patternSteps[0], takeSwap), 4);
+assert.equal(calculateProfileMonthStats(profile, 1405, 1, [takeSwap]).totalHours, 244);
+assert.equal(computeShiftHoursWithOverride(profile.patternSteps[0], { ...takeSwap, swapDirection: 'give_and_take', startTime: '22:00', endTime: '06:00' }), 8);
+assert.equal(computeShiftHoursWithOverride(profile.patternSteps[0], { ...takeSwap, swapDirection: 'give_shift' }), 0);
+assert.equal(computeShiftHoursWithOverride(profile.patternSteps[0], { ...takeSwap, startTime: undefined, endTime: undefined }, 'عصر'), 8);
 const leave: DayOverride = { ...override, type: 'leave', leaveType: 'hourly', hourlyLeaveHours: 2, startTime: undefined, endTime: undefined };
 assert.equal(calculateProfileMonthStats(profile, 1405, 1, [leave]).totalHours, 246);
 const offProfile: ShiftProfile = { ...profile, patternSteps: [{ ...profile.patternSteps[0], type: 'off', startTime: '', endTime: '' }] };

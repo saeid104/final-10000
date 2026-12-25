@@ -339,7 +339,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
           totalShiftDays += 1;
 
           // طول واقعی شیفت بر اساس زمان شروع و پایان واقعی الگو
-          const shiftHours = computeShiftHoursWithOverride(resolved.step, dayOv);
+          const shiftHours = computeShiftHoursWithOverride(resolved.step, dayOv, resolved.displayTitle);
 
           // بررسی جمعه‌کاری
           if (isFriday) {

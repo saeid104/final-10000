@@ -298,7 +298,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   دستیار سلامت، خواب و بیوریتم
                 </p>
                 <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                  محاسبه چرخه خواب REM، ردیاب کافئین، آب و تایمر چرت
+                  ردیاب کافئین و آب، تایمر چرت و گزارش سلامت
                 </p>
               </div>
             </div>

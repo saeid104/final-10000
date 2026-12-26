@@ -32,7 +32,7 @@ public class ShiftAlarmService extends Service {
         PendingIntent stop = PendingIntent.getBroadcast(this, 0, stopIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         startForeground(41001, new NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle(intent != null && intent.getBooleanExtra("sleep_alarm", false) ? "بیدارباش خواب" : "بیدارباش شیفت")
+            .setContentTitle("بیدارباش شیفت")
             .setContentText("برای قطع زنگ، روی همین اعلان بزنید.")
             .setStyle(new NotificationCompat.BigTextStyle().bigText("برای قطع زنگ روی همین اعلان یا دکمه توقف زنگ بزنید."))
             .setCategory(NotificationCompat.CATEGORY_ALARM)

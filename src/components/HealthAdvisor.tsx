@@ -40,10 +40,7 @@ import {
   getWeekdayIndex,
 } from '../utils/jalali';
 import { resolveShiftForDate } from '../utils/patternEngine';
-import { soundSynth } from '../utils/audioAlert';
 import { MonthlyHealthReport } from './MonthlyHealthReport';
-import { Capacitor } from '@capacitor/core';
-import { nativeShiftAlarm } from '../utils/nativeShiftAlarm';
 
 interface HealthAdvisorProps {
   activeProfile: ShiftProfile;
@@ -80,9 +77,6 @@ export const HealthAdvisor: React.FC<HealthAdvisorProps> = ({
   // 1. Sleep Calculator States
   const defaultBedTime = currentShift?.step?.type === 'night' ? '08:30' : '23:00';
   const [bedTimeInput, setBedTimeInput] = useState<string>(defaultBedTime);
-  const [calculatedWakeCycles, setCalculatedWakeCycles] = useState<
-    { cycles: number; durationHours: number; wakeTime: string; label: string; score: string }[]
-  >([]);
 
   // 2. Caffeine Intake Log & Live Cut-off Tracker
   const [caffeineLogs, setCaffeineLogs] = useState<{ id: string; name: string; mg: number; time: string }[]>(() => {
@@ -133,166 +127,13 @@ export const HealthAdvisor: React.FC<HealthAdvisorProps> = ({
     return 2;
   });
 
-  // 6. Active Sleep Cycle Alarm Management
-  const [activeAlarm, setActiveAlarm] = useState<{
-    wakeTime: string;
-    cycles: number;
-    label: string;
-    durationHours: number;
-    enabled: boolean;
-    scheduledTime?: number;
-  } | null>(() => {
-    try {
-      if (Capacitor.getPlatform() === 'android') return null;
-      const saved = localStorage.getItem('shiftyar_active_sleep_alarm');
-      return saved ? JSON.parse(saved) : null;
-    } catch (e) {
-      return null;
-    }
-  });
-  const [alarmRinging, setAlarmRinging] = useState<boolean>(false);
-  const [alarmToast, setAlarmToast] = useState<string | null>(null);
-  const [alarmBusy, setAlarmBusy] = useState(false);
-
-  useEffect(() => {
-    if (Capacitor.getPlatform() !== 'android') return;
-    let cancelled = false;
-    const refresh = () => nativeShiftAlarm.sleepStatus().then(({ time }) => {
-      if (cancelled) return;
-      if (time <= Date.now()) {
-        setActiveAlarm(null);
-        return;
-      }
-      const saved = localStorage.getItem('shiftyar_active_sleep_alarm');
-      const alarm = saved ? JSON.parse(saved) : null;
-      if (alarm?.scheduledTime === time) setActiveAlarm(alarm);
-    }).catch(() => {
-      if (!cancelled) setAlarmToast('وضعیت زنگ خواب قابل بررسی نیست.');
-    });
-    refresh();
-    const interval = setInterval(refresh, 15000);
-    return () => { cancelled = true; clearInterval(interval); };
-  }, []);
-
-  const handleSetAlarmForCycle = async (cycle: {
-    wakeTime: string;
-    cycles: number;
-    label: string;
-    durationHours: number;
-  }) => {
-    if (alarmBusy) return;
-    const [bedHour, bedMinute] = bedTimeInput.split(':').map(Number);
-    if (!Number.isInteger(bedHour) || !Number.isInteger(bedMinute)) return;
-    const scheduled = new Date();
-    scheduled.setHours(bedHour, bedMinute, 0, 0);
-    if (scheduled.getTime() <= Date.now()) scheduled.setDate(scheduled.getDate() + 1);
-    scheduled.setMinutes(scheduled.getMinutes() + 15 + cycle.durationHours * 60);
-    if (Capacitor.getPlatform() === 'android') {
-      setAlarmBusy(true);
-      try {
-        const permission = await nativeShiftAlarm.status();
-        if (!permission.notifications || !permission.exactAlarms) {
-          setAlarmToast('برای تنظیم زنگ خواب، ابتدا مجوزهای اعلان و آلارم دقیق را در تنظیمات بیدارباش فعال کنید.');
-          return;
-        }
-        await nativeShiftAlarm.setSleepAlarm({ time: scheduled.getTime() });
-      } catch {
-        setAlarmToast('تنظیم زنگ خواب ناموفق بود؛ مجوزهای بیدارباش را بررسی کنید.');
-        return;
-      } finally {
-        setAlarmBusy(false);
-      }
-    }
-    const newAlarm = {
-      wakeTime: cycle.wakeTime,
-      cycles: cycle.cycles,
-      label: cycle.label,
-      durationHours: cycle.durationHours,
-      enabled: true,
-      scheduledTime: scheduled.getTime(),
-    };
-    setActiveAlarm(newAlarm);
-    try {
-      localStorage.setItem('shiftyar_active_sleep_alarm', JSON.stringify(newAlarm));
-    } catch (e) {}
-
-    // Calculate time remaining
-    const now = new Date();
-    const diffMinutes = Math.ceil((scheduled.getTime() - now.getTime()) / 60000);
-    const leftH = Math.floor(diffMinutes / 60);
-    const leftM = diffMinutes % 60;
-    const remainingText = leftH > 0
-      ? `${toPersianDigits(leftH)} ساعت و ${toPersianDigits(leftM)} دقیقه`
-      : `${toPersianDigits(leftM)} دقیقه`;
-
-    setAlarmToast(Capacitor.getPlatform() === 'android'
-      ? `⏰ زنگ خواب برای ${scheduled.toLocaleDateString('fa-IR')} ساعت ${toPersianDigits(cycle.wakeTime)} تنظیم شد (${remainingText} باقیمانده).`
-      : `⏰ یادآوری ساعت ${toPersianDigits(cycle.wakeTime)} فقط در همین صفحه و هنگام باز بودن برنامه بررسی می‌شود (${remainingText} باقیمانده). برای بیدار شدن از ساعت گوشی استفاده کنید.`);
-    playChimeSound();
-
-    setTimeout(() => {
-      setAlarmToast(null);
-    }, 5000);
-  };
-
-  const handleCancelAlarm = async () => {
-    if (alarmBusy) return;
-    if (Capacitor.getPlatform() === 'android') {
-      setAlarmBusy(true);
-      try {
-        await nativeShiftAlarm.setSleepAlarm({ time: 0 });
-      } catch {
-        setAlarmToast('لغو زنگ خواب ناموفق بود؛ دوباره تلاش کنید.');
-        return;
-      } finally {
-        setAlarmBusy(false);
-      }
-    }
-    setActiveAlarm(null);
-    try {
-      localStorage.removeItem('shiftyar_active_sleep_alarm');
-    } catch (e) {}
-    soundSynth.stop();
-    setAlarmRinging(false);
-    setAlarmToast('زنگ بیدارباش لغو شد.');
-    setTimeout(() => setAlarmToast(null), 3000);
-  };
-
-  const handleTestAlarmSound = () => {
-    soundSynth.stop();
-    soundSynth.playSound('gentle_piano_continuous', true);
-    setAlarmToast('در حال پخش صدای نمونه آلارم بیدارباش...');
-    setTimeout(() => {
-      soundSynth.stop();
-      setAlarmToast(null);
-    }, 6000);
-  };
-
-  // Alarm background live checker
-  useEffect(() => {
-    if (Capacitor.getPlatform() === 'android') return;
-    if (!activeAlarm || !activeAlarm.enabled) return;
-    const interval = setInterval(() => {
-      const now = new Date();
-      const currentH = now.getHours().toString().padStart(2, '0');
-      const currentM = now.getMinutes().toString().padStart(2, '0');
-      const currentTimeStr = `${currentH}:${currentM}`;
-
-      if (currentTimeStr === activeAlarm.wakeTime && !alarmRinging) {
-        setAlarmRinging(true);
-        soundSynth.playSound('gentle_piano_continuous', true);
-      }
-    }, 2000);
-    return () => clearInterval(interval);
-  }, [activeAlarm, alarmRinging]);
-
   // 7. Tab selection inside Health Advisor - Consolidated into 3 core sections:
   // (1) monthly_report: Visual Report & Charts Dashboard
   // (2) sleep_calc: Sleep & Wake Cycle Calculator (+ Power Nap + Night Protocol)
   // (3) daily_tracker: Daily Health & Shift Tracker (Hydration + Caffeine + Fatigue Test)
   const [activeSection, setActiveSection] = useState<'monthly_report' | 'sleep_calc' | 'daily_tracker'>('monthly_report');
   const [activeTrackerSub, setActiveTrackerSub] = useState<'hydration' | 'caffeine' | 'fatigue_test'>('hydration');
-  const [activeSleepSub, setActiveSleepSub] = useState<'cycles' | 'nap' | 'nutrition_light'>('cycles');
+  const [activeSleepSub, setActiveSleepSub] = useState<'nap' | 'protocols'>('nap');
 
   // Quick One-Touch Sleep Log States for Today
   const todaySleepKey = `shiftyar_sleep_log_${today.year}_${today.month}_${today.day}`;
@@ -337,40 +178,6 @@ export const HealthAdvisor: React.FC<HealthAdvisorProps> = ({
       console.error(e);
     }
   };
-
-  // Calculate sleep cycles when bedTimeInput changes
-  useEffect(() => {
-    try {
-      const [hStr, mStr] = bedTimeInput.split(':');
-      const bedH = parseInt(hStr, 10);
-      const bedM = parseInt(mStr, 10);
-      if (isNaN(bedH) || isNaN(bedM)) return;
-
-      const totalBedMinutes = bedH * 60 + bedM;
-      // Normal human takes ~14-15 minutes to fall asleep
-      const fallAsleepDelay = 15;
-
-      const cycles = [
-        { cycles: 3, durationHours: 4.5, label: 'حداقل ریکاوری اضطراری (۳ چرخه)', score: '۶۵٪' },
-        { cycles: 4, durationHours: 6.0, label: 'خواب مناسب و سبک (۴ چرخه)', score: '۸۵٪' },
-        { cycles: 5, durationHours: 7.5, label: 'خواب کامل و ایده‌آل (۵ چرخه)', score: '۱۰۰٪' },
-        { cycles: 6, durationHours: 9.0, label: 'خواب عمیق بازسازی توان (۶ چرخه)', score: '۹۵٪' },
-      ].map((c) => {
-        const totalSleepMinutes = totalBedMinutes + fallAsleepDelay + c.durationHours * 60;
-        const wakeH = Math.floor((totalSleepMinutes / 60) % 24);
-        const wakeM = totalSleepMinutes % 60;
-        const wakeTime = `${wakeH.toString().padStart(2, '0')}:${wakeM.toString().padStart(2, '0')}`;
-        return {
-          ...c,
-          wakeTime,
-        };
-      });
-
-      setCalculatedWakeCycles(cycles);
-    } catch (e) {
-      console.error(e);
-    }
-  }, [bedTimeInput]);
 
   // Handle Water glasses
   const handleAddWater = () => {
@@ -620,8 +427,8 @@ export const HealthAdvisor: React.FC<HealthAdvisorProps> = ({
           }`}
         >
           <Bed className="w-4 h-4" />
-          <span className="hidden sm:inline">محاسبه چرخه خواب و چرت</span>
-          <span className="sm:hidden">چرخه خواب</span>
+          <span className="hidden sm:inline">استراحت و خواب</span>
+          <span className="sm:hidden">استراحت</span>
         </button>
 
         <button
@@ -645,18 +452,6 @@ export const HealthAdvisor: React.FC<HealthAdvisorProps> = ({
         <div className="space-y-4">
           {/* Sub-tab navigation for Sleep Tools */}
           <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-2xl border border-slate-200 dark:border-slate-700/60 overflow-x-auto">
-            <button
-              onClick={() => setActiveSleepSub('calculator')}
-              className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
-                activeSleepSub === 'calculator'
-                  ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              <Bed className="w-4 h-4" />
-              <span>محاسبه چرخه خواب و زنگ بیدارباش</span>
-            </button>
-
             <button
               onClick={() => setActiveSleepSub('nap')}
               className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
@@ -682,185 +477,8 @@ export const HealthAdvisor: React.FC<HealthAdvisorProps> = ({
             </button>
           </div>
 
-          {/* Sub-view 1: Sleep Cycles & Alarm */}
-          {activeSleepSub === 'calculator' && (
+          {activeSleepSub === 'protocols' && (
             <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">
-              {/* Active Ringing Alarm Alert */}
-              {alarmRinging && (
-                <div className="p-4 bg-gradient-to-r from-amber-500 to-rose-600 text-white rounded-2xl shadow-xl flex items-center justify-between flex-wrap gap-3 animate-pulse">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center">
-                      <BellRing className="w-5 h-5 animate-bounce text-white" />
-                    </div>
-                    <div>
-                      <div className="font-black text-sm sm:text-base">
-                        ⏰ ساعت {toPersianDigits(activeAlarm?.wakeTime || '')} - زمان بیدارباش فرا رسید!
-                      </div>
-                      <div className="text-xs text-white/90">
-                        پایان موفق {toPersianDigits(activeAlarm?.cycles || 5)} چرخه خواب REM با بالاترین سطح انرژی بدنی و مغزی
-                      </div>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      soundSynth.stop();
-                      setAlarmRinging(false);
-                    }}
-                    className="px-5 py-2.5 bg-white text-slate-900 font-black text-xs rounded-xl shadow-lg hover:bg-slate-100 cursor-pointer transition"
-                  >
-                    بیدارم (قطع زنگ)
-                  </button>
-                </div>
-              )}
-
-              {/* Active Armed Alarm Banner */}
-              {activeAlarm && activeAlarm.enabled && !alarmRinging && (
-                <div className="p-3.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700 rounded-2xl flex items-center justify-between flex-wrap gap-2 text-xs">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold shadow-xs">
-                      <BellRing className="w-4 h-4 animate-bounce" />
-                    </div>
-                    <div>
-                      <div className="font-black text-emerald-950 dark:text-emerald-200 flex items-center gap-1.5">
-                        <span>{Capacitor.getPlatform() === 'android' ? 'زنگ خواب تنظیم شد:' : 'یادآوری فقط در این صفحه:'}</span>
-                        <span className="font-mono text-sm bg-emerald-100 dark:bg-emerald-900/80 px-2 py-0.5 rounded-md text-emerald-900 dark:text-emerald-200">
-                          ساعت {toPersianDigits(activeAlarm.wakeTime)}
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-emerald-700 dark:text-emerald-400 mt-0.5">
-                        برنامه‌ریزی‌شده برای اتمام {toPersianDigits(activeAlarm.cycles)} چرخه خواب کامل ({activeAlarm.durationHours} ساعت استراحت)
-                        {activeAlarm.scheduledTime && `؛ تاریخ زنگ: ${new Date(activeAlarm.scheduledTime).toLocaleDateString('fa-IR')}`}
-                        {Capacitor.getPlatform() !== 'android' && ' با بسته شدن برنامه یا خاموش شدن صفحه ممکن است پخش نشود؛ زنگ گوشی را تنظیم کنید.'}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={handleTestAlarmSound}
-                      className="px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200 rounded-xl font-bold text-[11px] flex items-center gap-1 cursor-pointer hover:bg-emerald-50 shadow-xs"
-                    >
-                      <Volume2 className="w-3.5 h-3.5" />
-                      <span>تست صدا</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleCancelAlarm}
-                      disabled={alarmBusy}
-                      className="px-2.5 py-1.5 bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900 rounded-xl font-bold text-[11px] cursor-pointer hover:bg-rose-100 shadow-xs"
-                    >
-                      لغو زنگ
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Alarm Feedback Toast */}
-              {alarmToast && (
-                <div className="p-3 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 text-blue-800 dark:text-blue-200 rounded-2xl text-xs font-bold flex items-center gap-2 animate-in fade-in duration-150">
-                  <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0" />
-                  <span>{alarmToast}</span>
-                </div>
-              )}
-
-              <div className="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
-            <div>
-              <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
-                <Bed className="w-5 h-5 text-blue-600" />
-                <span>ماشین‌حساب هوشمند چرخه‌های خواب REM و بیدارباش باانرژی</span>
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                هر چرخه خواب انسان ۹۰ دقیقه طول می‌کشد. بیدار شدن در انتهای چرخه مانع سردرد و لختی صبحگاهی می‌شود.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <label className="text-xs font-bold text-slate-700 dark:text-slate-300">ساعت به خواب رفتن:</label>
-              <input
-                type="time"
-                value={bedTimeInput}
-                onChange={(e) => setBedTimeInput(e.target.value)}
-                className="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono font-bold text-sm text-slate-900 dark:text-white"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {calculatedWakeCycles.map((cycle, idx) => {
-              const isThisAlarmSet = activeAlarm?.enabled && activeAlarm.wakeTime === cycle.wakeTime;
-              return (
-                <div
-                  key={idx}
-                  className={`p-4 rounded-2xl border transition-all space-y-2 relative ${
-                    isThisAlarmSet
-                      ? 'bg-emerald-50/90 dark:bg-emerald-950/50 border-emerald-400 dark:border-emerald-600 ring-2 ring-emerald-500/40'
-                      : cycle.cycles === 5
-                      ? 'bg-blue-50/80 dark:bg-blue-950/40 border-blue-300 dark:border-blue-700 ring-2 ring-blue-500/30'
-                      : cycle.cycles === 4
-                      ? 'bg-emerald-50/80 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700'
-                      : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700/80'
-                  }`}
-                >
-                  {isThisAlarmSet ? (
-                    <span className="absolute -top-2.5 right-3 bg-emerald-600 text-white text-[9px] font-black px-2 py-0.5 rounded-full shadow-sm flex items-center gap-1">
-                      <CheckCircle2 className="w-2.5 h-2.5" />
-                      <span>زنگ فعال</span>
-                    </span>
-                  ) : cycle.cycles === 5 ? (
-                    <span className="absolute -top-2.5 right-3 bg-blue-600 text-white text-[9px] font-black px-2 py-0.5 rounded-full shadow-sm">
-                      پیشنهاد طلایی
-                    </span>
-                  ) : null}
-
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">{cycle.label}</span>
-                    <span className="text-xs font-black font-mono px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
-                      {cycle.durationHours} ساعت
-                    </span>
-                  </div>
-
-                  <div className="text-2xl font-black font-mono text-slate-900 dark:text-white text-center py-1">
-                    {cycle.wakeTime}
-                  </div>
-
-                  <div className="text-[10px] text-slate-500 dark:text-slate-400 text-center">
-                    ساعت زنگ بیدارباش برای اتمام {toPersianDigits(cycle.cycles)} چرخه کامل
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => handleSetAlarmForCycle(cycle)}
-                    disabled={alarmBusy}
-                    className={`w-full py-2 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer shadow-xs active:scale-95 ${
-                      isThisAlarmSet
-                        ? 'bg-emerald-600 text-white hover:bg-emerald-700 ring-1 ring-emerald-400'
-                        : 'bg-blue-900 text-white hover:bg-blue-800 dark:bg-blue-700 dark:hover:bg-blue-600'
-                    }`}
-                  >
-                    <BellRing className="w-3.5 h-3.5" />
-                    <span>
-                      {isThisAlarmSet ? '✓ زنگ برای این ساعت کوک شد' : 'کوک کردن زنگ'}
-                    </span>
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-
-          {onOpenAlarmConfig && (
-            <div className="text-center pt-1">
-              <button
-                type="button"
-                onClick={onOpenAlarmConfig}
-                className="text-xs text-blue-600 dark:text-blue-400 hover:underline font-bold inline-flex items-center gap-1 cursor-pointer"
-              >
-                <span>تنظیمات پیشرفته آلارم و هماهنگی با برنامه شیفت‌های کاری</span>
-                <span>←</span>
-              </button>
-            </div>
-          )}
-
           {/* Scientific Protocols for the Shift */}
           <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-2">
             <h4 className="text-xs font-black text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
@@ -1134,6 +752,10 @@ export const HealthAdvisor: React.FC<HealthAdvisorProps> = ({
               </p>
             </div>
 
+            <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+              ساعت خواب:
+              <input type="time" value={bedTimeInput} onChange={(event) => setBedTimeInput(event.target.value)} className="mr-2 rounded-xl border border-slate-300 bg-white p-1 dark:border-slate-700 dark:bg-slate-800" />
+            </label>
             <div className="p-2.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/50 flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-amber-600" />
               <div className="text-xs">

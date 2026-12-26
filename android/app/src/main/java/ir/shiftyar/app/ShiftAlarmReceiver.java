@@ -21,11 +21,12 @@ public class ShiftAlarmReceiver extends BroadcastReceiver {
             return;
         }
         if (intent.getIntExtra("alarm_index", -1) == ShiftAlarmScheduler.TEST_INDEX) ShiftAlarmScheduler.clearTest(context);
-        if (intent.getIntExtra("alarm_index", -1) == ShiftAlarmScheduler.SLEEP_INDEX) ShiftAlarmScheduler.clearSleep(context);
+        if (intent.getIntExtra("alarm_index", -1) == ShiftAlarmScheduler.SLEEP_INDEX) {
+            ShiftAlarmScheduler.clearSleep(context);
+            return;
+        }
         try {
-            Intent service = new Intent(context, ShiftAlarmService.class);
-            service.putExtra("sleep_alarm", intent.getIntExtra("alarm_index", -1) == ShiftAlarmScheduler.SLEEP_INDEX);
-            ContextCompat.startForegroundService(context, service);
+            ContextCompat.startForegroundService(context, new Intent(context, ShiftAlarmService.class));
             return;
         } catch (RuntimeException exception) {}
         String channelId = "shift_alarm_v1";
@@ -38,8 +39,8 @@ public class ShiftAlarmReceiver extends BroadcastReceiver {
         PendingIntent open = PendingIntent.getActivity(context, 0, new Intent(context, MainActivity.class), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         NotificationCompat.Builder notification = new NotificationCompat.Builder(context, channelId)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle(intent.getIntExtra("alarm_index", -1) == ShiftAlarmScheduler.SLEEP_INDEX ? "زمان بیدار شدن از خواب" : "زمان بیدار شدن برای شیفت")
-            .setContentText("برای بررسی برنامه را باز کنید.")
+            .setContentTitle("زمان بیدار شدن برای شیفت")
+            .setContentText("برنامه شیفت خود را بررسی کنید.")
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)

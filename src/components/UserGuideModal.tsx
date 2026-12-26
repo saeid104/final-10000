@@ -254,7 +254,7 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({
     },
     {
       id: 'health_sleep',
-      title: '۷. دستیار سلامت، خواب REM و ردیاب انرژی نوبت‌کاری',
+      title: '۷. دستیار سلامت و ردیاب انرژی نوبت‌کاری',
       icon: <HeartPulse className="w-4 h-4 text-rose-600 dark:text-rose-400" />,
       content: (
         <div className="space-y-3 text-xs leading-relaxed text-slate-700 dark:text-slate-200">
@@ -266,10 +266,10 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({
             <div className="p-3 bg-rose-50/70 dark:bg-rose-950/30 rounded-xl border border-rose-200 dark:border-rose-800/50 space-y-1">
               <span className="font-bold text-rose-900 dark:text-rose-300 text-xs flex items-center gap-1.5">
                 <Moon className="w-3.5 h-3.5 text-rose-600" />
-                <span>محاسبه چرخه خواب ۹۰ دقیقه‌ای (REM):</span>
+                <span>ثبت خواب و استراحت:</span>
               </span>
               <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-5">
-                محاسبه ساعت بهینه به خواب رفتن و بیدار شدن تا دقیقاً در انتهای یک چرخه سبک بیدار شوید و احساس کسالت نکنید.
+                مدت و کیفیت خواب خود را ثبت کنید و گزارش سلامت ماهانه را ببینید.
               </p>
             </div>
 

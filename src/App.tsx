@@ -1002,6 +1002,11 @@ export default function App() {
                 setSharedMonth(m);
               }}
               onOpenSalaryEstimator={() => setIsSalaryEstimatorOpen(true)}
+              onOpenAlarmConfig={() => setIsAlarmModalOpen(true)}
+              alarmEnabled={settings.alarmConfig?.nativeAlarmEnabled === true}
+              alarmAvailable={Capacitor.getPlatform() === 'android'}
+              alarmDataLoaded={alarmDataLoaded}
+              alarmScheduleStatus={alarmScheduleStatus}
               onNavigateToRosterTab={() => navigateToTab('roster')}
               onNavigateToSwapsTab={(pId, targetDay, targetMonth, targetYear, targetAction) => {
                 if (pId) {

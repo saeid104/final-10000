@@ -4,6 +4,13 @@ export interface JalaliDateObj {
   day: number;
 }
 
+export function nextJalaliDate(date: JalaliDateObj): JalaliDateObj {
+  if (date.day < getDaysInJalaliMonth(date.year, date.month)) return { ...date, day: date.day + 1 };
+  return date.month === 12
+    ? { year: date.year + 1, month: 1, day: 1 }
+    : { year: date.year, month: date.month + 1, day: 1 };
+}
+
 export const MONTH_NAMES_FA = [
   'فروردین',
   'اردیبهشت',

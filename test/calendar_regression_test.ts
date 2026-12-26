@@ -2,6 +2,11 @@ import assert from 'node:assert/strict';
 import { calculateProfileMonthStats, computeShiftHoursWithOverride, computeOvertimeHours } from '../src/utils/patternEngine';
 import { generateIcsCalendar } from '../src/utils/icsExport';
 import type { DayOverride, Shift, ShiftProfile } from '../src/types';
+import { nextJalaliDate } from '../src/utils/jalali';
+
+assert.deepEqual(nextJalaliDate({ year: 1405, month: 1, day: 31 }), { year: 1405, month: 2, day: 1 });
+assert.deepEqual(nextJalaliDate({ year: 1405, month: 7, day: 30 }), { year: 1405, month: 8, day: 1 });
+assert.deepEqual(nextJalaliDate({ year: 1405, month: 12, day: 29 }), { year: 1406, month: 1, day: 1 });
 
 const profile: ShiftProfile = {
   id: 'test', name: 'Test', personName: 'Test', companyName: '', isSelf: true,

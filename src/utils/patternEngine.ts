@@ -855,12 +855,12 @@ export function resolveShiftForDate(
       let defaultShiftColor = '#10b981'; // Day (default)
       if (isOffShift) {
         defaultShiftColor = '#06b6d4'; // Cyan (Off / Rest)
+      } else if (titleLower.includes('۲۴') || titleLower.includes('24') || titleLower.includes('شبانه‌روزی') || titleLower.includes('شبانه روزی')) {
+        defaultShiftColor = '#7c3aed'; // Royal Purple (24h)
       } else if (titleLower.includes('شب') || titleLower.includes('night')) {
         defaultShiftColor = '#1e3a8a'; // Deep Midnight Navy Blue (Night)
       } else if (titleLower.includes('عصر') || titleLower.includes('evening')) {
         defaultShiftColor = '#f59e0b'; // Amber (Evening)
-      } else if (titleLower.includes('۲۴') || titleLower.includes('24')) {
-        defaultShiftColor = '#7c3aed'; // Royal Purple (24h)
       }
 
       displayColor = override.customColor || defaultShiftColor;
@@ -952,15 +952,15 @@ export function resolveShiftForDate(
       if (isOff || t.includes('استراحت') || t.includes('آف')) {
         shortCode = 'ا';
         codeDescription = 'استراحت (واگذاری به همکار)';
+      } else if (t.includes('۲۴') || t.includes('24') || t.includes('شبانه‌روزی') || t.includes('شبانه روزی')) {
+        shortCode = '۲۴';
+        codeDescription = 'شیفت ۲۴س (جابجایی)';
       } else if (t.includes('شب') || t.includes('night')) {
         shortCode = 'ش';
         codeDescription = 'شب‌کار (جابجایی)';
       } else if (t.includes('عصر') || t.includes('evening')) {
         shortCode = 'ع';
         codeDescription = 'عصرکار (جابجایی)';
-      } else if (t.includes('۲۴') || t.includes('24')) {
-        shortCode = '۲۴';
-        codeDescription = 'شیفت ۲۴س (جابجایی)';
       } else {
         shortCode = 'ر';
         codeDescription = 'روزکار (جابجایی)';
@@ -976,7 +976,7 @@ export function resolveShiftForDate(
       codeDescription = 'مأموریت کاری';
     } else if (override.type === 'custom_shift') {
       const t = (override.shiftTitle || '').trim();
-      if (t.includes('۲۴') || t.includes('24')) {
+      if (t.includes('۲۴') || t.includes('24') || t.includes('شبانه‌روزی') || t.includes('شبانه روزی')) {
         shortCode = '۲۴';
         codeDescription = 'شیفت ۲۴ ساعته';
       } else if (t.includes('شب')) {
@@ -996,7 +996,7 @@ export function resolveShiftForDate(
   } else {
     const title = (baseStep.title || '').trim();
     const type = baseStep.type;
-    if (type === '24h' || title.includes('۲۴') || title.includes('24')) {
+    if (type === '24h' || title.includes('۲۴') || title.includes('24') || title.includes('شبانه‌روزی') || title.includes('شبانه روزی')) {
       shortCode = '۲۴';
       codeDescription = 'شیفت ۲۴ ساعته';
     } else if (type === 'night' || title.includes('شب')) {

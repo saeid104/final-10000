@@ -32,6 +32,8 @@ import {
   WEEKDAY_SHORT_FA,
   getDaysInJalaliMonth,
   getWeekdayIndex,
+  gregorianToJalali,
+  jalaliToGregorian,
 } from '../utils/jalali';
 import {
   getAllPresetTemplates,
@@ -40,6 +42,8 @@ import {
   autoRegisterPatternIfNew,
   getPatternSummaryLabel,
   resolveShiftForDate,
+  flattenPatternSteps,
+  getCycleStartForDay,
 } from '../utils/patternEngine';
 import { useModalBackButton } from '../utils/backButtonManager';
 
@@ -83,6 +87,9 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
   const [startDay, setStartDay] = useState(
     initialProfile?.startDay || today.day
   );
+  const [effectiveYear, setEffectiveYear] = useState(today.year);
+  const [effectiveMonth, setEffectiveMonth] = useState(today.month);
+  const [effectiveDay, setEffectiveDay] = useState(today.day);
 
   // Calendar picker navigation
   const [calNavYear, setCalNavYear] = useState(startYear);
@@ -205,8 +212,8 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
   }, [daysInStartMonth, startDay]);
 
   // Live preview of what shift is scheduled for today with the chosen pattern and start date
-  const previewShiftToday = useMemo(() => {
-    if (steps.length === 0) return null;
+  const previewShifts = useMemo(() => {
+    if (steps.length === 0) return [];
     const tempProfile: ShiftProfile = {
       id: 'temp-preview',
       name: profileName,
@@ -220,8 +227,15 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
       patternSteps: steps,
       updatedAt: '',
     };
-    return resolveShiftForDate(tempProfile, today, []);
+    const date = jalaliToGregorian(today.year, today.month, today.day);
+    return Array.from({ length: 8 }, () => {
+      const jalaliDate = gregorianToJalali(date.getFullYear(), date.getMonth() + 1, date.getDate());
+      const shift = resolveShiftForDate(tempProfile, jalaliDate, []);
+      date.setDate(date.getDate() + 1);
+      return { date: jalaliDate, shift };
+    });
   }, [steps, startYear, startMonth, startDay, today, profileName, personName, companyName, profileColor]);
+  const previewShiftToday = previewShifts[0]?.shift;
 
   // Synchronizes profile title when user edits person name
   const handlePersonNameChange = (val: string) => {
@@ -494,6 +508,25 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
       alert('الگو باید حداقل دارای یک روز یا گام کاری باشد.');
       return;
     }
+    const patternChanged = initialProfile && (
+      initialProfile.startYear !== startYear || initialProfile.startMonth !== startMonth ||
+      initialProfile.startDay !== startDay || JSON.stringify(initialProfile.patternSteps) !== JSON.stringify(steps)
+    );
+    const effectiveDate = { year: effectiveYear, month: effectiveMonth, day: effectiveDay };
+    const effectiveValue = effectiveYear * 10000 + effectiveMonth * 100 + effectiveDay;
+    if (patternChanged) {
+      if (!Number.isInteger(effectiveYear) || effectiveYear < 1300 || effectiveYear > 1499 ||
+          !Number.isInteger(effectiveMonth) || effectiveMonth < 1 || effectiveMonth > 12 ||
+          !Number.isInteger(effectiveDay) || effectiveDay < 1 || effectiveDay > getDaysInJalaliMonth(effectiveYear, effectiveMonth)) {
+        alert('تاریخ اجرای تغییر الگو را به صورت تاریخ شمسی معتبر وارد کنید.');
+        return;
+      }
+      const last = initialProfile.patternHistory?.filter(version => version.effectiveDate).at(-1)?.effectiveDate;
+      if (last && effectiveValue < last.year * 10000 + last.month * 100 + last.day) {
+        alert('تاریخ اجرای تغییر باید پس از آخرین تغییر ثبت‌شده باشد.');
+        return;
+      }
+    }
 
     // Automatically check if pattern is unique and add it to quick presets list
     if (saveAsQuickPreset) {
@@ -507,7 +540,20 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
       finalProfileName = finalProfileName.replaceAll(initialProfile.personName, finalPersonName);
     }
 
+    const previousVersions = initialProfile?.patternHistory?.length ? initialProfile.patternHistory : initialProfile ? [{
+      effectiveDate: null,
+      startYear: initialProfile.startYear,
+      startMonth: initialProfile.startMonth,
+      startDay: initialProfile.startDay,
+      patternSteps: initialProfile.patternSteps,
+    }] : [];
+    const patternHistory = patternChanged
+      ? [...previousVersions.filter(version => !version.effectiveDate ||
+          version.effectiveDate.year * 10000 + version.effectiveDate.month * 100 + version.effectiveDate.day !== effectiveValue),
+        { effectiveDate, startYear, startMonth, startDay, patternSteps: steps }]
+      : initialProfile?.patternHistory;
     const savedProfile: ShiftProfile = {
+      ...initialProfile,
       id: initialProfile?.id || `profile-${Date.now()}`,
       name: finalProfileName,
       personName: finalPersonName,
@@ -518,6 +564,7 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
       startMonth,
       startDay,
       patternSteps: steps,
+      patternHistory,
       updatedAt: new Date().toISOString(),
     };
 
@@ -863,7 +910,7 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
                     تاریخ آغاز چرخه و تکرار الگو در تقویم:
                   </span>
                   <span className="text-[11px] text-amber-800 dark:text-amber-300 font-medium">
-                    چرخه کاری دقیقاً از این روز شروع شده و در تقویم به صورت خودکار تکرار می‌شود.
+                    روز انتخاب‌شده برابر با روز اول الگو است؛ برای درست شدن نوبت امروز، تاریخی را انتخاب کنید که روز اول این چرخه بوده است.
                   </span>
                 </div>
               </div>
@@ -877,6 +924,42 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
                 <span>{showDatePicker ? 'بستن تقویم ماهانه' : '📅 تقویم گرافیکی ماهانه'}</span>
               </button>
             </div>
+
+            {steps.length > 0 && previewShiftToday && (
+              <div className="rounded-xl bg-white dark:bg-slate-900 p-3 border border-amber-200 dark:border-amber-800">
+                <label htmlFor="today-cycle-day" className="block text-xs font-black text-slate-800 dark:text-slate-100">امروز کدام روز الگو است؟</label>
+                <p className="mt-1 mb-2 text-[11px] text-slate-500 dark:text-slate-400">با انتخاب روز چرخه، تاریخ مبنا به‌صورت خودکار تنظیم می‌شود.</p>
+                <select
+                  id="today-cycle-day"
+                  value={previewShiftToday.dayIndexInStep}
+                  onChange={(event) => {
+                    const start = getCycleStartForDay(today, Number(event.target.value));
+                    setStartYear(start.year);
+                    setStartMonth(start.month);
+                    setStartDay(start.day);
+                    setCalNavYear(start.year);
+                    setCalNavMonth(start.month);
+                  }}
+                  className="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-white"
+                >
+                  {flattenPatternSteps(steps).map((step, index) => (
+                    <option key={index} value={index}>روز {toPersianDigits(index + 1)} چرخه: {step.title}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {initialProfile && (
+              <div className="space-y-2 text-xs font-bold text-amber-900 dark:text-amber-200">
+                <p>تغییر الگو از تاریخ زیر اعمال می‌شود و سابقه پیش از آن حفظ خواهد شد. بیدارباش‌های آینده بر اساس الگوی جدید تنظیم می‌شوند.</p>
+                <div className="grid grid-cols-3 gap-2">
+                  <label>روز<input type="number" min="1" max="31" value={effectiveDay} onChange={event => setEffectiveDay(Number(event.target.value))} className="block w-full rounded-lg border p-2 text-slate-900" /></label>
+                  <label>ماه<input type="number" min="1" max="12" value={effectiveMonth} onChange={event => setEffectiveMonth(Number(event.target.value))} className="block w-full rounded-lg border p-2 text-slate-900" /></label>
+                  <label>سال شمسی<input type="number" min="1300" max="1499" value={effectiveYear} onChange={event => setEffectiveYear(Number(event.target.value))} className="block w-full rounded-lg border p-2 text-slate-900" /></label>
+                </div>
+                <p>پیش‌نمایش زیر الگوی ویرایش‌شده را بدون در نظر گرفتن تاریخ اجرای تغییر نشان می‌دهد.</p>
+              </div>
+            )}
 
             {/* Direct Select Inputs for Day, Month, Year */}
             <div className="grid grid-cols-3 gap-2.5 bg-white dark:bg-slate-900 p-3 rounded-2xl border border-amber-200 dark:border-amber-800/80 shadow-xs">
@@ -999,13 +1082,29 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
                   <span className="text-[11px] text-slate-500 dark:text-slate-400">نوبت امروز با این شروع:</span>
                   <span
                     className="px-2 py-0.5 rounded-lg text-white font-black text-[11px]"
-                    style={{ backgroundColor: previewShiftToday.color || '#10b981' }}
+                    style={{ backgroundColor: previewShiftToday.displayColor || '#10b981' }}
                   >
                     {previewShiftToday.displayTitle}
                   </span>
                 </div>
               )}
             </div>
+
+            {previewShifts.length > 0 && (
+              <div className="rounded-xl border border-amber-200 dark:border-amber-800 bg-white dark:bg-slate-900 p-3">
+                <p className="text-xs font-black text-slate-800 dark:text-slate-100">پیش‌نمایش امروز و ۷ روز آینده</p>
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">نوبت‌ها را با برنامه کاری خود مقایسه کنید. تغییرات موردی مثل مرخصی در این پیش‌نمایش نمایش داده نمی‌شوند.</p>
+                <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {previewShifts.map(({ date, shift }) => (
+                    <div key={`${date.year}-${date.month}-${date.day}`} className="rounded-lg bg-slate-50 dark:bg-slate-800 p-2 text-xs">
+                      <div className="text-slate-500 dark:text-slate-400">{toPersianDigits(date.day)} {MONTH_NAMES_FA[date.month - 1]}</div>
+                      <div className="mt-1 font-bold text-slate-900 dark:text-white">{shift.displayTitle}</div>
+                      {shift.displayTime && <div className="mt-1 text-slate-500 dark:text-slate-400" dir="ltr">{toPersianDigits(shift.displayTime)}</div>}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Interactive Mini Calendar Picker */}
             {showDatePicker && (
@@ -1529,6 +1628,11 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
           </div>
 
           {/* Action buttons */}
+          <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 text-xs text-slate-700 dark:text-slate-200 space-y-1">
+            <p className="font-black">خلاصه پیش از ذخیره</p>
+            <p>فرد: {personName.trim() || 'وارد نشده'} — تاریخ مبنا: {toPersianDigits(startYear)}/{toPersianDigits(startMonth)}/{toPersianDigits(startDay)}</p>
+            <p>{steps.map(step => `${step.title}، ${toPersianDigits(step.durationDays)} روز${step.startTime ? ` (${step.startTime}–${step.endTime})` : ''}`).join(' / ')}</p>
+          </div>
           <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"

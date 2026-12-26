@@ -96,7 +96,16 @@ export interface ShiftProfile {
   startMonth: number;
   startDay: number;
   patternSteps: ShiftPatternStep[];
+  patternHistory?: ShiftPatternVersion[];
   updatedAt: string;
+}
+
+export interface ShiftPatternVersion {
+  effectiveDate: { year: number; month: number; day: number } | null;
+  startYear: number;
+  startMonth: number;
+  startDay: number;
+  patternSteps: ShiftPatternStep[];
 }
 
 export interface DayOverride {

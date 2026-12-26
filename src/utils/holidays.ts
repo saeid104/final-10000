@@ -1,11 +1,12 @@
 /**
  * Official Iranian Calendar Holidays and Commemorative Events
  * گاه‌شماری رسمی، تعطیلات و مناسبت‌های ملی، تاریخی، مذهبی و باستانی ایران
- * استخراج‌شده بر اساس مصوبات شورای فرهنگ عمومی کشور و مرکز تقویم مؤسسه ژئوفیزیک دانشگاه تهران
+ * داده‌های ثبت‌شده در برنامه؛ نیازمند بررسی دوره‌ای با تقویم رسمی
  * شامل سال‌های ۱۴۰۲، ۱۴۰۳، ۱۴۰۴، ۱۴۰۵، ۱۴۰۶، ۱۴۰۷، ۱۴۰۸، ۱۴۰۹ و ۱۴۱۰
  */
 
 import { isJalaliLeapYear, getTodayJalali, gregorianToJalali } from './jalali';
+import { getCalendarYearUpdate } from './calendarUpdates';
 
 export interface CalendarEvent {
   year?: number; // If undefined, applies to all solar years
@@ -150,7 +151,7 @@ export const SOLAR_FIXED_EVENTS: CalendarEvent[] = [
   { month: 12, day: 29, title: 'روز ملی شدن صنعت نفت ایران', isHoliday: true, category: 'national' },
 ];
 
-// ۲. تعطیلات رسمی و مناسبت‌های متغیر قمری ایران (تنظیم‌شده دقیق بر اساس مصوبات مرکز تقویم مؤسسه ژئوفیزیک دانشگاه تهران)
+// ۲. مناسبت‌های متغیر قمری ایران بر اساس سال شمسی
 export const LUNAR_HOLIDAYS_BY_YEAR: Record<number, CalendarEvent[]> = {
   // سال ۱۴۰۲ هجری شمسی
   1402: [
@@ -250,7 +251,7 @@ export const LUNAR_HOLIDAYS_BY_YEAR: Record<number, CalendarEvent[]> = {
     { year: 1405, month: 1, day: 2, title: 'تعطیل به مناسبت عید سعید فطر (۲ شوال)', isHoliday: true, category: 'religious' },
     { year: 1405, month: 1, day: 25, title: 'شهادت حضرت امام جعفر صادق (ع) (۲۵ شوال)', isHoliday: true, category: 'religious' },
     { year: 1405, month: 1, day: 30, title: 'ولادت حضرت معصومه (س) و روز دختر (۱ ذی‌القعده)', isHoliday: false, category: 'religious' },
-    { year: 1405, month: 2, day: 10, title: 'ولادت حضرت امام رضا (ع) (۱۱ ذی‌القعده)', isHoliday: false, category: 'religious' },
+    { year: 1405, month: 2, day: 9, title: 'ولادت حضرت امام رضا (ع) (۱۱ ذی‌القعده)', isHoliday: false, category: 'religious' },
     { year: 1405, month: 3, day: 6, title: 'عید سعید قربان (۱۰ ذی‌الحجه)', isHoliday: true, category: 'religious' },
     { year: 1405, month: 3, day: 14, title: 'عید سعید غدیر خم (۱۸ ذی‌الحجه)', isHoliday: true, category: 'religious' },
     { year: 1405, month: 4, day: 3, title: 'تاسوعای حسینی (۹ محرم)', isHoliday: true, category: 'religious' },
@@ -260,7 +261,7 @@ export const LUNAR_HOLIDAYS_BY_YEAR: Record<number, CalendarEvent[]> = {
     { year: 1405, month: 5, day: 22, title: 'شهادت حضرت امام رضا (ع) (آخر صفر)', isHoliday: true, category: 'religious' },
     { year: 1405, month: 5, day: 30, title: 'شهادت حضرت امام حسن عسکری (ع) (۸ ربیع‌الاول)', isHoliday: true, category: 'religious' },
     { year: 1405, month: 6, day: 8, title: 'ولادت حضرت رسول اکرم (ص) و امام جعفر صادق (ع) (۱۷ ربیع‌الاول)', isHoliday: true, category: 'religious' },
-    { year: 1405, month: 7, day: 26, title: 'ولادت حضرت زینب (س) و روز پرستار (۵ جمادی‌الاول)', isHoliday: false, category: 'religious' },
+    { year: 1405, month: 7, day: 24, title: 'ولادت حضرت زینب (س) و روز پرستار (۵ جمادی‌الاول)', isHoliday: false, category: 'religious' },
     { year: 1405, month: 8, day: 22, title: 'شهادت حضرت فاطمه زهرا (س) (۳ جمادی‌الثانی)', isHoliday: true, category: 'religious' },
     { year: 1405, month: 9, day: 9, title: 'ولادت حضرت فاطمه زهرا (س) و روز زن و مادر (۲۰ جمادی‌الثانی)', isHoliday: false, category: 'religious' },
     { year: 1405, month: 10, day: 2, title: 'ولادت حضرت امام علی (ع) و روز پدر (۱۳ رجب)', isHoliday: true, category: 'religious' },
@@ -269,9 +270,10 @@ export const LUNAR_HOLIDAYS_BY_YEAR: Record<number, CalendarEvent[]> = {
     { year: 1405, month: 10, day: 23, title: 'ولادت حضرت ابوالفضل (ع) و روز جانباز (۴ شعبان)', isHoliday: false, category: 'religious' },
     { year: 1405, month: 10, day: 30, title: 'ولادت حضرت علی‌اکبر (ع) و روز جوان (۱۱ شعبان)', isHoliday: false, category: 'religious' },
     { year: 1405, month: 11, day: 4, title: 'ولادت حضرت قائم (عج) و جشن نیمه شعبان (۱۵ شعبان)', isHoliday: true, category: 'religious' },
-    { year: 1405, month: 12, day: 7, title: 'شب قدر (نوزدهم ماه مبارک رمضان)', isHoliday: false, category: 'religious' },
+    { year: 1405, month: 12, day: 6, title: 'شب قدر (شب نوزدهم ماه مبارک رمضان)', isHoliday: false, category: 'religious' },
+    { year: 1405, month: 12, day: 8, title: 'شب قدر (شب بیست و یکم ماه مبارک رمضان)', isHoliday: false, category: 'religious' },
     { year: 1405, month: 12, day: 9, title: 'شهادت حضرت علی (ع) (۲۱ رمضان)', isHoliday: true, category: 'religious' },
-    { year: 1405, month: 12, day: 11, title: 'شب قدر (بیست و سوم ماه مبارک رمضان)', isHoliday: false, category: 'religious' },
+    { year: 1405, month: 12, day: 10, title: 'شب قدر (شب بیست و سوم ماه مبارک رمضان)', isHoliday: false, category: 'religious' },
     { year: 1405, month: 12, day: 19, title: 'عید سعید فطر (۱ شوال)', isHoliday: true, category: 'religious' },
     { year: 1405, month: 12, day: 20, title: 'تعطیل به مناسبت عید سعید فطر (۲ شوال)', isHoliday: true, category: 'religious' },
   ],
@@ -283,25 +285,26 @@ export const LUNAR_HOLIDAYS_BY_YEAR: Record<number, CalendarEvent[]> = {
     { year: 1406, month: 1, day: 29, title: 'ولادت حضرت امام رضا (ع) (۱۱ ذی‌القعده)', isHoliday: false, category: 'religious' },
     { year: 1406, month: 2, day: 27, title: 'عید سعید قربان (۱۰ ذی‌الحجه)', isHoliday: true, category: 'religious' },
     { year: 1406, month: 3, day: 4, title: 'عید سعید غدیر خم (۱۸ ذی‌الحجه)', isHoliday: true, category: 'religious' },
-    { year: 1406, month: 3, day: 25, title: 'تاسوعای حسینی (۹ محرم)', isHoliday: true, category: 'religious' },
-    { year: 1406, month: 3, day: 26, title: 'عاشورای حسینی (۱۰ محرم)', isHoliday: true, category: 'religious' },
+    { year: 1406, month: 3, day: 24, title: 'تاسوعای حسینی (۹ محرم)', isHoliday: true, category: 'religious' },
+    { year: 1406, month: 3, day: 25, title: 'عاشورای حسینی (۱۰ محرم)', isHoliday: true, category: 'religious' },
     { year: 1406, month: 5, day: 3, title: 'اربعین حسینی (۲۰ صفر)', isHoliday: true, category: 'religious' },
     { year: 1406, month: 5, day: 11, title: 'رحلت حضرت رسول اکرم (ص) و شهادت امام حسن مجتبی (ع) (۲۸ صفر)', isHoliday: true, category: 'religious' },
     { year: 1406, month: 5, day: 12, title: 'شهادت حضرت امام رضا (ع) (آخر صفر)', isHoliday: true, category: 'religious' },
     { year: 1406, month: 5, day: 20, title: 'شهادت حضرت امام حسن عسکری (ع) (۸ ربیع‌الاول)', isHoliday: true, category: 'religious' },
     { year: 1406, month: 5, day: 29, title: 'ولادت حضرت رسول اکرم (ص) و امام جعفر صادق (ع) (۱۷ ربیع‌الاول)', isHoliday: true, category: 'religious' },
-    { year: 1406, month: 7, day: 15, title: 'ولادت حضرت زینب (س) و روز پرستار (۵ جمادی‌الاول)', isHoliday: false, category: 'religious' },
-    { year: 1406, month: 8, day: 12, title: 'شهادت حضرت فاطمه زهرا (س) (۳ جمادی‌الثانی)', isHoliday: true, category: 'religious' },
-    { year: 1406, month: 8, day: 29, title: 'ولادت حضرت فاطمه زهرا (س) و روز زن و مادر (۲۰ جمادی‌الثانی)', isHoliday: false, category: 'religious' },
-    { year: 1406, month: 9, day: 22, title: 'ولادت حضرت امام علی (ع) و روز پدر (۱۳ رجب)', isHoliday: true, category: 'religious' },
+    { year: 1406, month: 7, day: 14, title: 'ولادت حضرت زینب (س) و روز پرستار (۵ جمادی‌الاول)', isHoliday: false, category: 'religious' },
+    { year: 1406, month: 8, day: 11, title: 'شهادت حضرت فاطمه زهرا (س) (۳ جمادی‌الثانی)', isHoliday: true, category: 'religious' },
+    { year: 1406, month: 8, day: 28, title: 'ولادت حضرت فاطمه زهرا (س) و روز زن و مادر (۲۰ جمادی‌الثانی)', isHoliday: false, category: 'religious' },
+    { year: 1406, month: 9, day: 21, title: 'ولادت حضرت امام علی (ع) و روز پدر (۱۳ رجب)', isHoliday: true, category: 'religious' },
     { year: 1406, month: 10, day: 5, title: 'مبعث حضرت رسول اکرم (ص) (۲۷ رجب)', isHoliday: true, category: 'religious' },
     { year: 1406, month: 10, day: 11, title: 'ولادت امام حسین (ع) و روز پاسدار (۳ شعبان)', isHoliday: false, category: 'religious' },
     { year: 1406, month: 10, day: 12, title: 'ولادت حضرت ابوالفضل (ع) و روز جانباز (۴ شعبان)', isHoliday: false, category: 'religious' },
     { year: 1406, month: 10, day: 19, title: 'ولادت حضرت علی‌اکبر (ع) و روز جوان (۱۱ شعبان)', isHoliday: false, category: 'religious' },
     { year: 1406, month: 10, day: 23, title: 'ولادت حضرت قائم (عج) و جشن نیمه شعبان (۱۵ شعبان)', isHoliday: true, category: 'religious' },
-    { year: 1406, month: 11, day: 27, title: 'شب قدر (نوزدهم ماه مبارک رمضان)', isHoliday: false, category: 'religious' },
-    { year: 1406, month: 11, day: 29, title: 'شهادت حضرت علی (ع) (۲۱ رمضان)', isHoliday: true, category: 'religious' },
-    { year: 1406, month: 12, day: 1, title: 'شب قدر (بیست و سوم ماه مبارک رمضان)', isHoliday: false, category: 'religious' },
+    { year: 1406, month: 11, day: 25, title: 'شب قدر (شب نوزدهم ماه مبارک رمضان)', isHoliday: false, category: 'religious' },
+    { year: 1406, month: 11, day: 27, title: 'شب قدر (شب بیست و یکم ماه مبارک رمضان)', isHoliday: false, category: 'religious' },
+    { year: 1406, month: 11, day: 28, title: 'شهادت حضرت علی (ع) (۲۱ رمضان)', isHoliday: true, category: 'religious' },
+    { year: 1406, month: 11, day: 29, title: 'شب قدر (شب بیست و سوم ماه مبارک رمضان)', isHoliday: false, category: 'religious' },
     { year: 1406, month: 12, day: 8, title: 'عید سعید فطر (۱ شوال)', isHoliday: true, category: 'religious' },
     { year: 1406, month: 12, day: 9, title: 'تعطیل به مناسبت عید سعید فطر (۲ شوال)', isHoliday: true, category: 'religious' },
   ],
@@ -480,10 +483,12 @@ const LUNAR_RELIGIOUS_TEMPLATE = [
 
 /**
  * Returns lunar events for any year:
- * 1. From pre-calculated official tables (1403 to 1410)
- * 2. Or dynamically computed via astronomical Islamic lunar calendar for future/past years.
+ * 1. From bundled tables when available.
+ * 2. Otherwise calculated approximately; official dates can differ.
  */
 export function getLunarEventsForYear(targetYear: number): CalendarEvent[] {
+  const updated = getCalendarYearUpdate(targetYear);
+  if (updated) return updated.events.map(event => ({ ...event, year: targetYear, category: 'religious' }));
   if (LUNAR_HOLIDAYS_BY_YEAR[targetYear]) {
     return LUNAR_HOLIDAYS_BY_YEAR[targetYear];
   }
@@ -514,7 +519,6 @@ export function getLunarEventsForYear(targetYear: number): CalendarEvent[] {
 /**
  * Returns all holidays and events for a given Jalali month and year.
  * Handles solar fixed events, year-specific lunar holidays/occasions, and leap year 30 Esfand.
- * Fully synchronized with official Iranian calendar (time.ir / Institute of Geophysics, University of Tehran).
  */
 export function getEventsForMonth(month: number, year?: number): CalendarEvent[] {
   const targetYear = year ?? getTodayJalali().year;
@@ -590,7 +594,6 @@ export function getEventsForMonth(month: number, year?: number): CalendarEvent[]
 /**
  * Checks if a specific Jalali day is an official Iranian public holiday.
  * Returns the CalendarEvent if holiday, undefined otherwise.
- * Perfectly synchronized with time.ir and handles simultaneous solar & lunar holidays.
  */
 export function getHolidayForDay(
   month: number,
@@ -599,20 +602,7 @@ export function getHolidayForDay(
 ): CalendarEvent | undefined {
   const targetYear = year ?? getTodayJalali().year;
 
-  // Handle Esfand 30 specifically: only a holiday if the year is leap!
-  if (month === 12 && day === 30) {
-    if (isJalaliLeapYear(targetYear)) {
-      return {
-        year: targetYear,
-        month: 12,
-        day: 30,
-        title: 'آخرین روز سال (تعطیل رسمی کبیسه)',
-        isHoliday: true,
-        category: 'national',
-      };
-    }
-    return undefined; // In non-leap years, Esfand has 29 days; 30th does not exist.
-  }
+  if (month === 12 && day === 30 && !isJalaliLeapYear(targetYear)) return undefined;
 
   // Get month events with unified solar and lunar resolution
   const monthEvents = getEventsForMonth(month, targetYear);

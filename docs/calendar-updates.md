@@ -1,0 +1,7 @@
+# Calendar updates
+
+The app checks `public/calendar-updates.json` in this repository at startup and when connectivity returns. It keeps the last valid downloaded version for offline use. The file initially contains no verified years; the app falls back to its bundled data and tells the user that those dates need checking.
+
+After comparing a full year's lunar events with the Iranian official calendar, add it under `years` using its four-digit Jalali year as the key. Provide an HTTPS source URL, the Gregorian review date as `YYYY-MM-DD`, and the complete `events` array. Each event requires numeric `month` and `day`, a `title`, and a boolean `isHoliday`. Increase `version` for every published update. Keep previously verified years in the file unless deliberately withdrawing them. This process needs a maintainer to verify and publish data; it does not retrieve official announcements automatically.
+
+For the bundled 1405 dates, the holiday regression test was compared with an extracted copy of the official calendar at `https://github.com/saeedt20/Roozlet/blob/main/docs/sources/1405-extracted-rows.json`. For 1406, the test uses a transcription that identifies the edited University of Tehran calendar as its source: `https://github.com/shadowrunner12/NuraCalender/blob/main/app/src/main/assets/occasions/1406.json`. Other published calendars differ on some lunar dates, so these dates must be checked against the original official edition and later announcements before treating them as final. The tests cover holiday dates, not every occasion or special closure.

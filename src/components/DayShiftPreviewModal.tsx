@@ -19,7 +19,7 @@ import {
   getWeekdayIndex,
 } from '../utils/jalali';
 import { getHolidayForDay, getEventForDay } from '../utils/holidays';
-import { resolveShiftForDate, getPatternSummaryLabel } from '../utils/patternEngine';
+import { resolveShiftForDate, getPatternForDate, getPatternSummaryLabel } from '../utils/patternEngine';
 import { useModalBackButton } from '../utils/backButtonManager';
 
 interface DayShiftPreviewModalProps {
@@ -72,7 +72,7 @@ export const DayShiftPreviewModal: React.FC<DayShiftPreviewModalProps> = ({
 
   // Resolved shift for active profile
   const resolved = resolveShiftForDate(activeProfile, targetDate, dayOverrides);
-  const patternSummary = getPatternSummaryLabel(activeProfile?.patternSteps);
+  const patternSummary = getPatternSummaryLabel(getPatternForDate(activeProfile, targetDate).patternSteps);
   const hasOverride = !!resolved.override;
 
   // Other colleagues / shift pairs

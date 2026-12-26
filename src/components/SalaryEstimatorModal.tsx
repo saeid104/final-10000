@@ -50,6 +50,7 @@ export interface CustomSalaryItem {
 
 interface SalaryEstimatorModalProps {
   isOpen: boolean;
+  calendarUpdate?: number;
   onClose: () => void;
   initialOvertimeHours?: number;
   initialMonth?: number;
@@ -226,6 +227,7 @@ export function parseFlexibleNumber(value: string | number | undefined | null): 
 
 export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
   isOpen,
+  calendarUpdate = 0,
   onClose,
   initialOvertimeHours = 0,
   initialMonth,
@@ -273,7 +275,7 @@ export const SalaryEstimatorModal: React.FC<SalaryEstimatorModalProps> = ({
 
   const calendarMonthlyStats = useMemo(
     () => getSalaryCalendarStats(year, month, currentProfile, dayOverrides),
-    [year, month, currentProfile, dayOverrides]
+    [year, month, currentProfile, dayOverrides, calendarUpdate]
   );
   // وضعیت تب فعال: 'calculator' (ماشین‌حساب و شخصی‌سازی) یا 'payslip' (فیش ۳ ستونه رسمی)
   const [activeViewTab, setActiveViewTab] = useState<'calculator' | 'payslip'>('calculator');

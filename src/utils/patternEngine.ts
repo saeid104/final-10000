@@ -2,6 +2,7 @@ import { ShiftPatternStep, ShiftProfile, DayOverride } from '../types';
 import {
   JalaliDateObj,
   jalaliToGregorian,
+  gregorianToJalali,
   getDaysInJalaliMonth,
   toPersianDigits,
 } from './jalali';
@@ -722,6 +723,26 @@ export function flattenPatternSteps(steps?: ShiftPatternStep[]): ShiftPatternSte
   return flattened;
 }
 
+export function getCycleStartForDay(date: JalaliDateObj, cycleDayIndex: number): JalaliDateObj {
+  const start = jalaliToGregorian(date.year, date.month, date.day);
+  start.setDate(start.getDate() - cycleDayIndex);
+  return gregorianToJalali(start.getFullYear(), start.getMonth() + 1, start.getDate());
+}
+
+export function getPatternForDate(profile: ShiftProfile, date: JalaliDateObj) {
+  const dateValue = (value: JalaliDateObj) => value.year * 10000 + value.month * 100 + value.day;
+  const targetValue = dateValue(date);
+  const versions = Array.isArray(profile.patternHistory) ? profile.patternHistory : [];
+  let selectedVersion = versions.find(version => version.effectiveDate === null);
+  for (const version of versions) {
+    if (version.effectiveDate && dateValue(version.effectiveDate) <= targetValue &&
+        (!selectedVersion?.effectiveDate || dateValue(version.effectiveDate) > dateValue(selectedVersion.effectiveDate))) {
+      selectedVersion = version;
+    }
+  }
+  return selectedVersion || profile;
+}
+
 /**
  * Resolves the exact shift for a profile on a target Jalali date
  */
@@ -757,13 +778,13 @@ export function resolveShiftForDate(
     };
   }
 
-  const startY = Number(profile?.startYear) || 1404;
-  const startM = Number(profile?.startMonth) || 1;
-  const startD = Number(profile?.startDay) || 1;
-
-  const targetY = Number(targetDate?.year) || startY;
+  const targetY = Number(targetDate?.year) || Number(profile.startYear) || 1404;
   const targetM = Number(targetDate?.month) || 1;
   const targetD = Number(targetDate?.day) || 1;
+  const pattern = getPatternForDate(profile, { year: targetY, month: targetM, day: targetD });
+  const startY = Number(pattern.startYear) || 1404;
+  const startM = Number(pattern.startMonth) || 1;
+  const startD = Number(pattern.startDay) || 1;
 
   const gStart = jalaliToGregorian(startY, startM, startD);
   const gTarget = jalaliToGregorian(targetY, targetM, targetD);
@@ -773,7 +794,7 @@ export function resolveShiftForDate(
   const gTargetUtc = Date.UTC(gTarget.getFullYear(), gTarget.getMonth(), gTarget.getDate());
   const daysDiff = Math.round((gTargetUtc - gStartUtc) / (1000 * 60 * 60 * 24));
 
-  const flatSteps = flattenPatternSteps(profile?.patternSteps);
+  const flatSteps = flattenPatternSteps(pattern.patternSteps);
   const cycleLength = flatSteps.length || 1;
 
   // Normalized modulo supporting past and future dates
@@ -788,7 +809,7 @@ export function resolveShiftForDate(
     endTime: '19:00',
     color: '#10b981',
   };
-  const baseStep = flatSteps[normalizedIdx] || (Array.isArray(profile?.patternSteps) && profile.patternSteps[0]) || fallbackStep;
+  const baseStep = flatSteps[normalizedIdx] || (Array.isArray(pattern.patternSteps) && pattern.patternSteps[0]) || fallbackStep;
 
   // Find any specific DayOverride
   const override = overrides.find(

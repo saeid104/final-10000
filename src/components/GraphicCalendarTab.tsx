@@ -6,6 +6,7 @@ import {
   Users,
   Settings,
   Edit2,
+  Copy,
   Trash2,
   CalendarCheck2,
   Sparkles,
@@ -41,8 +42,10 @@ import {
   nextJalaliDate,
 } from '../utils/jalali';
 import { getHolidayForDay, getEventForDay, getEventsForMonth } from '../utils/holidays';
+import { getCalendarYearUpdate } from '../utils/calendarUpdates';
 import {
   resolveShiftForDate,
+  getPatternForDate,
   getPatternSummaryLabel,
   calculateProfileMonthStats,
 } from '../utils/patternEngine';
@@ -160,6 +163,38 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
   // Modals state
   const [isPatternModalOpen, setIsPatternModalOpen] = useState(false);
   const [editingProfile, setEditingProfile] = useState<ShiftProfile | null>(null);
+  const copyProfile = (profile: ShiftProfile) => {
+    const name = window.prompt('نام فرد جدید را وارد کنید:', '');
+    if (name === null) return;
+    if (!name.trim()) {
+      window.alert('نام فرد جدید را وارد کنید.');
+      return;
+    }
+    const pattern = getPatternForDate(profile, today);
+    onSaveProfile({
+      ...profile,
+      id: `profile-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+      personName: name.trim(),
+      name: `شیفت ${name.trim()}`,
+      isSelf: false,
+      patternHistory: undefined,
+      startYear: pattern.startYear,
+      startMonth: pattern.startMonth,
+      startDay: pattern.startDay,
+      patternSteps: pattern.patternSteps.map(step => ({ ...step })),
+      updatedAt: new Date().toISOString(),
+    });
+  };
+  const confirmProfileDeletion = (profile: ShiftProfile) => {
+    const owned = dayOverrides.filter(item => item.profileId === profile.id).length;
+    const linked = dayOverrides.filter(item => item.profileId !== profile.id &&
+      (item.swapPartnerProfileId === profile.id || item.substituteProfileId === profile.id || item.substituteForProfileId === profile.id)).length;
+    if (owned || linked) {
+      window.alert(`برای «${profile.personName || profile.name}» ${toPersianDigits(owned)} تغییر روز و ${toPersianDigits(linked)} ارتباط با افراد دیگر ثبت شده است. ابتدا تغییرات و ارتباط‌های مربوط را بررسی و حذف کنید؛ سپس دوباره برای حذف فرد اقدام کنید.`);
+      return;
+    }
+    if (window.confirm(`فرد «${profile.personName || profile.name}» و سابقه الگوهای او حذف می‌شود. در صورت انتخاب بودن این فرد، فرد دیگری فعال می‌شود و بیدارباش‌ها بر اساس فرد فعال تنظیم می‌شوند. ادامه می‌دهید؟`)) onDeleteProfile(profile.id);
+  };
   const [selectedDayDetails, setSelectedDayDetails] = useState<{
     day: number;
     month: number;
@@ -433,7 +468,7 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 pt-1">
             {profiles.map((p) => {
               const isSelected = p.id === activeProfile.id;
-              const patternSummary = getPatternSummaryLabel(p.patternSteps);
+              const patternSummary = getPatternSummaryLabel(getPatternForDate(p, today).patternSteps);
               const pOverridesCount = dayOverrides.filter((o) => o.profileId === p.id).length;
               return (
                 <div
@@ -472,6 +507,7 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0">
+                    <button type="button" onClick={(event) => { event.stopPropagation(); copyProfile(p); }} className="p-1.5 rounded-lg hover:bg-white/20 transition" title="کپی الگو برای فرد جدید" aria-label={`کپی الگوی ${p.personName || p.name}`}><Copy className="w-3.5 h-3.5" /></button>
                     {pOverridesCount > 0 && (
                       <span className={`text-[10px] px-2 py-0.5 rounded-lg font-bold font-mono ${
                         isSelected
@@ -500,9 +536,7 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
-                          if (window.confirm(`آیا از حذف الگوی شیفت «${p.personName || p.name}» اطمینان دارید؟`)) {
-                            onDeleteProfile(p.id);
-                          }
+                          confirmProfileDeletion(p);
                         }}
                         className={`p-1.5 rounded-lg hover:bg-rose-500/20 text-rose-300 transition cursor-pointer ${
                           isSelected ? 'text-rose-200' : 'text-slate-400 hover:text-rose-500'
@@ -522,7 +556,7 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
           <div className="flex items-center gap-2 overflow-x-auto pb-1">
             {profiles.map((p) => {
               const isSelected = p.id === activeProfile.id;
-              const patternSummary = getPatternSummaryLabel(p.patternSteps);
+              const patternSummary = getPatternSummaryLabel(getPatternForDate(p, today).patternSteps);
               return (
                 <div
                   key={p.id}
@@ -557,6 +591,7 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
                   </button>
 
                   <div className="flex items-center gap-0.5 mr-1 border-r border-slate-200 dark:border-slate-700/60 pr-1">
+                    <button type="button" onClick={(event) => { event.stopPropagation(); copyProfile(p); }} className="p-1 rounded-lg hover:bg-white/20 transition" title="کپی الگو برای فرد جدید" aria-label={`کپی الگوی ${p.personName || p.name}`}><Copy className="w-3 h-3" /></button>
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
@@ -575,9 +610,7 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
-                          if (window.confirm(`آیا از حذف الگوی شیفت «${p.personName || p.name}» اطمینان دارید؟`)) {
-                            onDeleteProfile(p.id);
-                          }
+                          confirmProfileDeletion(p);
                         }}
                         className={`p-1 rounded-lg hover:bg-rose-500/20 text-rose-300 transition cursor-pointer ${
                           isSelected ? 'text-rose-200' : 'text-slate-400 hover:text-rose-500'
@@ -952,6 +985,12 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
                   </div>
                 </div>
               </div>
+
+              <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                {getCalendarYearUpdate(currentYear)
+                  ? `مناسبت‌های قمری از آخرین داده دریافت‌شده نمایش داده می‌شوند؛ تاریخ بررسی: ${getCalendarYearUpdate(currentYear)?.reviewedAt}. تعطیلی‌های اعلام‌شده بعدی را نیز بررسی کنید.`
+                  : 'برای این سال هنوز اطلاعات قمری بررسی‌شده دریافت نشده است؛ مناسبت‌ها و تعطیلی‌ها را با تقویم رسمی بررسی کنید.'}
+              </p>
 
               {/* Grid Layout - No cramped max-h-28 box, standard readable layout for mobile and desktop */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 pt-1">

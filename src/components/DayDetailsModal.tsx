@@ -35,6 +35,7 @@ import {
 import { getHolidayForDay, getEventForDay } from '../utils/holidays';
 import {
   resolveShiftForDate,
+  getPatternForDate,
   arePatternsEqual,
   getPatternSummaryLabel,
 } from '../utils/patternEngine';
@@ -295,12 +296,14 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
   };
 
   // Other colleagues split into same-pattern and different-pattern
-  const targetPatternLabel = getPatternSummaryLabel(targetProfile.patternSteps);
+  const date = { year, month, day };
+  const targetPattern = getPatternForDate(targetProfile, date).patternSteps;
+  const targetPatternLabel = getPatternSummaryLabel(targetPattern);
   const samePatternColleagues = allProfiles.filter(
-    (p) => p.id !== targetProfile.id && arePatternsEqual(p.patternSteps, targetProfile.patternSteps)
+    (p) => p.id !== targetProfile.id && arePatternsEqual(getPatternForDate(p, date).patternSteps, targetPattern)
   );
   const differentPatternColleagues = allProfiles.filter(
-    (p) => p.id !== targetProfile.id && !arePatternsEqual(p.patternSteps, targetProfile.patternSteps)
+    (p) => p.id !== targetProfile.id && !arePatternsEqual(getPatternForDate(p, date).patternSteps, targetPattern)
   );
 
   // --- SAVE LEAVE HANDLER ---

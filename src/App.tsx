@@ -74,6 +74,7 @@ import { Capacitor } from '@capacitor/core';
 import { nativeShiftAlarm } from './utils/nativeShiftAlarm';
 import { planUpcomingShiftAlarms } from './utils/shiftAlarmPlan';
 import shiftyarAppIcon from './assets/images/app_icon_shiftyar_1789814532044.jpg';
+import { refreshCalendarUpdates } from './utils/calendarUpdates';
 
 const STORAGE_SHIFTS_KEY = 'shiftyar_shifts_v1';
 const STORAGE_SETTINGS_KEY = 'shiftyar_settings_v1';
@@ -83,6 +84,14 @@ const STORAGE_OVERRIDES_KEY = 'shiftyar_overrides_v1';
 const STORAGE_TRANSIT_EXPENSES_KEY = 'shiftyar_transit_expenses_v1';
 
 export default function App() {
+  const [calendarUpdate, setCalendarUpdate] = useState(0);
+  useEffect(() => {
+    let active = true;
+    const refresh = () => { void refreshCalendarUpdates().then(changed => { if (active && changed) setCalendarUpdate(value => value + 1); }); };
+    refresh();
+    window.addEventListener('online', refresh);
+    return () => { active = false; window.removeEventListener('online', refresh); };
+  }, []);
   const [activeTab, setActiveTab] = useState<
     'graphic_calendar' | 'swaps_leaves' | 'transit' | 'roster' | 'shifts' | 'dashboard' | 'settings'
   >('graphic_calendar');
@@ -366,6 +375,7 @@ export default function App() {
     setProfiles(updated);
     if (activeProfileId === profileId && updated.length > 0) {
       setActiveProfileId(updated[0].id);
+      handleUpdateSettings({ activeProfileId: updated[0].id });
     }
     try {
       localStorage.setItem(STORAGE_PROFILES_KEY, JSON.stringify(updated));
@@ -1346,6 +1356,7 @@ export default function App() {
         {/* Modal: Salary & Shift Estimator (Labor Law) */}
         <SalaryEstimatorModal
           isOpen={isSalaryEstimatorOpen}
+          calendarUpdate={calendarUpdate}
           onClose={() => setIsSalaryEstimatorOpen(false)}
           profiles={profiles}
           activeProfileId={activeProfileId}

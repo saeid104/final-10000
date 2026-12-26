@@ -34,7 +34,7 @@ import { getHolidayForDay } from '../utils/holidays';
 import { DayDetailsModal } from './DayDetailsModal';
 import { LeaveBalanceTracker } from './LeaveBalanceTracker';
 import { SwapsReportModal } from './SwapsReportModal';
-import { getPatternSummaryLabel, arePatternsEqual, resolveShiftForDate } from '../utils/patternEngine';
+import { getPatternForDate, getPatternSummaryLabel, arePatternsEqual, resolveShiftForDate } from '../utils/patternEngine';
 import { resolveSwapPersonName, resolveSubstituteName } from '../utils/profileNameResolver';
 import { findRelatedOverrideIds } from '../utils/overrideIntegrity';
 
@@ -249,7 +249,7 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
                   {activeProfile.personName || activeProfile.name}
                 </span>
                 <span className="text-[10px] px-2 py-0.5 rounded-lg bg-blue-100 dark:bg-blue-950 text-blue-900 dark:text-sky-300 font-bold">
-                  {getPatternSummaryLabel(activeProfile.patternSteps)}
+                  {getPatternSummaryLabel(getPatternForDate(activeProfile, today).patternSteps)}
                 </span>
               </div>
             </div>
@@ -326,7 +326,7 @@ export const SwapsAndLeavesTab: React.FC<SwapsAndLeavesTabProps> = ({
                             <div className="truncate">
                               <div className="truncate">{p.personName || p.name}</div>
                               <div className={`text-[9px] truncate ${isSelected ? 'text-blue-200' : 'text-slate-400'}`}>
-                                {getPatternSummaryLabel(p.patternSteps)}
+                                {getPatternSummaryLabel(getPatternForDate(p, today).patternSteps)}
                               </div>
                             </div>
                           </div>

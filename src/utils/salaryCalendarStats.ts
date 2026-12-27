@@ -47,7 +47,12 @@ export function getSalaryCalendarStats(year: number, month: number, currentProfi
     if (resolved) {
       if (resolved.isLeave) {
         if (dayOv?.leaveType === 'hourly' && resolved.isOff) {
-          totalOffDays += 1;
+          if (dayOv.overtimeHours && dayOv.overtimeHours > 0) {
+            totalWorkDays += 1;
+            if (isFriday) totalFridayWorkDays += 1;
+          } else {
+            totalOffDays += 1;
+          }
         } else if (dayOv?.leaveType === 'hourly') {
           // Hourly leave: person still works the day minus leave hours
           totalWorkDays += 1;

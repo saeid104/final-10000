@@ -229,7 +229,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
 
     setSwapNoteText(currentOverride?.type === 'swap' ? currentOverride.noteText || '' : '');
     setLeaveNoteText(currentOverride?.type === 'leave' ? currentOverride.noteText || '' : '');
-    setOvertimeNoteText(currentOverride?.type === 'overtime' ? currentOverride.noteText || '' : '');
+    setOvertimeNoteText(currentOverride?.type === 'overtime' ? currentOverride.noteText || '' : currentOverride?.overtimeNoteText || '');
     setHourlyWorkNoteText(currentOverride?.type === 'hourly_work' ? currentOverride.noteText || '' : '');
 
     setColleagueSearchFilter('');
@@ -299,6 +299,10 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
   const date = { year, month, day };
   const targetPattern = getPatternForDate(targetProfile, date).patternSteps;
   const targetPatternLabel = getPatternSummaryLabel(targetPattern);
+  const confirmReplacement = (type: DayOverride['type'], compatible = false) => {
+    if (!currentOverride || currentOverride.type === 'note' || currentOverride.type === type || compatible) return true;
+    return window.confirm('برای این روز ثبت دیگری وجود دارد. با ثبت مورد جدید، ثبت قبلی جایگزین می‌شود. ادامه می‌دهید؟');
+  };
   const samePatternColleagues = allProfiles.filter(
     (p) => p.id !== targetProfile.id && arePatternsEqual(getPatternForDate(p, date).patternSteps, targetPattern)
   );
@@ -309,6 +313,9 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
   // --- SAVE LEAVE HANDLER ---
   const handleSaveLeave = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!confirmReplacement('leave', leaveType === 'hourly' && currentOverride?.type === 'overtime')) return;
+    if (leaveType !== 'hourly' && currentOverride?.type === 'leave' && currentOverride.overtimeHours &&
+        !window.confirm('با تغییر نوع مرخصی، اضافه‌کاری این روز حذف می‌شود. ادامه می‌دهید؟')) return;
 
     // Match substitute profile if chosen
     const substituteMatchedProfile = hasSubstitute
@@ -329,6 +336,10 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
       type: 'leave',
       leaveType,
       hourlyLeaveHours: leaveType === 'hourly' ? Number(hourlyLeaveHours) || 2 : undefined,
+      overtimeHours: leaveType === 'hourly' ? currentOverride?.overtimeHours : undefined,
+      overtimeNoteText: leaveType === 'hourly'
+        ? currentOverride?.type === 'overtime' ? currentOverride.noteText : currentOverride?.overtimeNoteText
+        : undefined,
       hasSubstitute,
       substituteName: hasSubstitute
         ? substituteMatchedProfile
@@ -383,6 +394,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
   // --- SAVE SWAP HANDLER ---
   const handleSaveSwap = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!confirmReplacement('swap')) return;
 
     const enteredName = swapPerson.trim();
     if (!enteredName) {
@@ -565,15 +577,20 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
   // --- SAVE OVERTIME HANDLER ---
   const handleSaveOvertime = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!confirmReplacement('overtime', currentOverride?.type === 'leave' && currentOverride.leaveType === 'hourly')) return;
     const newOverride: DayOverride = {
+      ...(currentOverride?.type === 'leave' && currentOverride.leaveType === 'hourly' ? currentOverride : {}),
       id: currentOverride?.id || `override-${targetProfile.id}-${year}-${month}-${day}`,
       profileId: targetProfile.id,
       jalaliYear: year,
       jalaliMonth: month,
       jalaliDay: day,
-      type: 'overtime',
+      type: currentOverride?.type === 'leave' && currentOverride.leaveType === 'hourly' ? 'leave' : 'overtime',
       overtimeHours: Number(overtimeHours) || 4,
-      noteText: overtimeNoteText.trim() || undefined,
+      noteText: currentOverride?.type === 'leave' && currentOverride.leaveType === 'hourly'
+        ? currentOverride.noteText : overtimeNoteText.trim() || undefined,
+      overtimeNoteText: currentOverride?.type === 'leave' && currentOverride.leaveType === 'hourly'
+        ? overtimeNoteText.trim() || undefined : undefined,
       dailyNoteText: dailyNoteText.trim() || currentOverride?.dailyNoteText || undefined,
       createdAt: new Date().toISOString(),
     };
@@ -584,6 +601,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
   // --- SAVE HOURLY WORK HANDLER ---
   const handleSaveHourlyWork = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!confirmReplacement('hourly_work')) return;
     const newOverride: DayOverride = {
       id: currentOverride?.id || `override-${targetProfile.id}-${year}-${month}-${day}`,
       profileId: targetProfile.id,
@@ -604,6 +622,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
   // --- SAVE MISSION HANDLER ---
   const handleSaveMission = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!confirmReplacement('mission')) return;
     const newOverride: DayOverride = {
       id: currentOverride?.id || `override-${targetProfile.id}-${year}-${month}-${day}`,
       profileId: targetProfile.id,
@@ -770,7 +789,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                     {resolved.override.missionDestination ? ` - مقصد: ${resolved.override.missionDestination}` : ''}
                   </div>
                 )}
-                {resolved.override.type === 'overtime' && (
+                {(resolved.override.type === 'overtime' || (resolved.override.type === 'leave' && resolved.override.overtimeHours)) && (
                   <div>⚡ اضافه‌کاری ({resolved.override.overtimeHours || 0} ساعت)</div>
                 )}
                 {resolved.override.type === 'hourly_work' && (
@@ -1412,7 +1431,24 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                   {existingOverride && existingOverride.type === 'leave' ? (
                     <button
                       type="button"
-                      onClick={handleClearOverride}
+                      onClick={() => {
+                        if (existingOverride.overtimeHours) {
+                          onSaveOverride({
+                            ...existingOverride,
+                            type: 'overtime',
+                            noteText: existingOverride.overtimeNoteText,
+                            overtimeNoteText: undefined,
+                            leaveType: undefined,
+                            hourlyLeaveHours: undefined,
+                            hasSubstitute: undefined,
+                            substituteProfileId: undefined,
+                            substituteName: undefined,
+                          });
+                          onClose();
+                        } else {
+                          handleClearOverride();
+                        }
+                      }}
                       className="px-3.5 py-2 bg-rose-100 hover:bg-rose-200 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 rounded-xl text-xs font-bold transition flex items-center gap-1 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -1503,10 +1539,17 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                 </div>
 
                 <div className="flex items-center justify-between pt-1">
-                  {existingOverride && existingOverride.type === 'overtime' ? (
+                  {existingOverride && (existingOverride.type === 'overtime' || (existingOverride.type === 'leave' && existingOverride.overtimeHours)) ? (
                     <button
                       type="button"
-                      onClick={handleClearOverride}
+                      onClick={() => {
+                        if (existingOverride.type === 'leave') {
+                          onSaveOverride({ ...existingOverride, overtimeHours: undefined, overtimeNoteText: undefined });
+                          onClose();
+                        } else {
+                          handleClearOverride();
+                        }
+                      }}
                       className="px-3.5 py-2 bg-rose-100 hover:bg-rose-200 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 rounded-xl text-xs font-bold transition flex items-center gap-1 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />

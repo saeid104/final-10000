@@ -27,6 +27,10 @@ const overtimeOnOff = getSalaryCalendarStats(1405, 1, profile, [overtime]);
 assert.equal(overtimeOnOff.totalWorkDays, 1);
 assert.equal(overtimeOnOff.totalOvertimeHours, 2);
 assert.equal(overtimeOnOff.totalHolidayWorkHours, 0);
+const leaveAndOvertimeOnOff = getSalaryCalendarStats(1405, 1, profile, [{ ...hourlyLeave, overtimeHours: 2 }]);
+assert.equal(leaveAndOvertimeOnOff.totalWorkDays, 1);
+assert.equal(leaveAndOvertimeOnOff.totalOffDays, 30);
+assert.equal(leaveAndOvertimeOnOff.totalOvertimeHours, 2);
 
 assert.equal(getSalaryCalendarStats(1405, 1, null, []).hasCalendarData, false);
 assert.equal(getSalaryCalendarStats(1405, 1, { ...profile, patternSteps: [] }, []).hasCalendarData, false);

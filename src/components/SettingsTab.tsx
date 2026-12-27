@@ -147,8 +147,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 {licenseInfo.isLifetime
                   ? 'لایسنس مادام‌العمر شیفت‌یار فعال است'
                   : licenseInfo.isTrial
-                  ? `دوره تست رایگان (${toPersianDigits(licenseInfo.trialDaysLeft || 0)} روز باقی‌مانده)`
-                  : 'مهلت استفاده آزمایشی به پایان رسیده است'}
+                  ? 'نسخه آزمایشی'
+                  : 'دسترسی به امکانات برنامه فعال است'}
               </h3>
               <span
                 className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
@@ -163,15 +163,15 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   ? 'دائمی'
                   : licenseInfo.isTrial
                   ? 'آزمایشی'
-                  : 'نیاز به فعال‌سازی'}
+                  : 'فعال'}
               </span>
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
               {licenseInfo.isLifetime
-                ? 'یک‌بار پرداخت از کافه بازار تایید شده و تمام امکانات تا ابد برای شما نامحدود است.'
+                ? 'دسترسی دائمی روی این دستگاه ثبت شده است؛ خرید بازار در این نسخه تأیید نمی‌شود.'
                 : licenseInfo.isTrial
-                ? 'شما در حال حاضر به تمام امکانات دسترسی دارید. جهت فعال‌سازی دائمی همیشگی کلیک کنید.'
-                : 'جهت حفظ تمامی داده‌ها و دسترسی به خروجی‌های رسمی، لایسنس دائمی (۴۹ ت) را فعال کنید.'}
+                ? 'شما در حال حاضر به تمام امکانات دسترسی دارید.'
+                : 'امکانات برنامه در این نسخه در دسترس هستند؛ خرید بازار هنوز راه‌اندازی نشده است.'}
             </p>
           </div>
         </div>
@@ -188,7 +188,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               : 'bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white shadow-amber-500/20'
           }`}
         >
-          {licenseInfo.isLifetime ? 'مشاهده لایسنس' : 'خرید دائمی'}
+          {'وضعیت دسترسی'}
         </button>
       </div>
 

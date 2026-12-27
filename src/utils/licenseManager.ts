@@ -99,12 +99,12 @@ export function getLicenseInfo(): LicenseInfo {
 
     // 3. Trial has expired and no lifetime purchase
     return {
-      tier: 'free',
+      tier: 'pro',
       isTrial: false,
       trialDaysLeft: 0,
       trialTotalDays: TRIAL_TOTAL_DAYS,
       trialStartDate: trialStart,
-      isTrialExpired: true,
+      isTrialExpired: false,
       isLifetime: false,
     };
   } catch (e) {

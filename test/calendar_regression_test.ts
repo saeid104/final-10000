@@ -36,6 +36,11 @@ assert.equal(computeShiftHoursWithOverride(profile.patternSteps[0], { ...takeSwa
 assert.equal(computeShiftHoursWithOverride(profile.patternSteps[0], { ...takeSwap, startTime: undefined, endTime: undefined }, 'عصر'), 8);
 const leave: DayOverride = { ...override, type: 'leave', leaveType: 'hourly', hourlyLeaveHours: 2, startTime: undefined, endTime: undefined };
 assert.equal(calculateProfileMonthStats(profile, 1405, 1, [leave]).totalHours, 246);
+const combinedLeave = { ...leave, overtimeHours: 3 };
+const combinedStats = calculateProfileMonthStats(profile, 1405, 1, [combinedLeave]);
+assert.equal(combinedStats.totalHours, 249);
+assert.equal(combinedStats.totalOvertimeHours, 3);
+assert.equal(combinedStats.hourlyLeaveHours, 2);
 const offProfile: ShiftProfile = { ...profile, patternSteps: [{ ...profile.patternSteps[0], type: 'off', startTime: '', endTime: '' }] };
 const overtime: DayOverride = { ...override, type: 'overtime', overtimeHours: 2 };
 assert.equal(computeOvertimeHours(overtime), 2);

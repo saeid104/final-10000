@@ -906,7 +906,7 @@ export default function App() {
                   ? 'bg-amber-100 dark:bg-amber-950/80 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-700/70'
                   : 'bg-gradient-to-r from-amber-500 via-amber-600 to-amber-700 hover:from-amber-600 hover:to-amber-800 text-white shadow-amber-500/20'
               }`}
-              title="لایسنس مادام‌العمر شیفت‌یار (کافه بازار)"
+              title="وضعیت دسترسی شیفت‌یار"
             >
               {licenseInfo.isLifetime ? (
                 <>
@@ -916,12 +916,12 @@ export default function App() {
               ) : licenseInfo.isTrial ? (
                 <>
                   <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 animate-pulse" />
-                  <span>تست: {toPersianDigits(licenseInfo.trialDaysLeft || 0)} روز</span>
+                  <span>نسخه آزمایشی</span>
                 </>
               ) : (
                 <>
                   <Crown className="w-3.5 h-3.5 text-amber-100" />
-                  <span>خرید دائمی</span>
+                  <span>وضعیت دسترسی</span>
                 </>
               )}
             </button>

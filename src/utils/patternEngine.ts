@@ -1222,6 +1222,12 @@ export function calculateProfileMonthStats(
         hourlyLeavesCount++;
         const leaveH = ov.hourlyLeaveHours || 2;
         hourlyLeaveHours += leaveH;
+        const combinedOvertime = Math.max(0, ov.overtimeHours || 0);
+        if (combinedOvertime > 0) {
+          overtimeDaysCount++;
+          totalOvertimeHours += combinedOvertime;
+          totalHours += combinedOvertime;
+        }
 
         if (resolved.step.type !== 'off') {
           totalWorkDays++;
@@ -1233,7 +1239,8 @@ export function calculateProfileMonthStats(
           else if (resolved.step.type === 'evening') eveningShiftsCount++;
           else if (resolved.step.type === '24h') twentyFourHoursCount++;
         } else {
-          totalOffDays++;
+          if (combinedOvertime > 0) totalWorkDays++;
+          else totalOffDays++;
         }
       } else {
         totalLeaves++;

@@ -133,6 +133,7 @@ export interface DayOverride {
   startTime?: string;
   endTime?: string;
   overtimeHours?: number; // ساعت اضافه‌کاری انجام شده
+  overtimeNoteText?: string;
   neutralWorkHours?: number; // ساعت کاری دلخواه موظف طبق قانون کار (نه مرخصی و نه اضافه کار)
   hourlyWorkReason?: string; // دلیل کارکرد ساعتی (پاس اداری، ماموریت، کارگاه)
   missionType?: 'daily' | 'hourly'; // نوع مأموریت کاری: روزانه کامل یا ساعتی

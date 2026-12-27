@@ -1,5 +1,5 @@
 // Service Worker for ShiftYar PWA with Fast Installation & Offline Caching
-const CACHE_NAME = 'shiftyar-cache-v3';
+const CACHE_NAME = 'shiftyar-cache-v4';
 
 // Core shell assets to precache quickly on install
 const PRECACHE_ASSETS = [
@@ -16,9 +16,7 @@ self.addEventListener('install', (event) => {
   // Precache shell assets
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(PRECACHE_ASSETS).catch((err) => {
-        console.warn('Precache partial fallback:', err);
-      });
+      return Promise.allSettled(PRECACHE_ASSETS.map((asset) => cache.add(asset)));
     }).then(() => {
       // First-time install: activate immediately
       // Subsequent updates: wait for user confirmation in app UI
@@ -35,7 +33,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys.map((key) => {
-          if (key !== CACHE_NAME) {
+          if (key.startsWith('shiftyar-cache-') && key !== CACHE_NAME) {
             return caches.delete(key);
           }
         })
@@ -45,6 +43,7 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET' || new URL(event.request.url).origin !== self.location.origin) return;
   // Navigation requests: Network-first with cache fallback
   if (event.request.mode === 'navigate') {
     event.respondWith(
@@ -56,7 +55,7 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(() => caches.match('/index.html') || caches.match(event.request))
+        .catch(async () => (await caches.match(event.request)) || (await caches.match('/index.html')) || Response.error())
     );
     return;
   }
@@ -92,7 +91,7 @@ self.addEventListener('message', (event) => {
   }
   if (event.data && event.data.action === 'clearCache') {
     caches.keys().then((keys) => {
-      return Promise.all(keys.map((key) => caches.delete(key)));
+      return Promise.all(keys.filter((key) => key.startsWith('shiftyar-cache-')).map((key) => caches.delete(key)));
     });
   }
 });

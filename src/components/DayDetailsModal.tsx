@@ -41,7 +41,7 @@ import {
 } from '../utils/patternEngine';
 import { useModalBackButton } from '../utils/backButtonManager';
 import { resolveSwapPersonName, resolveSubstituteName } from '../utils/profileNameResolver';
-import { findRelatedOverrideIds } from '../utils/overrideIntegrity';
+import { findDayOverrideForDate, findRelatedOverrideIds } from '../utils/overrideIntegrity';
 
 interface DayDetailsModalProps {
   isOpen: boolean;
@@ -68,7 +68,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
   day,
   activeProfile,
   allProfiles,
-  currentOverride,
+  currentOverride: suggestedOverride,
   dayOverrides = [],
   initialAction,
   onSaveOverride,
@@ -121,6 +121,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
   const [leaveNoteText, setLeaveNoteText] = useState<string>('');
   const [overtimeNoteText, setOvertimeNoteText] = useState<string>('');
   const [hourlyWorkNoteText, setHourlyWorkNoteText] = useState<string>('');
+  const currentOverride = findDayOverrideForDate(activeProfile.id, year, month, day, dayOverrides, suggestedOverride);
 
   // Synchronize state when modal opens or props change
   useEffect(() => {
@@ -248,15 +249,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
     allProfiles.find((p) => p.id === selectedTargetProfileId) || activeProfile;
 
   // Existing override specifically registered for this targetProfile on this day
-  const existingOverride =
-    currentOverride ||
-    dayOverrides.find(
-      (o) =>
-        o.profileId === targetProfile.id &&
-        o.jalaliYear === year &&
-        o.jalaliMonth === month &&
-        o.jalaliDay === day
-    );
+  const existingOverride = currentOverride;
 
   const resolved = resolveShiftForDate(
     targetProfile,
@@ -266,28 +259,23 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
 
   // Helper to clear/cancel overrides for this date (handles both sides of a swap or replacement)
   const handleClearOverride = () => {
+    if (existingOverride && existingOverride.type !== 'note' && existingOverride.dailyNoteText?.trim()) {
+      onSaveOverride({
+        id: existingOverride.id,
+        profileId: existingOverride.profileId,
+        jalaliYear: existingOverride.jalaliYear,
+        jalaliMonth: existingOverride.jalaliMonth,
+        jalaliDay: existingOverride.jalaliDay,
+        type: 'note',
+        noteText: existingOverride.dailyNoteText,
+        createdAt: new Date().toISOString(),
+      });
+      onClose();
+      return;
+    }
     const candidateIds: string[] = [];
 
     if (existingOverride) candidateIds.push(existingOverride.id);
-    if (currentOverride) candidateIds.push(currentOverride.id);
-
-    // Collect any override for this profile or linked to this profile on this exact date
-    dayOverrides.forEach((ov) => {
-      if (
-        ov.jalaliYear === year &&
-        ov.jalaliMonth === month &&
-        ov.jalaliDay === day &&
-        (ov.profileId === targetProfile.id ||
-          ov.swapPartnerProfileId === targetProfile.id ||
-          ov.substituteProfileId === targetProfile.id ||
-          ov.substituteForProfileId === targetProfile.id)
-      ) {
-        if (!candidateIds.includes(ov.id)) {
-          candidateIds.push(ov.id);
-        }
-      }
-    });
-
     const allRelatedIds = findRelatedOverrideIds(candidateIds, dayOverrides);
     if (allRelatedIds.length > 0) {
       onDeleteOverride(allRelatedIds.length === 1 ? allRelatedIds[0] : allRelatedIds);
@@ -302,6 +290,13 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
   const confirmReplacement = (type: DayOverride['type'], compatible = false) => {
     if (!currentOverride || currentOverride.type === 'note' || currentOverride.type === type || compatible) return true;
     return window.confirm('برای این روز ثبت دیگری وجود دارد. با ثبت مورد جدید، ثبت قبلی جایگزین می‌شود. ادامه می‌دهید؟');
+  };
+  const confirmColleagueReplacement = (profile: ShiftProfile, type: 'swap' | 'custom_shift') => {
+    const previous = findDayOverrideForDate(profile.id, year, month, day, dayOverrides);
+    if (!previous || previous.type === 'note') return true;
+    if (type === 'swap' && previous.type === 'swap' && previous.swapPartnerProfileId === targetProfile.id) return true;
+    if (type === 'custom_shift' && previous.type === 'custom_shift' && previous.substituteForProfileId === targetProfile.id) return true;
+    return window.confirm(`برای ${profile.personName || profile.name} در این روز ثبت دیگری وجود دارد. با جایگزینی آن، ثبت‌های مرتبط نیز ممکن است تغییر کنند. ادامه می‌دهید؟`);
   };
   const samePatternColleagues = allProfiles.filter(
     (p) => p.id !== targetProfile.id && arePatternsEqual(getPatternForDate(p, date).patternSteps, targetPattern)
@@ -326,6 +321,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
               p.personName.trim().toLowerCase() === substituteName.trim().toLowerCase())
         )
       : null;
+    if (substituteMatchedProfile && !confirmColleagueReplacement(substituteMatchedProfile, 'custom_shift')) return;
 
     const newOverride: DayOverride = {
       id: currentOverride?.id || `override-${targetProfile.id}-${year}-${month}-${day}`,
@@ -356,6 +352,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
     // If a substitute colleague is selected, create a coverage shift for them on this day
     if (hasSubstitute && substituteMatchedProfile) {
       const myScheduledShift = resolveShiftForDate(targetProfile, targetDate, []);
+      const previousSubstituteOverride = findDayOverrideForDate(substituteMatchedProfile.id, year, month, day, dayOverrides);
       const partnerCoverageOverride: DayOverride = {
         id: `override-${substituteMatchedProfile.id}-${year}-${month}-${day}`,
         profileId: substituteMatchedProfile.id,
@@ -364,6 +361,8 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
         jalaliDay: day,
         type: 'custom_shift',
         substituteForProfileId: targetProfile.id,
+        dailyNoteText: previousSubstituteOverride?.type === 'note'
+          ? previousSubstituteOverride.noteText : previousSubstituteOverride?.dailyNoteText,
         shiftTitle: substituteOvertimeCalculated
           ? `جانشین ${targetProfile.personName} (اضافه‌کار جانشینی)`
           : `جانشین ${targetProfile.personName} (${myScheduledShift.step.title})`,
@@ -381,10 +380,6 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
         onSaveOverride(partnerCoverageOverride);
       }
     } else {
-      // If user had an old substitute profile and now switched to without substitute, remove old substitute coverage
-      if (currentOverride?.substituteProfileId && currentOverride.substituteProfileId !== substituteMatchedProfile?.id) {
-        onDeleteOverride(`override-${currentOverride.substituteProfileId}-${year}-${month}-${day}`);
-      }
       onSaveOverride(newOverride);
     }
 
@@ -410,6 +405,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
           p.personName.trim().toLowerCase() === enteredName.toLowerCase() ||
           p.name.trim().toLowerCase() === enteredName.toLowerCase())
     );
+    if (matchedProfile && !confirmColleagueReplacement(matchedProfile, 'swap')) return;
 
     // Current shift of targetProfile on this day
     const myCurrentShift = resolveShiftForDate(targetProfile, targetDate, []);
@@ -536,6 +532,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
         partnerNote = `تبادل شیفت با ${targetProfile.personName}`;
       }
 
+      const previousPartnerOverride = findDayOverrideForDate(matchedProfile.id, year, month, day, dayOverrides);
       const partnerOverride: DayOverride = {
         id: `override-${matchedProfile.id}-${year}-${month}-${day}`,
         profileId: matchedProfile.id,
@@ -545,6 +542,8 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
         type: 'swap',
         swapPerson: targetProfile.personName,
         swapPartnerProfileId: targetProfile.id,
+        dailyNoteText: previousPartnerOverride?.type === 'note'
+          ? previousPartnerOverride.noteText : previousPartnerOverride?.dailyNoteText,
         swapDirection: partnerDirection,
         shiftTitle: partnerShiftTitle,
         startTime: partnerStartTime,
@@ -555,11 +554,6 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
         noteText: partnerNote,
         createdAt: new Date().toISOString(),
       };
-
-      // If user had a different partner previously, clean up old partner override
-      if (currentOverride?.swapPartnerProfileId && currentOverride.swapPartnerProfileId !== matchedProfile.id) {
-        onDeleteOverride(`override-${currentOverride.swapPartnerProfileId}-${year}-${month}-${day}`);
-      }
 
       if (onSaveMultipleOverrides) {
         onSaveMultipleOverrides([targetOverride, partnerOverride]);

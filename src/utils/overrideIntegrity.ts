@@ -1,5 +1,21 @@
 import { DayOverride, ShiftProfile, WorkshopDayOverride } from '../types';
 
+export function findDayOverrideForDate(
+  profileId: string,
+  year: number,
+  month: number,
+  day: number,
+  overrides: DayOverride[],
+  suggested?: DayOverride
+): DayOverride | undefined {
+  const matches = (override: DayOverride) =>
+    override.profileId === profileId &&
+    override.jalaliYear === year &&
+    override.jalaliMonth === month &&
+    override.jalaliDay === day;
+  return overrides.find(matches) || (suggested && matches(suggested) ? suggested : undefined);
+}
+
 /**
  * Ensures data integrity across DayOverrides:
  * 1. Guarantees uniqueness: At most one override per profile per day.

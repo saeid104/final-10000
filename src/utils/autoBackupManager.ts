@@ -1,6 +1,9 @@
 import { getTodayJalali, toPersianDigits } from './jalali';
 import type { StoredBackupRecord } from '../components/BackupRestoreModal';
 import { backupToStorage, collectBackupStorage } from './backupStorage';
+import { DEFAULT_SETTINGS } from './defaultSettings';
+import { DEFAULT_PROFILES } from './patternEngine';
+import { DEFAULT_ROSTER_CONFIG } from './rosterCalculator';
 
 const STORAGE_KEY_BACKUPS_ARCHIVE = 'shiftyar_saved_backups_archive';
 
@@ -21,10 +24,10 @@ export function createAutoSafetyBackupBeforeUpdate(reason: string = 'بروزر�
     const staffRaw = localStorage.getItem('shiftyar_workshop_staff_list');
 
     const shifts = shiftsRaw ? JSON.parse(shiftsRaw) : [];
-    const profiles = profilesRaw ? JSON.parse(profilesRaw) : [];
+    const profiles = profilesRaw ? JSON.parse(profilesRaw) : DEFAULT_PROFILES;
     const overrides = overridesRaw ? JSON.parse(overridesRaw) : [];
-    const roster = rosterRaw ? JSON.parse(rosterRaw) : null;
-    const settings = settingsRaw ? JSON.parse(settingsRaw) : null;
+    const roster = rosterRaw ? JSON.parse(rosterRaw) : DEFAULT_ROSTER_CONFIG;
+    const settings = settingsRaw ? JSON.parse(settingsRaw) : DEFAULT_SETTINGS;
     const transit = transitRaw ? JSON.parse(transitRaw) : [];
     const workshops = workshopsRaw ? JSON.parse(workshopsRaw) : [];
     const staff = staffRaw ? JSON.parse(staffRaw) : [];
@@ -33,7 +36,7 @@ export function createAutoSafetyBackupBeforeUpdate(reason: string = 'بروزر�
     const storage = collectBackupStorage(localStorage);
     const hasData = Object.keys(storage).some(key => key !== 'shiftyar_last_known_version');
 
-    if (!hasData || !roster || !settings) {
+    if (!hasData) {
       return null;
     }
 

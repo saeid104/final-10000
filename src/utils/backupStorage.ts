@@ -93,13 +93,9 @@ export function recoverInterruptedRestore(storage: Storage): void {
   storage.removeItem(JOURNAL_KEY);
 }
 
-export function restoreBackupStorage(storage: Storage, data: unknown): void {
-  const values = backupToStorage(data);
+export function writeStorageTransaction(storage: Storage, values: StorageValues, keysToRemove: string[] = []): void {
+  if ([...Object.keys(values), ...keysToRemove].some(key => !allowedKey(key))) throw new Error('Storage key is invalid');
   recoverInterruptedRestore(storage);
-  const isFullSnapshot = (data as { storageScope?: unknown }).storageScope === 'full-v1';
-  const keysToRemove = isFullSnapshot
-    ? Object.keys(collectBackupStorage(storage)).filter(key => !(key in values))
-    : [];
   const previous: Record<string, string | null> = {};
   for (const key of Object.keys(values)) previous[key] = storage.getItem(key);
   for (const key of keysToRemove) previous[key] = storage.getItem(key);
@@ -112,5 +108,15 @@ export function restoreBackupStorage(storage: Storage, data: unknown): void {
     recoverInterruptedRestore(storage);
     throw error;
   }
+}
+
+export function restoreBackupStorage(storage: Storage, data: unknown): void {
+  const values = backupToStorage(data);
+  recoverInterruptedRestore(storage);
+  const isFullSnapshot = (data as { storageScope?: unknown }).storageScope === 'full-v1';
+  const keysToRemove = isFullSnapshot
+    ? Object.keys(collectBackupStorage(storage)).filter(key => !(key in values))
+    : [];
+  writeStorageTransaction(storage, values, keysToRemove);
 }
 

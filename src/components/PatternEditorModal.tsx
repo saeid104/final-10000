@@ -51,7 +51,7 @@ interface PatternEditorModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialProfile?: ShiftProfile | null;
-  onSave: (profile: ShiftProfile) => void;
+  onSave: (profile: ShiftProfile) => boolean;
 }
 
 export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
@@ -568,8 +568,7 @@ export const PatternEditorModal: React.FC<PatternEditorModalProps> = ({
       updatedAt: new Date().toISOString(),
     };
 
-    onSave(savedProfile);
-    onClose();
+    if (onSave(savedProfile)) onClose();
   };
 
   // Mini Calendar calculations for start date picker

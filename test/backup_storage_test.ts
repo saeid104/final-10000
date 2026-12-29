@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
-import { backupToStorage, collectBackupStorage, recoverInterruptedRestore, restoreBackupStorage } from '../src/utils/backupStorage';
+import { backupToStorage, collectBackupStorage, recoverInterruptedRestore, restoreBackupStorage, writeStorageTransaction } from '../src/utils/backupStorage';
 import { createAutoSafetyBackupBeforeUpdate } from '../src/utils/autoBackupManager';
+import { DEFAULT_SETTINGS } from '../src/utils/defaultSettings';
+import { DEFAULT_ROSTER_CONFIG } from '../src/utils/rosterCalculator';
+import { DEFAULT_PROFILES } from '../src/utils/patternEngine';
 
 class TestStorage implements Storage {
   private values = new Map<string, string>();
@@ -20,6 +23,24 @@ class TestStorage implements Storage {
 }
 
 const storage = new TestStorage();
+const profileStorage = new TestStorage();
+profileStorage.setItem('shiftyar_profiles_v1', 'old profiles');
+profileStorage.setItem('shiftyar_settings_v1', 'old settings');
+profileStorage.setItem('shiftyar_overrides_v1', 'old overrides');
+profileStorage.failKey = 'shiftyar_overrides_v1';
+assert.throws(() => writeStorageTransaction(profileStorage, {
+  shiftyar_profiles_v1: 'new profiles',
+  shiftyar_settings_v1: 'new settings',
+  shiftyar_overrides_v1: 'new overrides',
+}));
+assert.equal(profileStorage.getItem('shiftyar_profiles_v1'), 'old profiles');
+assert.equal(profileStorage.getItem('shiftyar_settings_v1'), 'old settings');
+assert.equal(profileStorage.getItem('shiftyar_overrides_v1'), 'old overrides');
+assert.equal(profileStorage.getItem('shiftyar_restore_journal_v1'), null);
+writeStorageTransaction(profileStorage, { shiftyar_profiles_v1: 'new profiles', shiftyar_settings_v1: 'new settings' });
+assert.equal(profileStorage.getItem('shiftyar_profiles_v1'), 'new profiles');
+assert.equal(profileStorage.getItem('shiftyar_settings_v1'), 'new settings');
+assert.throws(() => writeStorageTransaction(profileStorage, { unrelated_key: 'invalid' }));
 storage.setItem('shiftyar_salary_estimator_config_v4', '{"salary":100}');
 storage.setItem('water_1405_1_1', '4');
 storage.setItem('shiftyar_license_info_v1', 'license');
@@ -113,6 +134,18 @@ assert.equal(quotaStorage.getItem('shiftyar_shifts_v1'), 'o'.repeat(100));
 assert.equal(quotaStorage.getItem('shiftyar_new'), null);
 const autoStorage = new TestStorage();
 Object.defineProperty(globalThis, 'localStorage', { value: autoStorage, configurable: true });
+autoStorage.setItem('water_1405_1_1', '8');
+const incompleteStorageBackup = createAutoSafetyBackupBeforeUpdate('test defaults');
+assert.ok(incompleteStorageBackup);
+assert.deepEqual(incompleteStorageBackup.data.settings, DEFAULT_SETTINGS);
+assert.deepEqual(incompleteStorageBackup.data.rosterConfig, DEFAULT_ROSTER_CONFIG);
+assert.deepEqual(incompleteStorageBackup.data.profiles, DEFAULT_PROFILES);
+autoStorage.setItem('water_1405_1_1', '2');
+restoreBackupStorage(autoStorage, incompleteStorageBackup.data);
+assert.equal(autoStorage.getItem('water_1405_1_1'), '8');
+assert.deepEqual(JSON.parse(autoStorage.getItem('shiftyar_settings_v1')!), DEFAULT_SETTINGS);
+assert.deepEqual(JSON.parse(autoStorage.getItem('shiftyar_roster_config_v1')!), DEFAULT_ROSTER_CONFIG);
+autoStorage.clear();
 autoStorage.setItem('shiftyar_roster_config_v1', '{}');
 autoStorage.setItem('shiftyar_settings_v1', '{}');
 autoStorage.setItem('shiftyar_salary_estimator_config_v4', '{"salary":123}');

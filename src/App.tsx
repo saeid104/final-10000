@@ -38,6 +38,7 @@ import {
 } from './types';
 import { getTodayJalali, jalaliToGregorian, toPersianDigits } from './utils/jalali';
 import { DEFAULT_ROSTER_CONFIG } from './utils/rosterCalculator';
+import { DEFAULT_SETTINGS } from './utils/defaultSettings';
 import { DEFAULT_PROFILES, PRESET_PATTERN_TEMPLATES } from './utils/patternEngine';
 import { getLicenseInfo, LicenseInfo } from './utils/licenseManager';
 import { DashboardTab } from './components/DashboardTab';
@@ -54,7 +55,7 @@ import { ShiftAlarmModal } from './components/ShiftAlarmModal';
 import { ShareMonthlyScheduleModal } from './components/ShareMonthlyScheduleModal';
 import { ShiftCompareModal } from './components/ShiftCompareModal';
 import { BackupRestoreModal } from './components/BackupRestoreModal';
-import { restoreBackupStorage } from './utils/backupStorage';
+import { restoreBackupStorage, writeStorageTransaction } from './utils/backupStorage';
 import { SleepEnergyModal } from './components/SleepEnergyModal';
 import { SupervisorPlanningCalendar } from './components/SupervisorPlanningCalendar';
 import { VipUpgradeModal } from './components/VipUpgradeModal';
@@ -73,7 +74,7 @@ import {
 import { createAutoSafetyBackupBeforeUpdate } from './utils/autoBackupManager';
 import { Capacitor } from '@capacitor/core';
 import { nativeShiftAlarm } from './utils/nativeShiftAlarm';
-import { planUpcomingShiftAlarms } from './utils/shiftAlarmPlan';
+import { findUnscheduledShiftAlarms, planUpcomingShiftAlarms } from './utils/shiftAlarmPlan';
 import shiftyarAppIcon from './assets/images/app_icon_shiftyar_1789814532044.jpg';
 import { refreshCalendarUpdates } from './utils/calendarUpdates';
 
@@ -110,32 +111,7 @@ export default function App() {
   // PWA / Service Worker Update Manager
   const updateState = useServiceWorkerUpdate();
 
-  const [settings, setSettings] = useState<AppSettings>({
-    isDarkMode: false,
-    firstDayOfWeek: 0,
-    appVersion: '2.0.0',
-    myGroupId: 'group-a',
-    activeProfileId: 'profile-self',
-    serviceInfo: {
-      driverName: '',
-      driverPhone: '',
-      pickupStation: '',
-      pickupTime: '05:45',
-      returnStation: '',
-      returnTime: '19:15',
-      vehicleModel: '',
-      licensePlate: '',
-    },
-    alarmConfig: {
-      isEnabled: true,
-      morningWakeupMinutesBefore: 60,
-      eveningWakeupMinutesBefore: 45,
-      nightWakeupMinutesBefore: 60,
-      transitReminderMinutesBefore: 15,
-      sound: 'gentle_piano',
-      vibrate: true,
-    },
-  });
+  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [rosterConfig, setRosterConfig] = useState<GroupRosterConfig>(DEFAULT_ROSTER_CONFIG);
 
   // Modals state
@@ -343,45 +319,46 @@ export default function App() {
     } else {
       updated = [...profiles, profile];
     }
-    setProfiles(updated);
-    setActiveProfileId(profile.id);
-    handleUpdateSettings({ activeProfileId: profile.id });
+    const updatedSettings = { ...settings, activeProfileId: profile.id };
+    const cascaded = oldProfile ? cascadeProfileRename(oldProfile, profile, dayOverrides) : dayOverrides;
     try {
-      localStorage.setItem(STORAGE_PROFILES_KEY, JSON.stringify(updated));
+      writeStorageTransaction(localStorage, {
+        [STORAGE_PROFILES_KEY]: JSON.stringify(updated),
+        [STORAGE_SETTINGS_KEY]: JSON.stringify(updatedSettings),
+        ...(cascaded !== dayOverrides ? { [STORAGE_OVERRIDES_KEY]: JSON.stringify(cascaded) } : {}),
+      });
     } catch (e) {
       console.error('Failed to save profiles:', e);
+      window.alert('ذخیره فرد و الگوی شیفت ناموفق بود. فضای ذخیره‌سازی دستگاه را بررسی کنید و دوباره تلاش کنید.');
+      return false;
     }
-
-    // Cascade name changes across all registered day overrides (swaps, substitutes, overtime)
-    if (oldProfile) {
-      setDayOverrides((prevOverrides) => {
-        const cascaded = cascadeProfileRename(oldProfile, profile, prevOverrides);
-        if (cascaded !== prevOverrides) {
-          try {
-            localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(cascaded));
-          } catch (e) {
-            console.error('Failed to save cascaded overrides:', e);
-          }
-          return cascaded;
-        }
-        return prevOverrides;
-      });
-    }
-
+    setProfiles(updated);
+    setActiveProfileId(profile.id);
+    setSettings(updatedSettings);
+    if (cascaded !== dayOverrides) setDayOverrides(cascaded);
     showToast(`الگوی «${profile.personName || profile.name}» با موفقیت ذخیره شد.`);
+    return true;
   };
 
   const handleDeleteProfile = (profileId: string) => {
     const updated = profiles.filter((p) => p.id !== profileId);
-    setProfiles(updated);
-    if (activeProfileId === profileId && updated.length > 0) {
-      setActiveProfileId(updated[0].id);
-      handleUpdateSettings({ activeProfileId: updated[0].id });
-    }
+    const updatedSettings = activeProfileId === profileId && updated.length > 0
+      ? { ...settings, activeProfileId: updated[0].id }
+      : settings;
     try {
-      localStorage.setItem(STORAGE_PROFILES_KEY, JSON.stringify(updated));
+      writeStorageTransaction(localStorage, {
+        [STORAGE_PROFILES_KEY]: JSON.stringify(updated),
+        ...(updatedSettings !== settings ? { [STORAGE_SETTINGS_KEY]: JSON.stringify(updatedSettings) } : {}),
+      });
     } catch (e) {
       console.error('Failed to delete profile:', e);
+      window.alert('حذف فرد ذخیره نشد. فضای ذخیره‌سازی دستگاه را بررسی کنید و دوباره تلاش کنید.');
+      return;
+    }
+    setProfiles(updated);
+    if (updatedSettings !== settings) {
+      setActiveProfileId(updatedSettings.activeProfileId!);
+      setSettings(updatedSettings);
     }
     showToast('الگوی نوبت‌کاری حذف شد.');
   };
@@ -486,13 +463,15 @@ export default function App() {
 
   const handleSaveAlarmConfig = (cfg: ShiftAlarmConfig) => {
     const updatedSettings = { ...settings, alarmConfig: cfg };
-    setSettings(updatedSettings);
     try {
       localStorage.setItem(STORAGE_SETTINGS_KEY, JSON.stringify(updatedSettings));
     } catch (e) {
       console.error('Failed to save alarm config:', e);
+      return false;
     }
+    setSettings(updatedSettings);
     showToast('تنظیمات آلارم و زنگ بیدارباش ذخیره شد.');
+    return true;
   };
 
   // Sync roster config
@@ -837,10 +816,17 @@ export default function App() {
         if (!activeProfile) throw new Error('No active profile');
         const permission = await nativeShiftAlarm.status();
         if (!permission.exactAlarms || !permission.notifications) throw new Error('Alarm permission unavailable');
-        const times = planUpcomingShiftAlarms(activeProfile, dayOverrides, config, new Date(), 180).map(date => date.getTime());
+        const now = new Date();
+        const times = planUpcomingShiftAlarms(activeProfile, dayOverrides, config, now, 180).map(date => date.getTime());
+        const issues = findUnscheduledShiftAlarms(activeProfile, dayOverrides, now, 180);
         if (cancelled) return;
         await nativeShiftAlarm.replace({ times });
-        if (!cancelled) setAlarmScheduleStatus(times.length ? null : 'برای ۱۸۰ روز آینده بیدارباشی پیدا نشد؛ شیفت و ساعت شروع آن را بررسی کنید.');
+        if (!cancelled) {
+          const dates = issues.slice(0, 3).map(({ date }) => toPersianDigits(`${date.year}/${date.month}/${date.day}`)).join('، ');
+          setAlarmScheduleStatus(issues.length
+            ? `برای ${toPersianDigits(issues.length)} روز بیدارباش تنظیم نشد (${dates}${issues.length > 3 ? '، ...' : ''}). مرخصی ساعتی یا ساعت شروع شیفت را بررسی کنید و برای این روزها از ساعت گوشی استفاده کنید.`
+            : times.length ? null : 'برای ۱۸۰ روز آینده بیدارباشی پیدا نشد؛ شیفت و ساعت شروع آن را بررسی کنید.');
+        }
       } catch (error) {
         console.error('Failed to schedule shift alarms:', error);
         if (!cancelled) setAlarmScheduleStatus('به‌روزرسانی بیدارباش ناموفق بود. مجوزها و تنظیمات شیفت را بررسی کنید و از ساعت گوشی استفاده کنید.');

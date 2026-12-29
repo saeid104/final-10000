@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { calculateShiftAlarm, planUpcomingShiftAlarms } from '../src/utils/shiftAlarmPlan';
+import { calculateShiftAlarm, findUnscheduledShiftAlarms, getShiftAlarmIssue, planUpcomingShiftAlarms } from '../src/utils/shiftAlarmPlan';
 import type { DayOverride, ShiftProfile } from '../src/types';
 
 const profile: ShiftProfile = { id: 'a', name: 'A', personName: 'A', companyName: '', isSelf: true, color: '#000', startYear: 1405, startMonth: 1, startDay: 1, updatedAt: '', patternSteps: [{ id: 'day', title: 'روز', type: 'day', durationDays: 1, startTime: '00:30', endTime: '08:30', color: '#000' }] };
@@ -18,6 +18,26 @@ assert.deepEqual(calculateShiftAlarm(profile, date, [{ ...leave, type: 'overtime
 const offProfile: ShiftProfile = { ...profile, patternSteps: [{ ...profile.patternSteps[0], type: 'off' }] };
 assert.equal(calculateShiftAlarm(offProfile, date, [{ ...leave, type: 'overtime' }], config), null);
 const now = new Date(2026, 2, 20, 22, 0);
+const hourlyLeave: DayOverride = { ...leave, leaveType: 'hourly', hourlyLeaveHours: 2 };
+assert.equal(calculateShiftAlarm(profile, date, [hourlyLeave], config), null);
+assert.equal(getShiftAlarmIssue(profile, date, [hourlyLeave]), 'hourly_leave');
+assert.equal(getShiftAlarmIssue(offProfile, date, [hourlyLeave]), null);
+const givenShift: DayOverride = { ...leave, type: 'swap', swapDirection: 'give_shift' };
+assert.equal(calculateShiftAlarm(profile, date, [givenShift], config), null);
+assert.equal(getShiftAlarmIssue(profile, date, [givenShift]), null);
+const takenShift: DayOverride = { ...leave, type: 'swap', swapDirection: 'take_shift', shiftTitle: 'night', startTime: '20:00', endTime: '08:00' };
+const takenAlarm = calculateShiftAlarm(profile, date, [takenShift], config);
+assert.ok(takenAlarm);
+assert.equal(takenAlarm.getHours(), 18);
+assert.equal(takenAlarm.getMinutes(), 30);
+const missingSwapTime = { ...takenShift, startTime: undefined };
+assert.equal(calculateShiftAlarm(profile, date, [missingSwapTime], config), null);
+assert.equal(getShiftAlarmIssue(profile, date, [missingSwapTime]), 'missing_start');
+assert.equal(getShiftAlarmIssue(profile, date, [{ ...takenShift, startTime: '25:00' }]), 'missing_start');
+assert.deepEqual(findUnscheduledShiftAlarms(profile, [hourlyLeave], now, 3), [{ date, reason: 'hourly_leave' }]);
+assert.deepEqual(findUnscheduledShiftAlarms(profile, [missingSwapTime], now, 3), [{ date, reason: 'missing_start' }]);
+assert.deepEqual(findUnscheduledShiftAlarms(profile, [givenShift], now, 3), []);
+assert.equal(planUpcomingShiftAlarms(profile, [hourlyLeave], config, now, 3).length, 2);
 const planned = planUpcomingShiftAlarms(profile, [leave], config, now, 3);
 assert.equal(planned.length, 2);
 assert.equal(planned[0].getDate(), 21);

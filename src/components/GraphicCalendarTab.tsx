@@ -57,7 +57,7 @@ interface GraphicCalendarTabProps {
   profiles: ShiftProfile[];
   activeProfileId: string;
   onSelectProfile: (id: string) => void;
-  onSaveProfile: (profile: ShiftProfile) => void;
+  onSaveProfile: (profile: ShiftProfile) => boolean;
   onDeleteProfile: (id: string) => void;
   dayOverrides: DayOverride[];
   onSaveOverride?: (override: DayOverride) => void;
@@ -1042,9 +1042,10 @@ export const GraphicCalendarTab: React.FC<GraphicCalendarTabProps> = ({
           }}
           initialProfile={editingProfile}
           onSave={(savedProfile) => {
-            onSaveProfile(savedProfile);
+            if (!onSaveProfile(savedProfile)) return false;
             setIsPatternModalOpen(false);
             setEditingProfile(null);
+            return true;
           }}
         />
       )}

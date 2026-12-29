@@ -18,7 +18,7 @@ import { ShiftAlarmConfig, ShiftProfile, DayOverride } from '../types';
 import { soundSynth } from '../utils/audioAlert';
 import { getTodayJalali, getDaysInJalaliMonth, toPersianDigits } from '../utils/jalali';
 import { resolveShiftForDate } from '../utils/patternEngine';
-import { calculateShiftAlarm } from '../utils/shiftAlarmPlan';
+import { calculateShiftAlarm, getShiftAlarmIssue } from '../utils/shiftAlarmPlan';
 import { useModalBackButton } from '../utils/backButtonManager';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { nativeShiftAlarm } from '../utils/nativeShiftAlarm';
@@ -29,7 +29,7 @@ interface ShiftAlarmModalProps {
   isOpen: boolean;
   onClose: () => void;
   config?: ShiftAlarmConfig;
-  onSaveConfig: (cfg: ShiftAlarmConfig) => void;
+  onSaveConfig: (cfg: ShiftAlarmConfig) => boolean;
   activeProfile?: ShiftProfile;
   dayOverrides?: DayOverride[];
   scheduleStatus?: string | null;
@@ -49,6 +49,7 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
   const [isEnabled, setIsEnabled] = useState<boolean>(config?.isEnabled ?? true);
   const [nativeEnabled, setNativeEnabled] = useState<boolean>(config?.nativeAlarmEnabled ?? false);
   const [nativeMessage, setNativeMessage] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [morningMinutes, setMorningMinutes] = useState<number>(
     config?.morningWakeupMinutesBefore ?? 60
@@ -107,7 +108,8 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
     nightWakeupMinutesBefore: nightMinutes,
   }) : null;
   const calculatedAlarmTime = alarmDate ? `${String(alarmDate.getHours()).padStart(2, '0')}:${String(alarmDate.getMinutes()).padStart(2, '0')}` : null;
-  const tomorrowStartTime = tomorrowShift?.override?.startTime || tomorrowShift?.step.startTime;
+  const tomorrowIssue = activeProfile ? getShiftAlarmIssue(activeProfile, { year: tomorrowYear, month: tomorrowMonth, day: tomorrowDay }, dayOverrides) : null;
+  const tomorrowStartTime = tomorrowIssue ? undefined : tomorrowShift?.override?.startTime || tomorrowShift?.step.startTime;
 
   const handleCloseModal = () => {
     soundSynth.stop();
@@ -128,6 +130,7 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSaveError(null);
     if (nativeEnabled) {
       if (Capacitor.getPlatform() !== 'android' || !activeProfile) {
         setNativeMessage('برای بیدارباش خودکار باید نسخه اندروید و یک پروفایل شیفت فعال داشته باشید.');
@@ -154,7 +157,7 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
     }
     soundSynth.stop();
     setIsPlaying(false);
-    onSaveConfig({
+    const saved = onSaveConfig({
       isEnabled,
       nativeAlarmEnabled: nativeEnabled,
       morningWakeupMinutesBefore: morningMinutes,
@@ -166,6 +169,10 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
       snoozeEnabled,
       snoozeMinutes,
     });
+    if (!saved) {
+      setSaveError('تنظیمات ذخیره نشد. فضای ذخیره‌سازی دستگاه را بررسی کنید و دوباره تلاش کنید.');
+      return;
+    }
     onClose();
   };
 
@@ -248,7 +255,7 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
             </div>
             <div className="text-left">
               <span className="text-[10px] text-sky-200 font-medium block">
-                {tomorrowShift.isOff ? '💤 روز استراحت' : '⏰ فقط ساعت پیشنهادی'}
+                {tomorrowShift.isOff ? '💤 روز استراحت' : tomorrowIssue ? 'بیدارباش محاسبه نشد' : '⏰ فقط ساعت پیشنهادی'}
               </span>
               {calculatedAlarmTime && isEnabled && (
                 <span className="text-[11px] font-mono font-bold text-amber-300 bg-amber-950/60 px-2 py-0.5 rounded-lg inline-block mt-1">
@@ -258,6 +265,12 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
             </div>
           </div>
         )}
+
+        {tomorrowIssue && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-950 dark:bg-amber-950/40 dark:text-amber-100">
+          {tomorrowIssue === 'hourly_leave'
+            ? 'برای مرخصی ساعتی فردا، ساعت شروع مرخصی مشخص نیست و بیدارباش خودکار تنظیم نمی‌شود. لطفاً ساعت گوشی را دستی تنظیم کنید.'
+            : 'ساعت شروع شیفت فردا مشخص یا معتبر نیست و بیدارباش خودکار تنظیم نمی‌شود. شیفت را بررسی کنید و در صورت نیاز از ساعت گوشی استفاده کنید.'}
+        </p>}
 
         {calculatedAlarmTime && Capacitor.getPlatform() === 'android' && (
           <div className="space-y-2">
@@ -512,6 +525,7 @@ export const ShiftAlarmModal: React.FC<ShiftAlarmModalProps> = ({
             </div>
           )}
 
+          {saveError && <p role="alert" className="text-xs font-bold text-rose-700 dark:text-rose-300">{saveError}</p>}
           <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"

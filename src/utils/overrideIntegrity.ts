@@ -170,7 +170,6 @@ export function cleanAndReconcileDayOverrides(
  * Performs a bidirectional cascade:
  * - If deleting a swap, finds the partner's swap.
  * - If deleting a leave with substitute, finds the substitute's coverage shift.
- * - If deleting a coverage shift, finds the original leave.
  * - Finds any other override referencing this profile on the same date.
  */
 export function findRelatedOverrideIds(
@@ -241,15 +240,6 @@ export function findRelatedOverrideIds(
         isRelated = true;
       }
 
-      // 5. Deleting coverage shift cascades to leave substitute field
-      if (
-        targetOverride.substituteForProfileId &&
-        ov.profileId === targetOverride.substituteForProfileId && ov.type === 'leave' &&
-        ov.substituteProfileId === profileId
-      ) {
-        isRelated = true;
-      }
-
       // 6. Name-based match fallback in case IDs were string-based
 
       if (isRelated) {
@@ -260,6 +250,48 @@ export function findRelatedOverrideIds(
   }
 
   return Array.from(idsToDelete);
+}
+
+function preserveDailyNote(override: DayOverride): DayOverride | undefined {
+  if (override.type === 'note' || !override.dailyNoteText?.trim()) return undefined;
+  return {
+    id: override.id,
+    profileId: override.profileId,
+    jalaliYear: override.jalaliYear,
+    jalaliMonth: override.jalaliMonth,
+    jalaliDay: override.jalaliDay,
+    type: 'note',
+    noteText: override.dailyNoteText,
+    createdAt: override.createdAt,
+  };
+}
+
+export function removeDayOverrides(
+  targetIdOrIds: string | string[],
+  allOverrides: DayOverride[]
+): DayOverride[] {
+  const idsToDelete = new Set(findRelatedOverrideIds(targetIdOrIds, allOverrides));
+  const deletedCoverage = allOverrides.filter(override => idsToDelete.has(override.id) && override.substituteForProfileId);
+  return allOverrides.flatMap(override => {
+    if (idsToDelete.has(override.id)) {
+      const note = preserveDailyNote(override);
+      return note ? [note] : [];
+    }
+    const lostCoverage = override.type === 'leave' && deletedCoverage.some(coverage =>
+      coverage.substituteForProfileId === override.profileId &&
+      coverage.profileId === override.substituteProfileId &&
+      coverage.jalaliYear === override.jalaliYear &&
+      coverage.jalaliMonth === override.jalaliMonth &&
+      coverage.jalaliDay === override.jalaliDay
+    );
+    return [lostCoverage ? {
+      ...override,
+      hasSubstitute: false,
+      substituteProfileId: undefined,
+      substituteName: undefined,
+      substituteOvertimeCalculated: undefined,
+    } : override];
+  });
 }
 
 /**
@@ -369,7 +401,11 @@ export function prepareOverridesForSave(
   }
 
   // Build the updated list
-  const filtered = currentOverrides.filter((o) => !idsToRemove.has(o.id));
+  const filtered = currentOverrides.flatMap((override) => {
+    if (!idsToRemove.has(override.id)) return [override];
+    const note = preserveDailyNote(override);
+    return note ? [note] : [];
+  });
 
   // Upsert incoming overrides
   for (const newOvr of newOverridesList) {

@@ -68,6 +68,7 @@ import {
   cleanAndReconcileDayOverrides,
   findRelatedOverrideIds,
   prepareOverridesForSave,
+  removeDayOverrides,
 } from './utils/overrideIntegrity';
 import { createAutoSafetyBackupBeforeUpdate } from './utils/autoBackupManager';
 import { Capacitor } from '@capacitor/core';
@@ -426,7 +427,7 @@ export default function App() {
 
   const handleDeleteOverride = (idOrIds: string | string[]) => {
     const idsToDelete = new Set(findRelatedOverrideIds(idOrIds, dayOverrides));
-    const updated = dayOverrides.filter((item) => !idsToDelete.has(item.id));
+    const updated = removeDayOverrides(idOrIds, dayOverrides);
     try {
       localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(updated));
     } catch (e) {

@@ -73,7 +73,7 @@ export const AppUpdateNotification: React.FC<AppUpdateNotificationProps> = ({ up
               </span>
             </div>
             <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-              تغییرات و قابلیت‌های جدید بارگذاری شدند. با لمس دکمه زیر، برنامه در چند ثانیه به‌روزرسانی می‌شود (بدون پاک شدن هیچ‌یک از اطلاعات).
+              تغییرات و قابلیت‌های جدید آماده‌اند. بهتر است پیش از به‌روزرسانی، از اطلاعات خود یک فایل پشتیبان در محل امن ذخیره کنید.
             </p>
           </div>
         </div>

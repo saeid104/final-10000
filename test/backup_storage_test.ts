@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { backupToStorage, collectBackupStorage, recoverInterruptedRestore, restoreBackupStorage } from '../src/utils/backupStorage';
+import { createAutoSafetyBackupBeforeUpdate } from '../src/utils/autoBackupManager';
 
 class TestStorage implements Storage {
   private values = new Map<string, string>();
@@ -22,10 +23,12 @@ const storage = new TestStorage();
 storage.setItem('shiftyar_salary_estimator_config_v4', '{"salary":100}');
 storage.setItem('water_1405_1_1', '4');
 storage.setItem('shiftyar_license_info_v1', 'license');
+storage.setItem('shiftyar_last_pre_update_backup', 'old nested backup');
 const captured = collectBackupStorage(storage);
 assert.equal(captured.water_1405_1_1, '4');
 assert.equal(captured.shiftyar_salary_estimator_config_v4, '{"salary":100}');
 assert.equal(captured.shiftyar_license_info_v1, undefined);
+assert.equal(captured.shiftyar_last_pre_update_backup, undefined);
 
 const originalData: Record<string, string> = {
   shiftyar_salary_estimator_config_v4: JSON.stringify({ baseSalary: 12000000 }),
@@ -80,6 +83,7 @@ assert.throws(() => backupToStorage({ ...backup, shifts: 'invalid' }));
 assert.throws(() => backupToStorage({ ...backup, profiles: [{}] }));
 assert.throws(() => backupToStorage({ ...backup, dayOverrides: [{}] }));
 assert.throws(() => backupToStorage({ ...backup, storage: { shiftyar_license_info_v1: 'pro' } }));
+assert.doesNotThrow(() => backupToStorage({ ...backup, storage: { ...captured, shiftyar_last_pre_update_backup: 'legacy backup' } }));
 storage.setItem('shiftyar_shifts_v1', '[{"id":"old"}]');
 storage.failKey = 'shiftyar_profiles_v1';
 assert.throws(() => restoreBackupStorage(storage, backup));
@@ -95,6 +99,9 @@ storage.setItem('shiftyar_new', 'new');
 recoverInterruptedRestore(storage);
 assert.equal(storage.getItem('shiftyar_new'), null);
 assert.equal(storage.getItem('shiftyar_shifts_v1'), '[{"id":"old"}]');
+storage.setItem('shiftyar_restore_journal_v1', JSON.stringify({ shiftyar_last_pre_update_backup: 'legacy safety backup' }));
+recoverInterruptedRestore(storage);
+assert.equal(storage.getItem('shiftyar_last_pre_update_backup'), 'legacy safety backup');
 const quotaStorage = new TestStorage();
 quotaStorage.setItem('shiftyar_new', 'x'.repeat(100));
 quotaStorage.setItem('shiftyar_shifts_v1', 'short');
@@ -104,5 +111,29 @@ quotaStorage.maxSize = journal.length + 105;
 recoverInterruptedRestore(quotaStorage);
 assert.equal(quotaStorage.getItem('shiftyar_shifts_v1'), 'o'.repeat(100));
 assert.equal(quotaStorage.getItem('shiftyar_new'), null);
+const autoStorage = new TestStorage();
+Object.defineProperty(globalThis, 'localStorage', { value: autoStorage, configurable: true });
+autoStorage.setItem('shiftyar_roster_config_v1', '{}');
+autoStorage.setItem('shiftyar_settings_v1', '{}');
+autoStorage.setItem('shiftyar_salary_estimator_config_v4', '{"salary":123}');
+autoStorage.setItem('water_1405_1_1', '8');
+autoStorage.setItem('shiftyar_workshop_overrides_list', '[{"id":"old-workshop-entry"}]');
+autoStorage.setItem('shiftyar_last_pre_update_backup', 'old nested backup');
+const automaticBackup = createAutoSafetyBackupBeforeUpdate('test');
+assert.ok(automaticBackup);
+assert.equal(automaticBackup.data.storageScope, 'full-v1');
+assert.equal(automaticBackup.data.storage.water_1405_1_1, '8');
+assert.equal(automaticBackup.data.storage.shiftyar_salary_estimator_config_v4, '{"salary":123}');
+assert.equal(automaticBackup.data.storage.shiftyar_last_pre_update_backup, undefined);
+autoStorage.setItem('water_1405_1_1', '2');
+const secondAutomaticBackup = createAutoSafetyBackupBeforeUpdate('test');
+assert.equal(secondAutomaticBackup?.data.storage.water_1405_1_1, '2');
+autoStorage.setItem('water_1405_1_1', '10');
+restoreBackupStorage(autoStorage, automaticBackup.data);
+assert.equal(autoStorage.getItem('water_1405_1_1'), '8');
+assert.equal(autoStorage.getItem('shiftyar_workshop_overrides_list'), '[{"id":"old-workshop-entry"}]');
+assert.equal(autoStorage.getItem('shiftyar_last_pre_update_backup'), 'old nested backup');
+autoStorage.failKey = 'shiftyar_saved_backups_archive';
+assert.equal(createAutoSafetyBackupBeforeUpdate('test'), null);
 console.log('Backup validation, rollback and recovery tests passed');
 

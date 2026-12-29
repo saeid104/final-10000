@@ -1,8 +1,8 @@
 import { getTodayJalali, toPersianDigits } from './jalali';
-import { StoredBackupRecord } from '../components/BackupRestoreModal';
+import type { StoredBackupRecord } from '../components/BackupRestoreModal';
+import { backupToStorage, collectBackupStorage } from './backupStorage';
 
 const STORAGE_KEY_BACKUPS_ARCHIVE = 'shiftyar_saved_backups_archive';
-const STORAGE_KEY_LAST_SAFETY_BACKUP = 'shiftyar_last_pre_update_backup';
 
 /**
  * Creates an automated safety backup of all user data in localStorage
@@ -19,7 +19,6 @@ export function createAutoSafetyBackupBeforeUpdate(reason: string = 'بروزر�
     const transitRaw = localStorage.getItem('shiftyar_transit_expenses_v1');
     const workshopsRaw = localStorage.getItem('shiftyar_workshops_list');
     const staffRaw = localStorage.getItem('shiftyar_workshop_staff_list');
-    const workshopOverridesRaw = localStorage.getItem('shiftyar_workshop_overrides_v2');
 
     const shifts = shiftsRaw ? JSON.parse(shiftsRaw) : [];
     const profiles = profilesRaw ? JSON.parse(profilesRaw) : [];
@@ -29,18 +28,12 @@ export function createAutoSafetyBackupBeforeUpdate(reason: string = 'بروزر�
     const transit = transitRaw ? JSON.parse(transitRaw) : [];
     const workshops = workshopsRaw ? JSON.parse(workshopsRaw) : [];
     const staff = staffRaw ? JSON.parse(staffRaw) : [];
-    const workshopOverrides = workshopOverridesRaw ? JSON.parse(workshopOverridesRaw) : [];
 
     // Check if there is meaningful data to back up
-    const hasData =
-      (Array.isArray(shifts) && shifts.length > 0) ||
-      (Array.isArray(overrides) && overrides.length > 0) ||
-      (Array.isArray(workshops) && workshops.length > 0) ||
-      (Array.isArray(staff) && staff.length > 0) ||
-      (Array.isArray(transit) && transit.length > 0) ||
-      (Array.isArray(profiles) && profiles.length > 1);
+    const storage = collectBackupStorage(localStorage);
+    const hasData = Object.keys(storage).some(key => key !== 'shiftyar_last_known_version');
 
-    if (!hasData) {
+    if (!hasData || !roster || !settings) {
       return null;
     }
 
@@ -58,11 +51,10 @@ export function createAutoSafetyBackupBeforeUpdate(reason: string = 'بروزر�
       dayOverrides: overrides,
       rosterConfig: roster,
       settings,
-      transitExpenses: transit,
-      workshops,
-      workshopStaff: staff,
-      workshopOverrides,
+      storageScope: 'full-v1',
+      storage,
     };
+    backupToStorage(payload);
 
     const record: StoredBackupRecord = {
       id: `safety-backup-${now.getTime()}`,
@@ -86,19 +78,12 @@ export function createAutoSafetyBackupBeforeUpdate(reason: string = 'بروزر�
     try {
       const existingRaw = localStorage.getItem(STORAGE_KEY_BACKUPS_ARCHIVE);
       const existing: StoredBackupRecord[] = existingRaw ? JSON.parse(existingRaw) : [];
-      // Prevent duplicate backup within 2 minutes
-      if (existing.length > 0) {
-        const lastCreated = new Date(existing[0].createdAt).getTime();
-        if (now.getTime() - lastCreated < 120000) {
-          return existing[0];
-        }
-      }
       existing.unshift(record);
       // Keep up to 15 backups
       localStorage.setItem(STORAGE_KEY_BACKUPS_ARCHIVE, JSON.stringify(existing.slice(0, 15)));
-      localStorage.setItem(STORAGE_KEY_LAST_SAFETY_BACKUP, JSON.stringify(record));
     } catch (e) {
       console.warn('Could not save safety backup to archive:', e);
+      return null;
     }
 
     return record;

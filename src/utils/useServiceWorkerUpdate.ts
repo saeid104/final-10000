@@ -163,11 +163,16 @@ export function useServiceWorkerUpdate(): ServiceWorkerUpdateState {
     setIsUpdating(true);
 
     try {
-      // Create automated safety backup of all user data before applying update
+      let backupCreated = false;
       try {
-        createAutoSafetyBackupBeforeUpdate('به‌روزرسانی و بارگذاری نسخه جدید');
+        backupCreated = Boolean(createAutoSafetyBackupBeforeUpdate('به‌روزرسانی و بارگذاری نسخه جدید'));
       } catch (backupErr) {
         console.warn('Safety backup before update warning:', backupErr);
+      }
+
+      if (!backupCreated && !window.confirm('پشتیبان ایمنی خودکار ساخته نشد. بهتر است ابتدا از تنظیمات یک فایل پشتیبان در محل امن ذخیره کنید. آیا می‌خواهید بدون پشتیبان خودکار ادامه دهید؟')) {
+        setIsUpdating(false);
+        return;
       }
 
       const waiting = waitingWorkerRef.current;
@@ -176,20 +181,6 @@ export function useServiceWorkerUpdate(): ServiceWorkerUpdateState {
         waiting.postMessage({ action: 'skipWaiting' });
       } else if (registrationRef.current?.waiting) {
         registrationRef.current.waiting.postMessage({ action: 'skipWaiting' });
-      }
-
-      // Clear precache entries if possible to ensure fresh shell
-      if ('caches' in window) {
-        try {
-          const keys = await caches.keys();
-          await Promise.all(
-            keys
-              .filter((k) => k.startsWith('shiftyar-cache'))
-              .map((k) => caches.delete(k))
-          );
-        } catch (e) {
-          console.warn('Cache clearing error:', e);
-        }
       }
 
       // Fallback reload if controllerchange does not fire within 700ms

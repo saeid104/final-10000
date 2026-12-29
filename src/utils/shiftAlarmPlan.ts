@@ -11,7 +11,8 @@ export function calculateShiftAlarm(
   const resolved = resolveShiftForDate(profile, date, overrides);
   if (!resolved.isWorkDay || resolved.isOff) return null;
   const override = resolved.override;
-  if (override && ['overtime', 'hourly_work', 'mission', 'swap', 'custom_shift'].includes(override.type) && !override.startTime) return null;
+  if (override && ['hourly_work', 'mission', 'swap', 'custom_shift'].includes(override.type) && !override.startTime) return null;
+  if (override?.type === 'overtime' && !override.startTime && resolved.step.type === 'off') return null;
   if (override?.type === 'leave' && override.leaveType === 'hourly') return null;
   const start = override?.startTime || resolved.step.startTime;
   if (!start || !/^([01]?\d|2[0-3]):[0-5]\d$/.test(start)) return null;

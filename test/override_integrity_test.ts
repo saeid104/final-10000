@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { cleanAndReconcileWorkshopOverrides, findDayOverrideForDate, findRelatedOverrideIds, findRelatedWorkshopOverrideIdsToDelete, prepareOverridesForSave } from '../src/utils/overrideIntegrity';
+import { cleanAndReconcileWorkshopOverrides, findDayOverrideForDate, findRelatedOverrideIds, findRelatedWorkshopOverrideIdsToDelete, prepareOverridesForSave, removeDayOverrides } from '../src/utils/overrideIntegrity';
 import type { DayOverride, WorkshopDayOverride } from '../src/types';
 
 const base: DayOverride = { id: 'a', profileId: 'a', jalaliYear: 1405, jalaliMonth: 1, jalaliDay: 1, type: 'swap', swapPartnerProfileId: 'b', createdAt: '' };
@@ -29,6 +29,19 @@ const leaveWithoutSubstitute: DayOverride = { ...leaveWithSubstitute, hasSubstit
 assert.deepEqual(prepareOverridesForSave(leaveWithoutSubstitute, [leaveWithSubstitute, substitute]), [leaveWithoutSubstitute]);
 const retainedNote: DayOverride = { ...base, type: 'note', swapPartnerProfileId: undefined, noteText: 'یادداشت روزانه' };
 assert.deepEqual(prepareOverridesForSave(retainedNote, [leaveWithSubstitute, substitute]), [retainedNote]);
+const substituteWithNote = { ...substitute, dailyNoteText: 'یادداشت جانشین' };
+const cancelledLeave = removeDayOverrides('a', [leaveWithSubstitute, substituteWithNote]);
+assert.equal(cancelledLeave.length, 1);
+assert.equal(cancelledLeave[0].type, 'note');
+assert.equal(cancelledLeave[0].noteText, 'یادداشت جانشین');
+const cancelledSubstitute = removeDayOverrides('b', [leaveWithSubstitute, substituteWithNote]);
+assert.equal(cancelledSubstitute.find(item => item.id === 'a')?.type, 'leave');
+assert.equal(cancelledSubstitute.find(item => item.id === 'a')?.hasSubstitute, false);
+assert.equal(cancelledSubstitute.find(item => item.id === 'a')?.substituteProfileId, undefined);
+assert.equal(cancelledSubstitute.find(item => item.id === 'b')?.noteText, 'یادداشت جانشین');
+const swappedPartnerWithNote = { ...partner, dailyNoteText: 'یادداشت همکار' };
+const changedSwapWithNote = prepareOverridesForSave([newSwap, newPartner], [base, swappedPartnerWithNote]);
+assert.equal(changedSwapWithNote.find(item => item.id === 'b')?.noteText, 'یادداشت همکار');
 const workshopSwap: WorkshopDayOverride = { id: 'w1', workshopId: 'w', staffId: 'a', staffName: 'A', jalaliYear: 1405, jalaliMonth: 1, jalaliDay: 1, type: 'swap', hasSubstitute: true, swapWithStaffId: 'b', createdAt: '' };
 const duplicateWorkshopRecord: WorkshopDayOverride = { ...workshopSwap, id: 'w2', type: 'leave' };
 assert.deepEqual(cleanAndReconcileWorkshopOverrides([workshopSwap, duplicateWorkshopRecord]), [workshopSwap, duplicateWorkshopRecord]);

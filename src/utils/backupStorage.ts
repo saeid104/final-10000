@@ -1,11 +1,12 @@
 const ARCHIVE_KEY = 'shiftyar_saved_backups_archive';
 const JOURNAL_KEY = 'shiftyar_restore_journal_v1';
+const LAST_SAFETY_BACKUP_KEY = 'shiftyar_last_pre_update_backup';
 
 type StorageValues = Record<string, string>;
 
 function allowedKey(key: string): boolean {
   return (key.startsWith('shiftyar_') || key.startsWith('water_') || key.startsWith('caffeine_log_')) &&
-    key !== ARCHIVE_KEY && key !== JOURNAL_KEY &&
+    key !== ARCHIVE_KEY && key !== JOURNAL_KEY && key !== LAST_SAFETY_BACKUP_KEY &&
     key !== 'shiftyar_license_info_v1' && key !== 'shiftyar_bazaar_purchases_v1';
 }
 
@@ -56,6 +57,7 @@ export function backupToStorage(data: any): StorageValues {
   if (data.storage !== undefined) {
     if (!data.storage || typeof data.storage !== 'object' || Array.isArray(data.storage)) throw new Error('اطلاعات ذخیره‌شده نامعتبر است.');
     for (const [key, value] of Object.entries(data.storage)) {
+      if (key === LAST_SAFETY_BACKUP_KEY && typeof value === 'string') continue;
       if (!allowedKey(key) || typeof value !== 'string') throw new Error('کلید یا مقدار پشتیبان نامعتبر است.');
       result[key] = value;
     }
@@ -84,7 +86,7 @@ export function recoverInterruptedRestore(storage: Storage): void {
   const previous: Record<string, string | null> = JSON.parse(journal);
   if (!previous || typeof previous !== 'object' || Array.isArray(previous)) throw new Error('Restore journal is invalid');
   for (const [key, value] of Object.entries(previous)) {
-    if (!allowedKey(key) || (value !== null && typeof value !== 'string')) throw new Error('Restore journal is invalid');
+    if ((key !== LAST_SAFETY_BACKUP_KEY && !allowedKey(key)) || (value !== null && typeof value !== 'string')) throw new Error('Restore journal is invalid');
   }
   for (const key of Object.keys(previous)) storage.removeItem(key);
   for (const [key, value] of Object.entries(previous)) if (value !== null) storage.setItem(key, value);
